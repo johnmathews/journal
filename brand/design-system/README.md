@@ -34,3 +34,13 @@ with component cards and a gate that runs in CI. How to change it: [`webapp/docs
 
 How the roles and the accent work in code: `webapp/docs/architecture.md`, "Colour roles, typography
 and contrast" and "Accent colour and app icon".
+
+## 3. Waiting for a pick
+
+| Date | Question | Status and variants | Record |
+| --- | --- | --- | --- |
+| 2026-12-01 | Settings → Context files | Pending owner's pick. 1a: A tab for each / One "Your journal" tab. 1b: Files beside the editor / One row per file, opening in place | [`mockups/261201-per-user-settings-and-demo`](mockups/261201-per-user-settings-and-demo/README.md#1-context-files) |
+| 2026-12-01 | Settings → Mood facets | Pending owner's pick. A: Grouped list, each facet edited in a dialog / B: One table, edited in place, saved once | [`mockups/261201-per-user-settings-and-demo`](mockups/261201-per-user-settings-and-demo/README.md#2-mood-facets) |
+| 2026-12-01 | Settings → Name capitals | Pending owner's pick. A: Yours on top, built-ins folded below / B: One list, each name marked | [`mockups/261201-per-user-settings-and-demo`](mockups/261201-per-user-settings-and-demo/README.md#3-name-capitals) |
+| 2026-12-01 | Author pronouns (Profile) | Pending owner's pick. A: Three choices with a sample sentence / B: A line in the profile list, edited like the name | [`mockups/261201-per-user-settings-and-demo`](mockups/261201-per-user-settings-and-demo/README.md#4-author-pronouns) |
+| 2026-12-01 | Demo account | Pending owner's pick. 5a: A strip across the top of every page / A "Demo" tag and a dashboard card. 5b: Locked parts disappear / Locked parts stay, faded, with a lock. 5c: one design (the refreshing page) | [`mockups/261201-per-user-settings-and-demo`](mockups/261201-per-user-settings-and-demo/README.md#5-demo-account) |

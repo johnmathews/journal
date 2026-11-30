@@ -1,0 +1,1152 @@
+<title>Per-user settings and the demo account</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="tokens.css">
+<!--
+  Mockup (design-system skill, references/mockups.md), work unit W12 of the demo-accounts run
+  (.engineering-team/runs/manual-20261130T223505Z). Five screens the server work in W8 to W11 and
+  W4/W16 makes necessary: Settings → Context, Mood facets, Names, the author's pronouns, and the
+  demo account. Each question has two options where a real choice exists, drawn on the real
+  Settings screen (SettingsView.vue, AppSidebar.vue, AppHeader.vue) at desktop width and at phone
+  width (390px) in light and dark.
+
+  Nothing here proposes a new colour. Every fill, ink and edge is an existing role from tokens.json;
+  the measures under each option check the pairings these screens use for the first time.
+
+  How it is built: one shell template (sidebar, header, tab strip) and one template per screen
+  state. mount() clones the shell into a frame, puts the state in it and sets the theme. The frame
+  is a size container, so the same markup draws the phone layout below 700px.
+
+  Sample data: Samuel Pepys's and Dorothy Wordsworth's real diaries (the two demo accounts), so no
+  owner data appears. The counts (334 entries) are plausible, not measured.
+-->
+<style>
+  body { margin: 0; background: var(--canvas); color: var(--ink); font-family: var(--font-sans); }
+  .mockup-page {
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    padding-block: var(--space-8, 32px) var(--space-16, 64px);
+    max-width: 1200px; margin: 0 auto; display: grid; gap: 56px;
+  }
+  .mockup-head { display: grid; gap: var(--space-2, 8px); max-width: 76ch; }
+  .mockup-head h1, .q h2, .option h3 { margin: 0; text-wrap: balance; }
+  .mockup-head p, .q-head p, .option > p { margin: 0; max-width: 80ch; }
+  .mockup-meta { color: var(--ink-secondary); }
+  .toc { margin: 8px 0 0; padding-left: 20px; display: grid; gap: 4px; }
+  .toc a { color: var(--accent-fg); font-weight: 500; }
+  .toc span { color: var(--ink-secondary); }
+  .page-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 8px; }
+  .page-tools button { font: 500 13px/18px var(--font-sans); padding: 4px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--ink-secondary); cursor: pointer; }
+  .page-tools button[aria-pressed="true"] { background: var(--accent-tint); color: var(--accent-tint-ink); border-color: transparent; }
+  .q { display: grid; gap: 32px; padding-top: 32px; border-top: 1px solid var(--line); }
+  .q-head { display: grid; gap: 8px; }
+  .option { display: grid; gap: var(--space-4, 16px); }
+  .option > * { min-width: 0; }
+  .option-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 12px; }
+  .option-tag { color: var(--ink-secondary); }
+  .option[data-recommended] .option-tag::after { content: " · Recommended"; color: var(--ink); }
+  .stage { display: grid; gap: 16px; }
+  .q > *, .stage > *, .row-of-phones > * { min-width: 0; }
+  .row-of-phones { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
+  .pane { min-width: 0; max-width: 100%; background: var(--tile); border: 1px solid var(--line); border-radius: var(--radius-lg, 12px); padding: 12px; overflow-x: auto; box-sizing: border-box; }
+  .pane-label { color: var(--ink-secondary); margin: 0 0 8px; }
+  .measures { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 8px; }
+  .measures li { border: 1px solid var(--line); border-radius: var(--radius-sm, 4px); padding: 2px 8px; font-variant-numeric: tabular-nums; }
+  .measures li[data-pass="no"] { border-color: currentColor; }
+  .notes { margin: 0; padding-left: 20px; display: grid; gap: 4px; max-width: 80ch; }
+  :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+  /* ================= The app frame: shell from AppSidebar.vue, AppHeader.vue, SettingsView.vue ================= */
+  .frame { container: app / inline-size; position: relative; background: var(--canvas); color: var(--ink); font: 400 14px/22px var(--font-sans); border-radius: 8px; overflow: hidden; box-sizing: border-box; }
+  .frame *, .frame *::before, .frame *::after { box-sizing: border-box; }
+  .frame.desk { width: 1060px; }
+  .frame.phone { width: 390px; max-width: 100%; }
+  .frame p, .frame h1, .frame h2, .frame h3, .frame ul, .frame dl, .frame dd { margin: 0; }
+  .frame ul { padding: 0; list-style: none; }
+  :where(.frame button) { font: inherit; color: inherit; } /* zero specificity, so .primary and the rest win */
+
+  .strip { background: var(--accent-tint); color: var(--accent-tint-ink); padding: 8px 32px; font-size: 14px; line-height: 20px; text-align: center; }
+  .strip b { font-weight: 600; }
+  .app-body { display: grid; grid-template-columns: 248px minmax(0, 1fr); min-height: 560px; }
+  .side { background: var(--panel); border-radius: 0 16px 16px 0; box-shadow: var(--shadow-sm); padding: 16px; }
+  .home { display: flex; align-items: center; gap: 12px; margin: 0 8px 32px 8px; text-decoration: none; color: var(--ink); }
+  .home .title { font: 700 17px/1.4 var(--font-sans); letter-spacing: -0.01em; }
+  .logo { width: 32px; height: 32px; flex: none; border-radius: 7px; }
+  /* The mark is a <symbol>: its parts are matched where the symbol is defined, and take --accent from the <use>. */
+  #i-logo .tile { fill: var(--accent); }
+  #i-logo .glyph { stroke: #fff; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+  #i-logo .nib { fill: #fff; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; paint-order: stroke; }
+  #i-logo .nib-lines { fill: none; stroke: var(--accent); stroke-width: 1.2; }
+  .nav li { border-radius: 8px; margin-bottom: 2px; }
+  .nav a { display: flex; align-items: center; gap: 16px; padding: 7px 12px 7px 16px; color: var(--ink); text-decoration: none; border-radius: 8px; font-weight: 500; }
+  .nav svg { flex: none; width: 16px; height: 16px; fill: currentColor; color: var(--ink-secondary); }
+  .nav .lock { margin-left: auto; width: 12px; height: 12px; }
+  .nav li.on { background: linear-gradient(to right, color-mix(in srgb, var(--accent) 12%, transparent), color-mix(in srgb, var(--accent) 4%, transparent)); }
+  [data-theme="dark"] .nav li.on { background: linear-gradient(to right, color-mix(in srgb, var(--accent) 24%, transparent), color-mix(in srgb, var(--accent) 4%, transparent)); }
+  .nav li.on svg { color: var(--accent-fg); }
+  .col { min-width: 0; display: flex; flex-direction: column; }
+  .top { height: 64px; margin: 0 32px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--line); }
+  .top .burger { display: none; }
+  .top-right { margin-left: auto; display: flex; align-items: center; gap: 12px; }
+  .who { font-weight: 500; color: var(--ink-secondary); white-space: nowrap; }
+  .who::after { content: " ▾"; font-size: 10px; }
+  .main { padding: 32px; display: grid; gap: 24px; align-content: start; max-width: 1024px; width: 100%; }
+  .page-title { font: 700 24px/32px var(--font-sans); letter-spacing: -0.01em; color: var(--ink); }
+  .tabs-wrap { border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; margin-top: -8px; }
+  .tabs { display: flex; gap: 24px; margin-bottom: -1px; }
+  .tabs span { white-space: nowrap; border-bottom: 2px solid transparent; padding: 12px 4px; font-weight: 500; color: var(--ink-secondary); display: inline-flex; align-items: center; gap: 6px; }
+  .tabs span.on { border-bottom-color: var(--accent-fg); color: var(--accent-hover); }
+  [data-theme="dark"] .tabs span.on { color: #9c8cff; } /* accent-400, as the Tabs card: no token holds it */
+  .tabs .lock { width: 12px; height: 12px; fill: currentColor; }
+  .overlay { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.5); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 5; }
+
+  @container app (max-width: 700px) {
+    .app-body { grid-template-columns: minmax(0, 1fr); }
+    .side { display: none; }
+    .top { margin: 0; padding: 0 16px; background: var(--panel); box-shadow: var(--shadow-sm); border-bottom: 0; }
+    .top .burger { display: inline-flex; }
+    .main { padding: 24px 16px 32px; gap: 20px; }
+    .strip { padding: 8px 16px; text-align: left; }
+  }
+
+  /* ================= Components inside the app, copied from the system's cards ================= */
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow-sm); padding: 20px; display: grid; gap: 16px; min-width: 0; }
+  .card.flush { padding: 0; gap: 0; overflow: hidden; }
+  .card-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px 24px; }
+  .card-head > div:first-child { flex: 1 1 320px; min-width: 0; display: grid; gap: 4px; }
+  .h3 { font: 600 16px/24px var(--font-sans); color: var(--ink); }
+  .help { color: var(--ink-secondary); max-width: 68ch; }
+  .muted { color: var(--ink-secondary); }
+  .caption { font-size: 12px; line-height: 18px; }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; font: 500 14px/20px var(--font-sans); border: 1px solid transparent; border-radius: 8px; padding: 8px 12px; box-shadow: 0 1px 2px 0 rgba(0,0,0,0.05); cursor: pointer; white-space: nowrap; }
+  .btn-sm { padding: 4px 8px; }
+  .primary { background: var(--accent); color: var(--on-accent); }
+  .secondary { background: var(--panel); border-color: var(--line); color: var(--ink-secondary); }
+  .danger { background: #ff5656; color: #ffffff; } /* the Button card's danger: no token, a known miss (2.9:1) */
+  .btn:disabled, .faded { opacity: 0.5; cursor: not-allowed; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .link { color: var(--accent-fg); font-weight: 500; text-decoration: none; background: none; border: 0; padding: 0; cursor: pointer; }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .actions.end { justify-content: flex-end; }
+  .lbl { display: block; margin-bottom: 4px; font: 500 14px/20px var(--font-sans); color: var(--ink-secondary); }
+  .hint { margin-top: 4px; font-size: 12px; line-height: 18px; color: var(--ink-secondary); }
+  .err { margin-top: 4px; font-size: 12px; line-height: 18px; color: var(--error-ink); }
+  .field { display: block; width: 100%; font: 400 14px/20px var(--font-sans); color: var(--ink); background-color: var(--panel); border: 1px solid var(--control-border); border-radius: 8px; padding: 8px 12px; box-shadow: 0 1px 2px 0 rgba(0,0,0,0.05); }
+  [data-theme="dark"] .field { background-color: color-mix(in srgb, var(--canvas) 30%, var(--panel)); }
+  .field::placeholder { color: #9ca3af; }
+  [data-theme="dark"] .field::placeholder { color: var(--control-border); }
+  .field.bad { border-color: var(--error-ink); }
+  textarea.field { resize: vertical; font: 400 13px/20px ui-monospace, SFMono-Regular, Menlo, monospace; }
+  select.field { appearance: none; padding-right: 36px; background-image: linear-gradient(45deg, transparent 50%, var(--ink-secondary) 50%), linear-gradient(135deg, var(--ink-secondary) 50%, transparent 50%);
+                 background-position: calc(100% - 18px) 55%, calc(100% - 13px) 55%; background-size: 5px 5px; background-repeat: no-repeat; }
+  .cb, .rb { appearance: none; margin: 0; width: 16px; height: 16px; flex: none; border: 1px solid var(--control-border); background: var(--panel) center / 100% 100% no-repeat; cursor: pointer; }
+  [data-theme="dark"] .cb, [data-theme="dark"] .rb { background-color: color-mix(in srgb, var(--canvas) 30%, var(--panel)); }
+  .cb { border-radius: 4px; }
+  .rb { border-radius: 999px; }
+  .cb:checked { background-color: var(--accent); border-color: transparent; background-image: url("data:image/svg+xml,%3csvg viewBox='0 0 16 16' fill='white' xmlns='http://www.w3.org/2000/svg'%3e%3cpath d='M12.207 4.793a1 1 0 010 1.414l-5 5a1 1 0 01-1.414 0l-2-2a1 1 0 011.414-1.414L6.5 9.086l4.293-4.293a1 1 0 011.414 0z'/%3e%3c/svg%3e"); }
+  .rb:checked { background-color: var(--accent); border-color: transparent; background-image: url("data:image/svg+xml,%3csvg viewBox='0 0 16 16' fill='white' xmlns='http://www.w3.org/2000/svg'%3e%3ccircle cx='8' cy='8' r='3'/%3e%3c/svg%3e"); }
+  .cb:disabled, .rb:disabled { opacity: 0.5; cursor: not-allowed; }
+  .check { display: flex; gap: 10px; align-items: flex-start; color: var(--ink); cursor: pointer; }
+  .check .cb, .check .rb { margin-top: 3px; }
+  .tag { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; background: var(--tile); color: var(--ink-secondary); font: 500 12px/18px var(--font-sans); white-space: nowrap; }
+  .tag.yours { background: var(--accent-tint); color: var(--accent-tint-ink); }
+  .tint { background: var(--accent-tint); color: var(--accent-tint-ink); border-radius: 8px; padding: 12px 16px; display: grid; gap: 10px; }
+  .tint b { font-weight: 600; }
+  .alert-err { background: var(--error-surface); border: 1px solid var(--error-line); color: var(--error-ink); border-radius: 8px; padding: 12px 16px; }
+  .icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border: 0; border-radius: 8px; background: none; color: var(--ink-secondary); cursor: pointer; flex: none; }
+  .icon-btn svg { width: 16px; height: 16px; fill: currentColor; }
+  .icon-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .ico { width: 14px; height: 14px; fill: currentColor; flex: none; }
+
+  /* A size meter: no card in the system yet (noted in the README). Fill ink-secondary, over-cap error-ink; the words carry the number. */
+  .usage { display: grid; gap: 4px; min-width: 180px; }
+  .meter { height: 6px; border-radius: 999px; background: var(--line); overflow: hidden; }
+  .meter span { display: block; height: 100%; background: var(--ink-secondary); border-radius: 999px; }
+  .usage.over .meter span { background: var(--error-ink); }
+  .usage.over p { color: var(--error-ink); }
+  .usage p { color: var(--ink-secondary); }
+
+  /* Dialog, from the Dialog card. */
+  .dialog { width: 100%; max-width: 480px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow-lg); color: var(--ink); display: flex; flex-direction: column; max-height: 100%; }
+  .dialog .d-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 20px; border-bottom: 1px solid var(--line); }
+  .dialog .d-body { padding: 16px 20px; display: grid; gap: 16px; color: var(--ink-secondary); overflow: auto; }
+  .dialog .d-foot { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--line); }
+
+  /* ---- Q1 Context files ---- */
+  .split { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 20px; }
+  .files { display: grid; gap: 12px; align-content: start; }
+  .file-list { display: grid; gap: 2px; }
+  .file { width: 100%; display: flex; justify-content: space-between; gap: 8px; padding: 8px 12px; border-radius: 8px; border: 0; background: none; color: var(--ink); text-align: left; cursor: pointer; font-weight: 500; }
+  .file .caption { color: var(--ink-secondary); font-weight: 400; }
+  .file.on { background: var(--accent-tint); color: var(--accent-tint-ink); }
+  .file.on .caption { color: var(--accent-tint-ink); }
+  .editor { display: grid; gap: 12px; align-content: start; min-width: 0; padding-left: 20px; border-left: 1px solid var(--line); }
+  .ed-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .ed-name { font: 600 16px/24px var(--font-sans); color: var(--ink); }
+  .ed-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 16px; }
+  .ed-foot .usage { flex: 1 1 180px; max-width: 260px; }
+  .back { display: inline-flex; align-items: center; gap: 6px; }
+  .rows > li { border-top: 1px solid var(--line); }
+  .acc-head { width: 100%; display: flex; align-items: center; gap: 12px; padding: 14px 20px; background: none; border: 0; cursor: pointer; text-align: left; }
+  .acc-head .name { font-weight: 600; color: var(--ink); }
+  .acc-head .caption { color: var(--ink-secondary); margin-left: auto; white-space: nowrap; }
+  .acc-head .chev { width: 12px; height: 12px; fill: var(--ink-secondary); transition: transform .15s; flex: none; }
+  .acc[data-open] .chev { transform: rotate(180deg); }
+  .acc-body { padding: 0 20px 20px; display: grid; gap: 12px; }
+  .acc:not([data-open]) .acc-body { display: none; }
+  .b-top { padding: 20px; display: grid; gap: 16px; }
+  .b-usage { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 12px 24px; }
+  .b-usage .usage { flex: 1 1 200px; max-width: 320px; }
+  .empty { text-align: center; padding: 40px 24px; display: grid; gap: 12px; justify-items: center; color: var(--ink-secondary); }
+  .empty .h3 { font-weight: 600; }
+  .empty p { max-width: 54ch; }
+  .starters { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; align-items: center; }
+  @container app (max-width: 700px) {
+    .split { grid-template-columns: minmax(0, 1fr); }
+    .editor { padding-left: 0; border-left: 0; }
+    .acc-head { padding: 14px 16px; }
+    .acc-body { padding: 0 16px 16px; }
+    .b-top { padding: 16px; }
+    .card { padding: 16px; }
+    .card.flush { padding: 0; }
+    .empty { padding: 24px 8px; }
+  }
+
+  /* ---- Q2 Mood facets ---- */
+  .group-head { padding: 10px 20px; background: var(--tile); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); display: grid; gap: 2px; }
+  .group-head b { font: 600 14px/20px var(--font-sans); color: var(--ink); }
+  .facet { display: flex; align-items: center; gap: 12px; padding: 12px 12px 12px 20px; }
+  .facet + .facet { border-top: 1px solid var(--line); }
+  .facet .what { flex: 1; min-width: 0; display: grid; gap: 4px; }
+  .facet .poles { font-weight: 600; color: var(--ink); }
+  .facet .meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; color: var(--ink-secondary); }
+  .facet .tools { display: flex; align-items: center; gap: 2px; }
+  .counter { color: var(--ink-secondary); white-space: nowrap; }
+  .std { padding: 10px 20px; border-top: 1px solid var(--line); color: var(--ink-secondary); display: flex; flex-wrap: wrap; gap: 4px 12px; justify-content: space-between; }
+  .tbl-wrap { overflow-x: auto; }
+  .tbl { width: 100%; border-collapse: collapse; }
+  .tbl th { text-align: left; font: 600 12px/18px var(--font-sans); color: var(--ink-secondary); background: var(--tile); padding: 8px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  .tbl td { padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  .tbl td.c { text-align: center; }
+  .tbl[data-table] td:first-child { white-space: nowrap; width: 88px; padding-right: 0; }
+  .names-tbl th:first-child, .names-tbl td:first-child { padding-left: 20px; }
+  .tbl td.muted { white-space: nowrap; }
+  .tbl tr.changed td:first-child { box-shadow: inset 3px 0 0 var(--accent-fg); }
+  .tbl .poles { font-weight: 600; min-width: 170px; }
+  .save-bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 20px; background: var(--panel); border-top: 1px solid var(--line); }
+  .fcard { padding: 14px 16px; display: grid; gap: 10px; }
+  .fcard + .fcard { border-top: 1px solid var(--line); }
+  .fcard .top-line { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+  .fcard .checks { display: flex; flex-wrap: wrap; gap: 8px 20px; }
+  .form { display: grid; gap: 16px; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  fieldset.plain { border: 0; margin: 0; padding: 0; display: grid; gap: 8px; }
+  fieldset.plain legend { padding: 0; margin-bottom: 4px; font: 500 14px/20px var(--font-sans); color: var(--ink-secondary); }
+  @container app (max-width: 700px) {
+    .facet { padding: 12px 8px 12px 16px; flex-wrap: wrap; }
+    .group-head { padding: 10px 16px; }
+    .std { padding: 10px 16px; }
+    .two { grid-template-columns: 1fr; }
+    .save-bar { padding: 12px 16px; position: sticky; bottom: 0; }
+  }
+
+  /* ---- Q3 Names ---- */
+  .names-add { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 12px; align-items: end; }
+  .names-tbl td.found { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; color: var(--ink-secondary); }
+  .names-tbl td.as { font-weight: 600; }
+  .arrow { color: var(--ink-secondary); }
+  details.builtin { border-top: 1px solid var(--line); }
+  details.builtin summary { padding: 14px 20px; cursor: pointer; display: flex; justify-content: space-between; gap: 12px; color: var(--ink); font-weight: 600; list-style: none; }
+  details.builtin summary::-webkit-details-marker { display: none; }
+  details.builtin summary .caption { color: var(--ink-secondary); font-weight: 400; }
+  .builtin-body { padding: 0 20px 20px; display: grid; gap: 12px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chips span { padding: 2px 8px; border-radius: 6px; background: var(--tile); color: var(--ink); font-size: 13px; line-height: 20px; }
+  .merged li { display: flex; align-items: center; gap: 12px; padding: 10px 12px 10px 20px; border-top: 1px solid var(--line); }
+  .merged .pair { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+  .merged .found { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; color: var(--ink-secondary); }
+  .merged .as { font-weight: 600; }
+  .merged .sub { flex-basis: 100%; font-size: 12px; line-height: 18px; color: var(--ink-secondary); }
+  @container app (max-width: 700px) {
+    .names-add { grid-template-columns: minmax(0, 1fr); }
+    .names-tbl thead { display: none; }
+    .names-tbl tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; padding: 8px 4px 8px 16px; border-bottom: 1px solid var(--line); }
+    .names-tbl td { border: 0; padding: 0; }
+    .names-tbl td.found { grid-column: 1; }
+    .names-tbl td.as { grid-column: 1; }
+    .names-tbl td.arrow { display: none; }
+    .names-tbl td.rm { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
+    details.builtin summary { padding: 14px 16px; }
+    .builtin-body { padding: 0 16px 16px; }
+    .merged li { padding: 10px 8px 10px 16px; }
+  }
+
+  /* ---- Q4 Profile and pronouns ---- */
+  .dl { display: grid; grid-template-columns: 10rem minmax(0, 1fr); gap: 16px 24px; }
+  .dl dt { color: var(--ink-secondary); }
+  .dl dd { color: var(--ink); font-weight: 500; min-width: 0; }
+  .dl dd .hint { font-weight: 400; }
+  .inline { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .pron { display: flex; flex-wrap: wrap; gap: 8px; border: 0; margin: 0; padding: 0; }
+  .pron label { display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px 6px 10px; border: 1px solid var(--control-border); border-radius: 8px; cursor: pointer; font-weight: 500; color: var(--ink); }
+  .pron label:has(input:checked) { border-color: var(--accent-fg); box-shadow: 0 0 0 1px var(--accent-fg); }
+  .pron label:has(input:disabled) { opacity: 0.5; cursor: not-allowed; }
+  .sample { background: var(--tile); border-radius: 8px; padding: 10px 14px; color: var(--ink); font-weight: 400; }
+  .sample .caption { display: block; color: var(--ink-secondary); margin-bottom: 2px; }
+  .saved { font-size: 12px; color: var(--ink-secondary); font-weight: 400; }
+  .lockline { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; line-height: 18px; color: var(--ink-secondary); font-weight: 400; }
+  @container app (max-width: 700px) {
+    .dl { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+    .dl dd { margin-bottom: 14px; }
+  }
+
+  /* ---- Q5 Dashboard stand-in and the refreshing page ---- */
+  .stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+  .stat { display: grid; gap: 2px; }
+  .stat b { font: 700 24px/32px var(--font-sans); color: var(--ink); }
+  .stat span { color: var(--ink-secondary); }
+  .chart { height: 160px; display: block; width: 100%; }
+  .chart path { fill: none; stroke-width: 2; }
+  .demo-card { display: grid; gap: 10px; border-left: 3px solid var(--accent-fg); }
+  .bare { min-height: 600px; display: flex; align-items: center; justify-content: center; padding: 32px 16px; }
+  .refresh { width: 100%; max-width: 440px; background: var(--panel); border-radius: 16px; box-shadow: var(--shadow-sm); padding: 32px; display: grid; gap: 16px; justify-items: start; }
+  .refresh .logo { width: 40px; height: 40px; }
+  .refresh h1 { font: 700 24px/32px var(--font-sans); letter-spacing: -0.01em; color: var(--ink); }
+  .refresh p { color: var(--ink-secondary); }
+  @container app (max-width: 700px) {
+    .stats { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+    .refresh { padding: 24px; }
+    .bare { min-height: 640px; }
+  }
+</style>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-logo" viewBox="0 0 32 32">
+    <rect class="tile" width="32" height="32" rx="7"/>
+    <rect class="glyph" x="6" y="6" width="15" height="20" rx="2.5" stroke-width="2.2"/>
+    <path class="glyph" d="M9.5 12H17.5M9.5 16H17.5M9.5 20H13" stroke-width="2.2"/>
+    <g transform="translate(21.5 15.5) rotate(40)"><path class="nib" d="M-2.4 -9.5H2.4V3L0 8.5L-2.4 3Z"/><path class="nib-lines" d="M-2.4 -5.6H2.4M-2.4 3H2.4"/></g>
+  </symbol>
+  <symbol id="i-dash" viewBox="0 0 16 16"><path d="M0 3a1 1 0 0 1 1-1h5a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H1a1 1 0 0 1-1-1V3Zm9 0a1 1 0 0 1 1-1h5a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1V3Zm0 7a1 1 0 0 1 1-1h5a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1v-3Z"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 16 16"><path d="M8 0a1 1 0 0 1 1 1v6h6a1 1 0 1 1 0 2H9v6a1 1 0 1 1-2 0V9H1a1 1 0 0 1 0-2h6V1a1 1 0 0 1 1-1z"/></symbol>
+  <symbol id="i-list" viewBox="0 0 16 16"><path d="M1 3a1 1 0 0 1 1-1h12a1 1 0 1 1 0 2H2a1 1 0 0 1-1-1Zm0 5a1 1 0 0 1 1-1h12a1 1 0 1 1 0 2H2a1 1 0 0 1-1-1Zm1 4a1 1 0 1 0 0 2h12a1 1 0 1 0 0-2H2Z"/></symbol>
+  <symbol id="i-heart" viewBox="0 0 16 16"><path d="M8 14.5S1 10.3 1 5.6A3.6 3.6 0 0 1 8 4a3.6 3.6 0 0 1 7 1.6c0 4.7-7 8.9-7 8.9Z"/></symbol>
+  <symbol id="i-book" viewBox="0 0 16 16"><path d="M1 2.5A1.5 1.5 0 0 1 2.5 1H6a2 2 0 0 1 2 1.2A2 2 0 0 1 10 1h3.5A1.5 1.5 0 0 1 15 2.5v9a1.5 1.5 0 0 1-1.5 1.5H10a1 1 0 0 0-1 1 1 1 0 0 1-2 0 1 1 0 0 0-1-1H2.5A1.5 1.5 0 0 1 1 11.5v-9Z"/></symbol>
+  <symbol id="i-search" viewBox="0 0 16 16"><path d="M7 14c-3.86 0-7-3.14-7-7s3.14-7 7-7 7 3.14 7 7-3.14 7-7 7ZM7 2C4.243 2 2 4.243 2 7s2.243 5 5 5 5-2.243 5-5-2.243-5-5-5Z"/><path d="M15.707 14.293 13.314 11.9a8.019 8.019 0 0 1-1.414 1.414l2.393 2.393a.997.997 0 0 0 1.414 0 .999.999 0 0 0 0-1.414Z"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 16 16"><path d="M2 1h12a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H6.5L3 14.5V11H2a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1Z"/></symbol>
+  <symbol id="i-tag" viewBox="0 0 16 16"><path fill-rule="evenodd" d="M1 2a1 1 0 0 1 1-1h5.6l7.7 7.7-6.6 6.6L1 7.6V2Zm3.5 1a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3Z"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 16 16"><path fill-rule="evenodd" d="M8 0a8 8 0 1 1 0 16A8 8 0 0 1 8 0Zm1 3.5H7V9h4.5V7H9V3.5Z"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 16 16"><path d="M6.7.3a1 1 0 0 1 2.6 0l.2 1.5a5.5 5.5 0 0 1 1.5.9l1.4-.6a1 1 0 0 1 1.3.5l1.3 2.2a1 1 0 0 1-.3 1.3l-1.2.9a5.5 5.5 0 0 1 0 1.8l1.2.9a1 1 0 0 1 .3 1.3l-1.3 2.2a1 1 0 0 1-1.3.5l-1.4-.6a5.5 5.5 0 0 1-1.5.9l-.2 1.5a1 1 0 0 1-2.6 0l-.2-1.5a5.5 5.5 0 0 1-1.5-.9l-1.4.6a1 1 0 0 1-1.3-.5L1 11.4a1 1 0 0 1 .3-1.3l1.2-.9a5.5 5.5 0 0 1 0-1.8l-1.2-.9A1 1 0 0 1 1 5.2l1.3-2.2a1 1 0 0 1 1.3-.5l1.4.6a5.5 5.5 0 0 1 1.5-.9L6.7.3ZM8 5.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5Z"/></symbol>
+  <symbol id="i-key" viewBox="0 0 16 16"><path fill-rule="evenodd" d="M10.5 0a5.5 5.5 0 1 1-1.9 10.7L7.3 12H5.5v1.8H3.7V16H0v-3.7l5.3-5.3A5.5 5.5 0 0 1 10.5 0Zm1 3a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3Z"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 16 16"><path fill-rule="evenodd" d="M4 7V5a4 4 0 1 1 8 0v2h1a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1h1Zm2 0h4V5a2 2 0 1 0-4 0v2Z"/></symbol>
+  <symbol id="i-up" viewBox="0 0 16 16"><path d="M8 3.5 13.5 9l-1.4 1.4L8 6.3l-4.1 4.1L2.5 9 8 3.5Z"/></symbol>
+  <symbol id="i-down" viewBox="0 0 16 16"><path d="M8 12.5 2.5 7l1.4-1.4L8 9.7l4.1-4.1L13.5 7 8 12.5Z"/></symbol>
+  <symbol id="i-x" viewBox="0 0 16 16"><path d="M3.3 2 8 6.6 12.7 2 14 3.3 9.4 8l4.6 4.7-1.3 1.3L8 9.4 3.3 14 2 12.7 6.6 8 2 3.3 3.3 2Z"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 12 12"><path d="M6 8.4.8 3.2 2 2l4 4 4-4 1.2 1.2L6 8.4Z"/></symbol>
+  <symbol id="i-back" viewBox="0 0 16 16"><path d="M10.6 2 12 3.4 7.4 8l4.6 4.6-1.4 1.4-6-6 6-6Z"/></symbol>
+  <symbol id="i-burger" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="2"/><rect x="4" y="11" width="16" height="2"/><rect x="4" y="17" width="16" height="2"/></symbol>
+</svg>
+
+<main class="mockup-page">
+  <header class="mockup-head">
+    <p class="caption mockup-meta">Mockup · 2026-12-01 · Journal · W12 of the demo-accounts run</p>
+    <h1 class="title-1">Per-user settings and the demo account</h1>
+    <p class="body">Five screens the per-user work needs before it can be built: context files, mood facets and name capitals move from the server into each account’s Settings, the author gets pronouns for storyline chapters, and the two demo accounts (Samuel Pepys, Dorothy Wordsworth) get a banner, locked controls and a “refreshing” page. Pick one option per question. The shell, the colours and the existing tabs stay as they are, and no colour is new.</p>
+    <ol class="toc body">
+      <li><a href="#q1">Context files</a> <span>(1a where the new settings sit, 1b list and editor)</span></li>
+      <li><a href="#q2">Mood facets</a> <span>(A grouped list and dialog, B one table)</span></li>
+      <li><a href="#q3">Name capitals</a> <span>(A yours above the built-ins, B one list)</span></li>
+      <li><a href="#q4">Author pronouns</a> <span>(A three choices with a sample, B a select)</span></li>
+      <li><a href="#q5">Demo account</a> <span>(5a banner, 5b locked controls, 5c refreshing page)</span></li>
+    </ol>
+    <div class="page-tools caption"><span class="mockup-meta">Desktop frames:</span><button type="button" data-desk="light" aria-pressed="true">Light</button><button type="button" data-desk="dark" aria-pressed="false">Dark</button><span class="mockup-meta">Phone frames show both themes.</span></div>
+  </header>
+
+  <!-- ============================== Q1 ============================== -->
+  <section class="q" id="q1" aria-labelledby="q1-h">
+    <div class="q-head">
+      <p class="caption mockup-meta">Question 1 of 5 · server unit W8 · 32 KB a file, 100 KB an account</p>
+      <h2 class="title-2" id="q1-h">1. Context files</h2>
+      <p class="body">Each account gets its own context files (people, places, a glossary) that prime OCR and transcription. Two choices: where the three new settings sit in Settings, and how the list of files and its editor are laid out. The states below the options (empty, over the cap, add and delete) are the same in both.</p>
+    </div>
+
+    <section class="option" id="q1a-a" data-recommended aria-labelledby="q1a-a-h">
+      <div class="option-head"><h3 class="title-3" id="q1a-a-h">1a-A. A tab for each</h3><span class="label option-tag">Option 1a-A</span></div>
+      <p class="body">Three new tabs after Profile: Context, Moods and Names. Each opens at <span class="mono">/settings#context</span> and so on, and each stays one screen of one thing. Eight tabs is one more than the Tabs card allows (four to seven), so the card would change. On a phone the strip scrolls sideways, as it does today.</p>
+      <div class="stage" data-frames='[{"tpl":"tabs-a","tab":"Context","label":"Desktop"},{"row":[{"tpl":"tabs-a","tab":"Context","phone":true,"label":"Phone, light"},{"tpl":"tabs-a","tab":"Context","phone":true,"theme":"dark","label":"Phone, dark"}]}]'></div>
+    </section>
+
+    <section class="option" id="q1a-b" aria-labelledby="q1a-b-h">
+      <div class="option-head"><h3 class="title-3" id="q1a-b-h">1a-B. One “Your journal” tab</h3><span class="label option-tag">Option 1a-B</span></div>
+      <p class="body">One new tab holds all three, one card under another, with links to jump between them. Six tabs, within the card’s rule. The tab gets long: the file editor and ten facets sit above the names.</p>
+      <div class="stage" data-frames='[{"tpl":"tabs-b","tabs":["Profile","Your journal","Notifications","Fitness","Maintenance","Appearance"],"tab":"Your journal","label":"Desktop"},{"row":[{"tpl":"tabs-b","tabs":["Profile","Your journal","Notifications","Fitness","Maintenance","Appearance"],"tab":"Your journal","phone":true,"label":"Phone, light"},{"tpl":"tabs-b","tabs":["Profile","Your journal","Notifications","Fitness","Maintenance","Appearance"],"tab":"Your journal","phone":true,"theme":"dark","label":"Phone, dark"}]}]'></div>
+    </section>
+
+    <section class="option" id="q1b-a" aria-labelledby="q1b-a-h">
+      <div class="option-head"><h3 class="title-3" id="q1b-a-h">1b-A. Files beside the editor</h3><span class="label option-tag">Option 1b-A</span></div>
+      <p class="body">The files in a list on the left, the open one on the right, like a mail app. Quick to flick between files. On a phone the list and the file are two screens, with “All files” to go back. Click a file in the desktop frame to open it.</p>
+      <div class="stage" data-frames='[{"tpl":"ctx-a","tab":"Context","label":"Desktop"},{"row":[{"tpl":"ctx-a-list","tab":"Context","phone":true,"label":"Phone, light: the list"},{"tpl":"ctx-a-file","tab":"Context","phone":true,"theme":"dark","label":"Phone, dark: a file open"}]}]'></div>
+      <ul class="measures caption">
+        <li data-fg="var(--accent-tint-ink)" data-bg="var(--accent-tint)" data-min="4.5">Open file’s name on its tint</li>
+        <li data-fg="var(--ink-secondary)" data-bg="var(--panel)" data-min="3">Meter fill on the card</li>
+        <li data-fg="var(--ink-secondary)" data-bg="var(--line)" data-min="3">Meter fill on its track</li>
+      </ul>
+    </section>
+
+    <section class="option" id="q1b-b" data-recommended aria-labelledby="q1b-b-h">
+      <div class="option-head"><h3 class="title-3" id="q1b-b-h">1b-B. One row per file, opening in place</h3><span class="label option-tag">Option 1b-B</span></div>
+      <p class="body">One card with a row per file. A row opens into its editor where it is, one at a time. The same layout on a phone and a desktop, and it matches the stacked cards of Maintenance. Click a row to open or close it.</p>
+      <div class="stage" data-frames='[{"tpl":"ctx-b","tab":"Context","label":"Desktop"},{"row":[{"tpl":"ctx-b","tab":"Context","phone":true,"label":"Phone, light"},{"tpl":"ctx-b","tab":"Context","phone":true,"theme":"dark","label":"Phone, dark"}]}]'></div>
+      <ul class="measures caption">
+        <li data-fg="var(--ink-secondary)" data-bg="var(--panel)" data-min="3">Meter fill on the card</li>
+        <li data-fg="var(--ink-secondary)" data-bg="var(--line)" data-min="3">Meter fill on its track</li>
+      </ul>
+    </section>
+
+    <section class="option" id="q1-states" aria-labelledby="q1-states-h">
+      <div class="option-head"><h3 class="title-3" id="q1-states-h">States, the same in both layouts</h3></div>
+      <p class="body">An account with no files, a file over 32 KB, an account at 100 KB, adding a file (with the name taken) and deleting one. Drawn in 1b-B.</p>
+      <div class="stage" data-frames='[{"row":[{"tpl":"ctx-empty","tab":"Context","phone":true,"label":"No files yet"},{"tpl":"ctx-over","tab":"Context","phone":true,"theme":"dark","label":"A file over 32 KB"},{"tpl":"ctx-full","tab":"Context","phone":true,"label":"The account at 100 KB"},{"tpl":"ctx-b","tab":"Context","phone":true,"theme":"dark","dialog":"dlg-add","label":"Add a file, name taken"},{"tpl":"ctx-b","tab":"Context","phone":true,"dialog":"dlg-delete","label":"Delete a file"}]}]'></div>
+      <ul class="measures caption">
+        <li data-fg="var(--error-ink)" data-bg="var(--panel)" data-min="4.5">Over-cap message on the card</li>
+        <li data-fg="var(--error-ink)" data-bg="var(--panel)" data-min="3">Over-cap meter and field edge</li>
+      </ul>
+    </section>
+  </section>
+
+  <!-- ============================== Q2 ============================== -->
+  <section class="q" id="q2" aria-labelledby="q2-h">
+    <div class="q-head">
+      <p class="caption mockup-meta">Question 2 of 5 · server unit W9 · at most 12 facets</p>
+      <h2 class="title-2" id="q2-h">2. Mood facets</h2>
+      <p class="body">Each account scores its entries on its own facets. A facet has two poles, a scale, a group, can be drawn upside down on the chart (so up always means better) and can be on the chart when the dashboard opens. An account with no facets of its own uses the standard ten. The choice is how a facet is edited, and so when the “rescore past entries?” question comes up.</p>
+    </div>
+
+    <section class="option" id="q2-a" data-recommended aria-labelledby="q2-a-h">
+      <div class="option-head"><h3 class="title-3" id="q2-a-h">A. Grouped list, each facet edited in a dialog</h3><span class="label option-tag">Option A</span></div>
+      <p class="body">Facets listed under their groups, as on the dashboard’s chips. Each saves from its own dialog; after a save, a note at the top asks once about rescoring and stays until it is answered, so a run of edits gets one question. Arrows move a facet within the list.</p>
+      <div class="stage" data-frames='[{"tpl":"moods-a","tab":"Moods","label":"Desktop: after a save"},{"row":[{"tpl":"moods-a","tab":"Moods","phone":true,"label":"Phone, light"},{"tpl":"moods-a","tab":"Moods","phone":true,"theme":"dark","dialog":"dlg-facet","label":"Phone, dark: editing a facet"}]},{"tpl":"moods-a","tab":"Moods","dialog":"dlg-facet","label":"Desktop: editing a facet"}]'></div>
+      <ul class="measures caption">
+        <li data-fg="var(--accent-tint-ink)" data-bg="var(--accent-tint)" data-min="4.5">Rescore note</li>
+        <li data-fg="var(--ink-secondary)" data-bg="var(--tile)" data-min="4.5">Tag text, group descriptions</li>
+      </ul>
+    </section>
+
+    <section class="option" id="q2-b" aria-labelledby="q2-b-h">
+      <div class="option-head"><h3 class="title-3" id="q2-b-h">B. One table, edited in place, saved once</h3><span class="label option-tag">Option B</span></div>
+      <p class="body">Every facet in one table with its switches in view. Changes are marked in the margin and saved together with “Save facets”, then a dialog asks about rescoring. Faster for several changes; on a phone the rows become cards with the save bar held at the bottom.</p>
+      <div class="stage" data-frames='[{"tpl":"moods-b","tab":"Moods","label":"Desktop: three changes not saved yet"},{"row":[{"tpl":"moods-b-phone","tab":"Moods","phone":true,"label":"Phone, light"},{"tpl":"moods-b-phone","tab":"Moods","phone":true,"theme":"dark","dialog":"dlg-rescore","label":"Phone, dark: after Save facets"}]}]'></div>
+      <ul class="measures caption">
+        <li data-fg="var(--ink-secondary)" data-bg="var(--tile)" data-min="4.5">Table head</li>
+        <li data-fg="var(--accent-fg)" data-bg="var(--panel)" data-min="3">Changed-row mark</li>
+      </ul>
+    </section>
+
+    <section class="option" id="q2-states" aria-labelledby="q2-states-h">
+      <div class="option-head"><h3 class="title-3" id="q2-states-h">At the limit, the same in both</h3></div>
+      <p class="body">With 12 facets, “Add facet” is disabled and says why.</p>
+      <div class="stage" data-frames='[{"row":[{"tpl":"moods-limit","tab":"Moods","phone":true,"label":"12 of 12 facets"},{"tpl":"moods-limit","tab":"Moods","phone":true,"theme":"dark","label":"12 of 12 facets, dark"}]}]'></div>
+    </section>
+  </section>
+
+  <!-- ============================== Q3 ============================== -->
+  <section class="q" id="q3" aria-labelledby="q3-h">
+    <div class="q-head">
+      <p class="caption mockup-meta">Question 3 of 5 · server unit W10 · 104 built-in names</p>
+      <h2 class="title-2" id="q3-h">3. Name capitals</h2>
+      <p class="body">Journal title-cases the names it finds (“Seething Lane”). The server keeps 104 built-in exceptions (iPhone, GitHub, SQL) for everyone; each account can add its own, which win. The user-facing name proposed here is “How names are written”, not “entity casing”. The choice is whether the built-ins sit apart from the account’s own or in one list with them.</p>
+    </div>
+
+    <section class="option" id="q3-a" data-recommended aria-labelledby="q3-a-h">
+      <div class="option-head"><h3 class="title-3" id="q3-a-h">A. Yours on top, built-ins folded below</h3><span class="label option-tag">Option A</span></div>
+      <p class="body">The account’s names are a short editable table with an add row. The built-ins are read-only, folded under a search, and open in the desktop frame. What can be changed is never mixed with what can’t.</p>
+      <div class="stage" data-frames='[{"tpl":"names-a","tab":"Names","label":"Desktop","open":true},{"row":[{"tpl":"names-a","tab":"Names","phone":true,"label":"Phone, light"},{"tpl":"names-a","tab":"Names","phone":true,"theme":"dark","label":"Phone, dark"}]}]'></div>
+      <ul class="measures caption">
+        <li data-fg="var(--ink)" data-bg="var(--tile)" data-min="4.5">Built-in names on their chips</li>
+        <li data-fg="var(--ink-secondary)" data-bg="var(--tile)" data-min="4.5">Table head</li>
+      </ul>
+    </section>
+
+    <section class="option" id="q3-b" aria-labelledby="q3-b-h">
+      <div class="option-head"><h3 class="title-3" id="q3-b-h">B. One list, each name marked</h3><span class="label option-tag">Option B</span></div>
+      <p class="body">One searchable list of every name, each tagged “Yours” or “Built in”. A built-in has “Change”, which makes it yours and says what it replaces. Shows what will actually happen to a name; the list is long (104 and up).</p>
+      <div class="stage" data-frames='[{"tpl":"names-b","tab":"Names","label":"Desktop"},{"row":[{"tpl":"names-b","tab":"Names","phone":true,"label":"Phone, light"},{"tpl":"names-b","tab":"Names","phone":true,"theme":"dark","label":"Phone, dark"}]}]'></div>
+      <ul class="measures caption">
+        <li data-fg="var(--accent-tint-ink)" data-bg="var(--accent-tint)" data-min="4.5">“Yours” tag</li>
+        <li data-fg="var(--ink-secondary)" data-bg="var(--tile)" data-min="4.5">“Built in” tag</li>
+      </ul>
+    </section>
+  </section>
+
+  <!-- ============================== Q4 ============================== -->
+  <section class="q" id="q4" aria-labelledby="q4-h">
+    <div class="q-head">
+      <p class="caption mockup-meta">Question 4 of 5 · server unit W11 · default “they”</p>
+      <h2 class="title-2" id="q4-h">4. Author pronouns</h2>
+      <p class="body">Storyline chapters are written about the author in the third person, until now always as “he” and “John”. The narrator will use the display name and a pronoun: she, he or they. Both options put it on the Profile tab, under the display name, whose help line also changes because chapters now use it. The choice is the control.</p>
+    </div>
+
+    <section class="option" id="q4-a" data-recommended aria-labelledby="q4-a-h">
+      <div class="option-head"><h3 class="title-3" id="q4-a-h">A. Three choices with a sample sentence</h3><span class="label option-tag">Option A</span></div>
+      <p class="body">Three radio buttons, always in view, saved on pick like the accent colour. A sample chapter line under them changes with the pick, so the reader sees what it affects. Try it in any frame.</p>
+      <div class="stage" data-frames='[{"tpl":"pron-a","tab":"Profile","user":"Dorothy Wordsworth","label":"Desktop"},{"row":[{"tpl":"pron-a","tab":"Profile","user":"Dorothy Wordsworth","phone":true,"label":"Phone, light"},{"tpl":"pron-a","tab":"Profile","user":"Dorothy Wordsworth","phone":true,"theme":"dark","label":"Phone, dark"}]}]'></div>
+      <ul class="measures caption">
+        <li data-fg="var(--ink)" data-bg="var(--tile)" data-min="4.5">Sample text</li>
+        <li data-fg="var(--control-border)" data-bg="var(--panel)" data-min="3">Choice edge</li>
+      </ul>
+    </section>
+
+    <section class="option" id="q4-b" aria-labelledby="q4-b-h">
+      <div class="option-head"><h3 class="title-3" id="q4-b-h">B. A line in the profile list, edited like the name</h3><span class="label option-tag">Option B</span></div>
+      <p class="body">“she/her” as a value with “Edit”, exactly like the display name today; editing shows a select with Save and Cancel. The quietest: the Profile tab stays a plain list.</p>
+      <div class="stage" data-frames='[{"tpl":"pron-b","tab":"Profile","user":"Dorothy Wordsworth","label":"Desktop"},{"row":[{"tpl":"pron-b","tab":"Profile","user":"Dorothy Wordsworth","phone":true,"label":"Phone, light"},{"tpl":"pron-b-edit","tab":"Profile","user":"Dorothy Wordsworth","phone":true,"theme":"dark","label":"Phone, dark: editing"}]}]'></div>
+    </section>
+  </section>
+
+  <!-- ============================== Q5 ============================== -->
+  <section class="q" id="q5" aria-labelledby="q5-h">
+    <div class="q-head">
+      <p class="caption mockup-meta">Question 5 of 5 · server units W4 and W16 · decisions D2, D3</p>
+      <h2 class="title-2" id="q5-h">5. Demo account</h2>
+      <p class="body">Visitors share one login per demo account, may use everything except account settings, API keys, notifications, fitness connections and preferences other than appearance, and lose their changes each night. Three parts: how the account says it is a demo (5a), how the locked parts look (5b), and the page shown while it resets (5c).</p>
+    </div>
+
+    <section class="option" id="q5a-a" data-recommended aria-labelledby="q5a-a-h">
+      <div class="option-head"><h3 class="title-3" id="q5a-a-h">5a-A. A strip across the top of every page</h3><span class="label option-tag">Option 5a-A</span></div>
+      <p class="body">One line in the accent tint above the whole app, on every page, not dismissible: “Demo account. Other visitors use it too, and it resets every night.” Nobody misses that their edits are shared and temporary. Costs one line of height everywhere, two on a phone.</p>
+      <div class="stage" data-frames='[{"tpl":"dash","page":"Dashboard","demo":"strip","hide":["API Keys"],"label":"Desktop"},{"row":[{"tpl":"dash","page":"Dashboard","demo":"strip","hide":["API Keys"],"phone":true,"label":"Phone, light"},{"tpl":"dash","page":"Dashboard","demo":"strip","hide":["API Keys"],"phone":true,"theme":"dark","label":"Phone, dark"}]}]'></div>
+      <ul class="measures caption">
+        <li data-fg="var(--accent-tint-ink)" data-bg="var(--accent-tint)" data-min="4.5">Strip text</li>
+      </ul>
+    </section>
+
+    <section class="option" id="q5a-b" aria-labelledby="q5a-b-h">
+      <div class="option-head"><h3 class="title-3" id="q5a-b-h">5a-B. A “Demo” tag, and a card on the dashboard</h3><span class="label option-tag">Option 5a-B</span></div>
+      <p class="body">A “Demo” tag beside the name in the header on every page, and a card at the top of the dashboard that explains the account, hidden with “Hide this” (remembered in that browser). The app looks like the real thing in a demo or a screenshot; a visitor who skips the card sees only the tag.</p>
+      <div class="stage" data-frames='[{"tpl":"dash-b","page":"Dashboard","demo":"badge","hide":["API Keys"],"label":"Desktop"},{"row":[{"tpl":"dash-b","page":"Dashboard","demo":"badge","hide":["API Keys"],"phone":true,"label":"Phone, light"},{"tpl":"dash-b","page":"Dashboard","demo":"badge","hide":["API Keys"],"phone":true,"theme":"dark","label":"Phone, dark"}]}]'></div>
+      <ul class="measures caption">
+        <li data-fg="var(--ink-secondary)" data-bg="var(--tile)" data-min="4.5">“Demo” tag</li>
+        <li data-fg="var(--accent-fg)" data-bg="var(--panel)" data-min="3">Card’s edge mark</li>
+      </ul>
+    </section>
+
+    <section class="option" id="q5b-a" data-recommended aria-labelledby="q5b-a-h">
+      <div class="option-head"><h3 class="title-3" id="q5b-a-h">5b-A. Locked parts disappear</h3><span class="label option-tag">Option 5b-A</span></div>
+      <p class="body">As planned in W14: no API Keys in the sidebar, no Notifications or Fitness tab, no Edit on the name, the pronoun shown as text. One line on Profile says what a visitor can change. Nothing on screen is a dead end. Drawn with 5a-A’s strip.</p>
+      <div class="stage" data-frames='[{"tpl":"demo-prof-a","tab":"Profile","tabs":["Profile","Context","Moods","Names","Maintenance","Appearance"],"demo":"strip","hide":["API Keys"],"user":"Samuel Pepys","label":"Desktop"},{"row":[{"tpl":"demo-prof-a","tab":"Profile","tabs":["Profile","Context","Moods","Names","Maintenance","Appearance"],"demo":"strip","hide":["API Keys"],"user":"Samuel Pepys","phone":true,"label":"Phone, light"},{"tpl":"demo-prof-a","tab":"Profile","tabs":["Profile","Context","Moods","Names","Maintenance","Appearance"],"demo":"strip","hide":["API Keys"],"user":"Samuel Pepys","phone":true,"theme":"dark","label":"Phone, dark"}]}]'></div>
+    </section>
+
+    <section class="option" id="q5b-b" aria-labelledby="q5b-b-h">
+      <div class="option-head"><h3 class="title-3" id="q5b-b-h">5b-B. Locked parts stay, faded, with a lock</h3><span class="label option-tag">Option 5b-B</span></div>
+      <p class="body">Every tab and link stays, marked with a lock; locked controls are disabled (faded to 50%, the system’s rule for disabled) and a line says why. Visitors see that Garmin, Strava and notifications exist. More to read, and more controls that do nothing.</p>
+      <div class="stage" data-frames='[{"tpl":"demo-prof-b","tab":"Profile","lockTabs":["Notifications","Fitness"],"demo":"strip","lock":["API Keys"],"user":"Samuel Pepys","label":"Desktop: Profile"},{"row":[{"tpl":"demo-prof-b","tab":"Profile","lockTabs":["Notifications","Fitness"],"demo":"strip","lock":["API Keys"],"user":"Samuel Pepys","phone":true,"label":"Phone, light: Profile"},{"tpl":"demo-fit-b","tab":"Fitness","lockTabs":["Notifications","Fitness"],"demo":"strip","lock":["API Keys"],"user":"Samuel Pepys","phone":true,"theme":"dark","label":"Phone, dark: Fitness"}]}]'></div>
+    </section>
+
+    <section class="option" id="q5c" aria-labelledby="q5c-h">
+      <div class="option-head"><h3 class="title-3" id="q5c-h">5c. While the demo refreshes</h3><span class="label option-tag">One design</span></div>
+      <p class="body">For a few minutes each night the server answers the demo account with 503 “refreshing” (D3). The app replaces the whole page, shell included, with this card. Sessions survive the reset, so “Try again” lands back where the visitor was. The page also retries by itself every minute (a proposal for W14).</p>
+      <div class="stage" data-frames='[{"tpl":"refresh","bare":true,"label":"Desktop"},{"row":[{"tpl":"refresh","bare":true,"phone":true,"label":"Phone, light"},{"tpl":"refresh","bare":true,"phone":true,"theme":"dark","label":"Phone, dark"}]}]'></div>
+    </section>
+  </section>
+</main>
+
+<!-- ============================== The shell ============================== -->
+<template id="shell">
+  <div class="frame">
+    <div class="strip" hidden><b>Demo account.</b> Other visitors use it too, and it resets every night.</div>
+    <div class="app-body">
+      <nav class="side" aria-label="Sidebar">
+        <a class="home" href="#" aria-label="Journal home"><svg class="logo" aria-hidden="true"><use href="#i-logo"/></svg><span class="title">JOURNAL INSIGHTS TOOL</span></a>
+        <ul class="nav"></ul>
+      </nav>
+      <div class="col">
+        <header class="top">
+          <button class="burger icon-btn" type="button" aria-label="Open sidebar"><svg viewBox="0 0 24 24" style="width:24px;height:24px"><use href="#i-burger"/></svg></button>
+          <div class="top-right"><span class="tag demo-tag" hidden>Demo</span><span class="who"></span></div>
+        </header>
+        <main class="main"><h1 class="page-title"></h1><div class="tabs-wrap" hidden><nav class="tabs" aria-label="Settings tabs"></nav></div><div class="slot" style="display:grid;gap:24px;min-width:0"></div></main>
+      </div>
+    </div>
+    <div class="overlay" hidden></div>
+  </div>
+</template>
+
+<!-- ============================== Q1 templates ============================== -->
+<template id="tabs-a">
+  <div class="card">
+    <div class="card-head"><div><h2 class="h3">Context files</h2><p class="help">Lists of the names and words in your journal. Journal reads them before it reads a handwritten page or a voice note, so it spells those names your way.</p></div></div>
+    <p class="muted caption">The file list and editor are question 1b.</p>
+  </div>
+</template>
+
+<template id="tabs-b">
+  <p class="actions caption"><span class="muted">On this tab:</span><a class="link" href="#">Context files</a><a class="link" href="#">Mood facets</a><a class="link" href="#">How names are written</a></p>
+  <div class="card">
+    <div class="card-head"><div><h2 class="h3">Context files</h2><p class="help">Lists of the names and words in your journal. Journal reads them before it reads a handwritten page or a voice note, so it spells those names your way.</p></div></div>
+    <p class="muted caption">The file list and editor are question 1b.</p>
+  </div>
+  <div class="card"><div class="card-head"><div><h2 class="h3">Mood facets</h2><p class="help">Every entry is scored on these facets, and the dashboard’s mood chart draws a line for each.</p></div><span class="counter caption">10 of 12 facets</span></div><p class="muted caption">The list is question 2.</p></div>
+  <div class="card"><div class="card-head"><div><h2 class="h3">How names are written</h2><p class="help">Names Journal finds in your entries are written in title case, unless you list another way here.</p></div></div><p class="muted caption">The list is question 3.</p></div>
+</template>
+
+<template id="ctx-a">
+  <div class="card">
+    <div class="card-head"><div><h2 class="h3">Context files</h2><p class="help">Lists of the names and words in your journal. Journal reads them before it reads a handwritten page or a voice note, so it spells those names your way. Changes apply to pages and voice notes you add from now on.</p></div></div>
+    <div class="split" data-files>
+      <div class="files">
+        <ul class="file-list"></ul>
+        <button class="btn btn-sm secondary" type="button" style="justify-self:start">Add a file</button>
+        <div class="usage"><div class="meter"><span style="width:36.1%"></span></div><p class="caption">36.1 KB of 100 KB used</p></div>
+      </div>
+      <div class="editor">
+        <div class="ed-head"><h3 class="ed-name mono" data-name>people</h3><button class="btn btn-sm secondary" type="button">Rename</button></div>
+        <label><span class="sr">Contents</span><textarea class="field" rows="13" data-text spellcheck="false"></textarea></label>
+        <div class="ed-foot">
+          <div class="usage"><div class="meter"><span data-bar style="width:30.6%"></span></div><p class="caption" data-size>9.8 KB of 32 KB</p></div>
+          <div class="actions"><button class="btn secondary" type="button">Delete file</button><button class="btn primary" type="button">Save changes</button></div>
+        </div>
+        <p class="caption muted">Saved 27 Nov 2026, 14:05</p>
+      </div>
+    </div>
+  </div>
+</template>
+
+<template id="ctx-a-list">
+  <div class="card">
+    <div class="card-head"><div><h2 class="h3">Context files</h2><p class="help">Lists of the names and words in your journal. Journal reads them before it reads a handwritten page or a voice note, so it spells those names your way.</p></div></div>
+    <div class="files" data-files>
+      <ul class="file-list" data-nosel></ul>
+      <div class="usage"><div class="meter"><span style="width:36.1%"></span></div><p class="caption">36.1 KB of 100 KB used</p></div>
+      <button class="btn secondary" type="button" style="justify-self:start">Add a file</button>
+    </div>
+  </div>
+</template>
+
+<template id="ctx-a-file">
+  <a class="link back" href="#"><svg class="ico"><use href="#i-back"/></svg>All files</a>
+  <div class="card">
+    <div class="editor" data-one="places">
+      <div class="ed-head"><h3 class="ed-name mono" data-name>places</h3><button class="btn btn-sm secondary" type="button">Rename</button></div>
+      <label><span class="sr">Contents</span><textarea class="field" rows="12" data-text spellcheck="false"></textarea></label>
+      <div class="usage"><div class="meter"><span data-bar style="width:19%"></span></div><p class="caption" data-size>6.1 KB of 32 KB</p></div>
+      <div class="actions end"><button class="btn secondary" type="button">Delete file</button><button class="btn primary" type="button">Save changes</button></div>
+      <p class="caption muted">Saved 27 Nov 2026, 14:05</p>
+    </div>
+  </div>
+</template>
+
+<template id="ctx-b">
+  <div class="card flush" data-acc-group>
+    <div class="b-top">
+      <div class="card-head" style="padding:0"><div><h2 class="h3">Context files</h2><p class="help">Lists of the names and words in your journal. Journal reads them before it reads a handwritten page or a voice note, so it spells those names your way. Changes apply to pages and voice notes you add from now on.</p></div></div>
+      <div class="b-usage"><div class="usage"><div class="meter"><span style="width:36.1%"></span></div><p class="caption">36.1 KB of 100 KB used</p></div><button class="btn primary" type="button">Add a file</button></div>
+    </div>
+    <ul class="rows" data-acc-rows></ul>
+  </div>
+</template>
+
+<template id="ctx-empty">
+  <div class="card">
+    <div class="empty">
+      <h2 class="h3" style="color:var(--ink)">No context files yet</h2>
+      <p>A context file lists the names and words you write about: people, places, anything Journal might misread. Journal reads your files before each handwritten page or voice note, so it spells those names your way.</p>
+      <button class="btn primary" type="button">Add a file</button>
+      <div class="starters caption"><span>Or start with</span><button class="btn btn-sm secondary" type="button">people</button><button class="btn btn-sm secondary" type="button">places</button><button class="btn btn-sm secondary" type="button">glossary</button></div>
+      <p class="caption">Plain text or Markdown, up to 32 KB a file and 100 KB in all.</p>
+    </div>
+  </div>
+</template>
+
+<template id="ctx-over">
+  <div class="card flush">
+    <ul class="rows" style="border-top:0">
+      <li class="acc" data-open style="border-top:0">
+        <button class="acc-head" type="button"><span class="name mono">glossary</span><span class="caption" style="color:var(--error-ink)">33.4 KB</span><svg class="chev"><use href="#i-chev"/></svg></button>
+        <div class="acc-body">
+          <label><span class="sr">Contents</span><textarea class="field bad" rows="9" spellcheck="false" aria-invalid="true"># Glossary
+
+- **mighty** — very ("mighty merry", "mighty pretty")
+- **Lord's day** — Sunday
+- **posset** — hot milk curdled with ale
+- **a-gadding** — going about for pleasure
+- **the sickness** — the plague, from June 1665
+- **viall** — my viol</textarea></label>
+          <p class="err" style="margin-top:-4px">This file is over 32 KB. Shorten it to save.</p>
+          <div class="usage over"><div class="meter"><span style="width:100%"></span></div><p class="caption">33.4 KB of 32 KB</p></div>
+          <div class="actions end"><button class="btn secondary" type="button">Delete file</button><button class="btn primary" type="button" disabled>Save changes</button></div>
+        </div>
+      </li>
+    </ul>
+  </div>
+</template>
+
+<template id="ctx-full">
+  <div class="card flush">
+    <div class="b-top">
+      <h2 class="h3">Context files</h2>
+      <div class="b-usage"><div class="usage"><div class="meter"><span style="width:100%"></span></div><p class="caption">100 KB of 100 KB used</p></div><button class="btn primary" type="button" disabled>Add a file</button></div>
+      <p class="caption muted">Your files are at 100 KB, the most an account holds. Shorten or delete a file to add another.</p>
+    </div>
+    <ul class="rows" data-acc-rows data-closed></ul>
+  </div>
+</template>
+
+<template id="dlg-add">
+  <div class="dialog" role="dialog" aria-label="Add a context file">
+    <div class="d-head"><h2 class="h3">Add a context file</h2><button class="icon-btn" type="button" aria-label="Close"><svg><use href="#i-x"/></svg></button></div>
+    <div class="d-body">
+      <label><span class="lbl">Name</span><input class="field bad" value="places" aria-invalid="true"></label>
+      <p class="err" style="margin-top:-12px">You already have a file called places. Pick another name.</p>
+      <p class="hint" style="margin-top:-8px">A word or two, like people or family. Journal reads the file under this name.</p>
+    </div>
+    <div class="d-foot"><button class="btn btn-sm secondary" type="button">Cancel</button><button class="btn btn-sm primary" type="button">Add file</button></div>
+  </div>
+</template>
+
+<template id="dlg-delete">
+  <div class="dialog" role="dialog" aria-label="Delete places?">
+    <div class="d-head"><h2 class="h3">Delete places?</h2><button class="icon-btn" type="button" aria-label="Close"><svg><use href="#i-x"/></svg></button></div>
+    <div class="d-body"><p>Journal stops using these names when it reads new pages and voice notes. Entries it has already read keep their text.</p></div>
+    <div class="d-foot"><button class="btn btn-sm secondary" type="button">Cancel</button><button class="btn btn-sm danger" type="button">Delete file</button></div>
+  </div>
+</template>
+
+<!-- ============================== Q2 templates ============================== -->
+<template id="moods-a">
+  <div class="tint" role="status">
+    <p><b>Facets saved.</b> Entries you add from now on are scored on them. Rescore your 334 past entries too, so the mood chart covers your whole journal? It runs as a background job you can follow in Job History.</p>
+    <div class="actions"><button class="btn btn-sm primary" type="button">Rescore past entries</button><button class="btn btn-sm secondary" type="button">Not now</button></div>
+  </div>
+  <div class="card flush">
+    <div class="b-top">
+      <div class="card-head" style="padding:0"><div><h2 class="h3">Mood facets</h2><p class="help">Every entry is scored on these facets, and the dashboard’s mood chart draws a line for each. You can have up to 12.</p></div><div class="actions"><span class="counter caption">10 of 12 facets</span><button class="btn primary" type="button">Add facet</button></div></div>
+    </div>
+    <div data-groups></div>
+    <div class="std caption"><span>Changed from the standard set on 1 Dec 2026.</span><button class="link" type="button">Go back to the standard set</button></div>
+  </div>
+</template>
+
+<template id="moods-limit">
+  <div class="card flush">
+    <div class="b-top">
+      <div class="card-head" style="padding:0"><div><h2 class="h3">Mood facets</h2><p class="help">Every entry is scored on these facets, and the dashboard’s mood chart draws a line for each. You can have up to 12.</p></div><div class="actions"><span class="counter caption">12 of 12 facets</span><button class="btn primary" type="button" disabled>Add facet</button></div></div>
+      <p class="caption muted">That’s the most a journal can have. Remove a facet to add another.</p>
+    </div>
+    <div data-groups="2"></div>
+  </div>
+</template>
+
+<template id="dlg-facet">
+  <div class="dialog" role="dialog" aria-label="Edit facet" style="max-width:520px">
+    <div class="d-head"><h2 class="h3">Edit facet</h2><button class="icon-btn" type="button" aria-label="Close"><svg><use href="#i-x"/></svg></button></div>
+    <div class="d-body form">
+      <div class="two">
+        <label><span class="lbl">High end</span><input class="field" value="frustrated"></label>
+        <label><span class="lbl">Low end</span><input class="field" value="calm"></label>
+      </div>
+      <fieldset class="plain">
+        <legend>Scale</legend>
+        <label class="check"><input class="rb" type="radio" name="scale"><span>Two-sided: from the low end (−1) to the high end (+1)</span></label>
+        <label class="check"><input class="rb" type="radio" name="scale" checked><span>One-sided: from none (0) to the high end (1)</span></label>
+      </fieldset>
+      <label><span class="lbl">Group</span><select class="field"><option>Affect axes</option><option>Psychological needs</option><option selected>Active negative affect</option><option>Stance</option><option>New group…</option></select></label>
+      <label><span class="lbl">Scoring notes</span><textarea class="field" rows="4" style="font-family:var(--font-sans);font-size:14px">Irritation, anger and the feelings around blocked goals or things going wrong. Score 0 when the entry shows none. Distinct from sadness: “the bug ate my afternoon, fuming” is high.</textarea><span class="hint" style="display:block">The scorer reads these. Say what each end looks like in an entry.</span></label>
+      <label class="check"><input class="cb" type="checkbox" checked><span>Upside down on the chart<span class="hint" style="display:block">For a facet where a high score is bad. The chart shows it as its low end, “calm”, so up always means better.</span></span></label>
+      <label class="check"><input class="cb" type="checkbox"><span>On the chart when the dashboard opens</span></label>
+      <p class="caption">ID <span class="mono">frustration</span>. Set when the facet is added and kept, so past scores stay with it.</p>
+    </div>
+    <div class="d-foot"><button class="btn btn-sm secondary" type="button">Cancel</button><button class="btn btn-sm primary" type="button">Save facet</button></div>
+  </div>
+</template>
+
+<template id="moods-b">
+  <div class="card flush">
+    <div class="b-top">
+      <div class="card-head" style="padding:0"><div><h2 class="h3">Mood facets</h2><p class="help">Every entry is scored on these facets, and the dashboard’s mood chart draws a line for each. You can have up to 12.</p></div><div class="actions"><span class="counter caption">10 of 12 facets</span><button class="btn secondary" type="button">Add facet</button></div></div>
+    </div>
+    <div class="tbl-wrap"><table class="tbl" data-table>
+      <thead><tr><th><span class="sr">Order</span></th><th>Facet</th><th>Scale</th><th>Group</th><th class="c">Upside down</th><th class="c">On at first</th><th><span class="sr">Actions</span></th></tr></thead>
+      <tbody></tbody>
+    </table></div>
+    <div class="save-bar"><span class="caption muted">3 changes not saved</span><div class="actions"><button class="btn secondary" type="button">Discard changes</button><button class="btn primary" type="button">Save facets</button></div></div>
+  </div>
+</template>
+
+<template id="moods-b-phone">
+  <div class="card flush">
+    <div class="b-top">
+      <div class="card-head" style="padding:0"><div><h2 class="h3">Mood facets</h2><p class="help">Every entry is scored on these facets, and the dashboard’s mood chart draws a line for each. You can have up to 12.</p></div><div class="actions"><span class="counter caption">10 of 12 facets</span><button class="btn btn-sm secondary" type="button">Add facet</button></div></div>
+    </div>
+    <div data-fcards style="border-top:1px solid var(--line)"></div>
+    <div class="save-bar"><span class="caption muted">3 changes</span><div class="actions"><button class="btn btn-sm secondary" type="button">Discard</button><button class="btn btn-sm primary" type="button">Save facets</button></div></div>
+  </div>
+</template>
+
+<template id="dlg-rescore">
+  <div class="dialog" role="dialog" aria-label="Rescore past entries?">
+    <div class="d-head"><h2 class="h3">Rescore past entries?</h2><button class="icon-btn" type="button" aria-label="Close"><svg><use href="#i-x"/></svg></button></div>
+    <div class="d-body"><p>Your facets are saved. Entries you add from now on are scored on them.</p><p>Rescore your 334 past entries too, so the mood chart covers your whole journal. It runs as a background job you can follow in Job History.</p></div>
+    <div class="d-foot"><button class="btn btn-sm secondary" type="button">Not now</button><button class="btn btn-sm primary" type="button">Rescore past entries</button></div>
+  </div>
+</template>
+
+<!-- ============================== Q3 templates ============================== -->
+<template id="names-a">
+  <div class="card flush">
+    <div class="b-top">
+      <div class="card-head" style="padding:0"><div><h2 class="h3">How names are written</h2><p class="help">Journal writes the names it finds in your entries in title case, like Seething Lane. When a name needs other capitals, add it here. Applies to names found from now on. Names already saved don’t change.</p></div></div>
+      <form class="names-add" onsubmit="event.preventDefault()">
+        <label><span class="lbl">Name as found</span><input class="field" placeholder="duke of york"></label>
+        <label><span class="lbl">Write it as</span><input class="field" placeholder="Duke of York"></label>
+        <button class="btn primary" type="submit">Add name</button>
+      </form>
+    </div>
+    <div class="tbl-wrap"><table class="tbl names-tbl">
+      <thead><tr><th>Found as</th><th></th><th>Written as</th><th><span class="sr">Remove</span></th></tr></thead>
+      <tbody>
+        <tr><td class="found">duke of york</td><td class="arrow">→</td><td class="as">Duke of York</td><td class="rm"><button class="icon-btn" type="button" aria-label="Remove duke of york"><svg><use href="#i-x"/></svg></button></td></tr>
+        <tr><td class="found">the hague</td><td class="arrow">→</td><td class="as">The Hague</td><td class="rm"><button class="icon-btn" type="button" aria-label="Remove the hague"><svg><use href="#i-x"/></svg></button></td></tr>
+        <tr><td class="found">de ruyter</td><td class="arrow">→</td><td class="as">de Ruyter</td><td class="rm"><button class="icon-btn" type="button" aria-label="Remove de ruyter"><svg><use href="#i-x"/></svg></button></td></tr>
+        <tr><td class="found">hms royal charles</td><td class="arrow">→</td><td class="as">HMS Royal Charles</td><td class="rm"><button class="icon-btn" type="button" aria-label="Remove hms royal charles"><svg><use href="#i-x"/></svg></button></td></tr>
+        <tr><td class="found">wifi</td><td class="arrow">→</td><td class="as">Wi-Fi <span class="caption muted" style="font-weight:400">(instead of the built-in WiFi)</span></td><td class="rm"><button class="icon-btn" type="button" aria-label="Remove wifi"><svg><use href="#i-x"/></svg></button></td></tr>
+      </tbody>
+    </table></div>
+    <details class="builtin" data-builtin>
+      <summary><span>Built-in names</span><span class="caption">104, for every account</span></summary>
+      <div class="builtin-body">
+        <label><span class="sr">Search built-in names</span><input class="field" placeholder="Search built-in names"></label>
+        <p class="caption muted">Built in to Journal. To write one another way, add it above, and yours is used instead.</p>
+        <div class="chips"><span>iOS</span><span>iPhone</span><span>iPad</span><span>macOS</span><span>GitHub</span><span>GitLab</span><span>LinkedIn</span><span>eBay</span><span>YouTube</span><span>WhatsApp</span><span>PostgreSQL</span><span>MySQL</span><span>GraphQL</span><span>DevOps</span><span>ChatGPT</span><span>OpenAI</span><span>WiFi</span><span>JavaScript</span><span>TypeScript</span><span>SQL</span><span>JSON</span><span>XML</span><span>CSV</span><span>PDF</span><span>YAML</span><span class="muted" style="background:none">and 79 more</span></div>
+      </div>
+    </details>
+  </div>
+</template>
+
+<template id="names-b">
+  <div class="card flush">
+    <div class="b-top">
+      <div class="card-head" style="padding:0"><div><h2 class="h3">How names are written</h2><p class="help">Journal writes the names it finds in your entries in title case, like Seething Lane. When a name needs other capitals, add it here. Applies to names found from now on. Names already saved don’t change.</p></div><button class="btn primary" type="button">Add name</button></div>
+      <label><span class="sr">Search names</span><input class="field" placeholder="Search 109 names"></label>
+    </div>
+    <ul class="merged">
+      <li><div class="pair"><span class="found">de ruyter</span><span class="arrow">→</span><span class="as">de Ruyter</span><span class="tag yours">Yours</span></div><button class="btn btn-sm secondary" type="button">Edit</button><button class="icon-btn" type="button" aria-label="Remove de ruyter"><svg><use href="#i-x"/></svg></button></li>
+      <li><div class="pair"><span class="found">devops</span><span class="arrow">→</span><span class="as">DevOps</span><span class="tag">Built in</span></div><button class="btn btn-sm secondary" type="button">Change</button></li>
+      <li><div class="pair"><span class="found">duke of york</span><span class="arrow">→</span><span class="as">Duke of York</span><span class="tag yours">Yours</span></div><button class="btn btn-sm secondary" type="button">Edit</button><button class="icon-btn" type="button" aria-label="Remove duke of york"><svg><use href="#i-x"/></svg></button></li>
+      <li><div class="pair"><span class="found">ebay</span><span class="arrow">→</span><span class="as">eBay</span><span class="tag">Built in</span></div><button class="btn btn-sm secondary" type="button">Change</button></li>
+      <li><div class="pair"><span class="found">github</span><span class="arrow">→</span><span class="as">GitHub</span><span class="tag">Built in</span></div><button class="btn btn-sm secondary" type="button">Change</button></li>
+      <li><div class="pair"><span class="found">hms royal charles</span><span class="arrow">→</span><span class="as">HMS Royal Charles</span><span class="tag yours">Yours</span></div><button class="btn btn-sm secondary" type="button">Edit</button><button class="icon-btn" type="button" aria-label="Remove hms royal charles"><svg><use href="#i-x"/></svg></button></li>
+      <li><div class="pair"><span class="found">the hague</span><span class="arrow">→</span><span class="as">The Hague</span><span class="tag yours">Yours</span></div><button class="btn btn-sm secondary" type="button">Edit</button><button class="icon-btn" type="button" aria-label="Remove the hague"><svg><use href="#i-x"/></svg></button></li>
+      <li><div class="pair"><span class="found">wifi</span><span class="arrow">→</span><span class="as">Wi-Fi</span><span class="tag yours">Yours</span><span class="sub">Replaces the built-in WiFi</span></div><button class="btn btn-sm secondary" type="button">Edit</button><button class="icon-btn" type="button" aria-label="Remove wifi"><svg><use href="#i-x"/></svg></button></li>
+      <li><div class="pair"><span class="found">youtube</span><span class="arrow">→</span><span class="as">YouTube</span><span class="tag">Built in</span></div><button class="btn btn-sm secondary" type="button">Change</button></li>
+    </ul>
+    <p class="caption muted" style="padding:12px 20px;border-top:1px solid var(--line)">Showing 9 of 109. Search to find the rest.</p>
+  </div>
+</template>
+
+<!-- ============================== Q4 templates ============================== -->
+<template id="pron-a">
+  <div class="card">
+    <dl class="dl">
+      <dt>Email</dt><dd>dorothy@example.com</dd>
+      <dt>Display name</dt><dd><span class="inline">Dorothy Wordsworth <button class="link caption" type="button">Edit</button></span><p class="hint">Your full name. Journal uses it to tell which person in your entries is you, and to name you in storyline chapters.</p></dd>
+      <dt>Pronouns</dt>
+      <dd>
+        <fieldset class="pron" data-pron><legend class="sr">Pronouns</legend>
+          <label><input class="rb" type="radio" name="p" value="she" checked>she</label>
+          <label><input class="rb" type="radio" name="p" value="he">he</label>
+          <label><input class="rb" type="radio" name="p" value="they">they</label>
+          <span class="saved" style="align-self:center">Saved</span>
+        </fieldset>
+        <p class="hint">Storyline chapters are written about you by name, with these pronouns. Chapters written from now on use them. Chapters already written keep their wording.</p>
+        <p class="sample" style="margin-top:10px"><span class="caption">A chapter reads like this</span><span data-sample>Dorothy walked over the hill to Rydal with William. She came home by moonlight, tired and happy.</span></p>
+      </dd>
+    </dl>
+  </div>
+</template>
+
+<template id="pron-b">
+  <div class="card">
+    <dl class="dl">
+      <dt>Email</dt><dd>dorothy@example.com</dd>
+      <dt>Display name</dt><dd><span class="inline">Dorothy Wordsworth <button class="link caption" type="button">Edit</button></span><p class="hint">Your full name. Journal uses it to tell which person in your entries is you, and to name you in storyline chapters.</p></dd>
+      <dt>Pronouns</dt><dd><span class="inline">she/her <button class="link caption" type="button">Edit</button></span><p class="hint">Storyline chapters are written about you by name, with these pronouns.</p></dd>
+    </dl>
+  </div>
+</template>
+
+<template id="pron-b-edit">
+  <div class="card">
+    <dl class="dl">
+      <dt>Email</dt><dd>dorothy@example.com</dd>
+      <dt>Display name</dt><dd><span class="inline">Dorothy Wordsworth <button class="link caption" type="button">Edit</button></span><p class="hint">Your full name. Journal uses it to tell which person in your entries is you, and to name you in storyline chapters.</p></dd>
+      <dt>Pronouns</dt>
+      <dd>
+        <div class="inline" style="width:100%"><label style="flex:1 1 160px"><span class="sr">Pronouns</span><select class="field"><option selected>she/her</option><option>he/him</option><option>they/them</option></select></label><button class="btn btn-sm primary" type="button">Save</button><button class="btn btn-sm secondary" type="button">Cancel</button></div>
+        <p class="hint">Chapters written from now on use them. Chapters already written keep their wording.</p>
+      </dd>
+    </dl>
+  </div>
+</template>
+
+<!-- ============================== Q5 templates ============================== -->
+<template id="dash">
+  <div class="card"><div class="stats"><div class="stat"><span class="caption">Entries</span><b>334</b></div><div class="stat"><span class="caption">Words</span><b>97,410</b></div><div class="stat"><span class="caption">Newest entry</span><b>1 Dec 2026</b></div></div></div>
+  <div class="card"><h2 class="h3">Mood trends</h2><svg class="chart" viewBox="0 0 600 160" preserveAspectRatio="none" aria-hidden="true"><path d="M0 90 C60 70 100 110 160 80 S260 40 320 70 420 120 480 90 560 60 600 70" style="stroke:var(--ink-secondary)"/><path d="M0 120 C70 110 120 130 180 115 S280 90 340 105 440 140 500 120 570 100 600 110" style="stroke:var(--line)"/></svg><p class="caption muted">The dashboard as it is today; only the demo marking is new.</p></div>
+</template>
+
+<template id="dash-b">
+  <div class="card demo-card" role="status">
+    <h2 class="h3">This is a demo account</h2>
+    <p class="help">It holds Samuel Pepys’s diary, replayed on this year’s dates, so a new entry arrives each day. Other visitors use this account too, and it resets every night, so anything you change is undone.</p>
+    <div class="actions"><button class="btn btn-sm secondary" type="button">Hide this</button></div>
+  </div>
+  <div class="card"><div class="stats"><div class="stat"><span class="caption">Entries</span><b>334</b></div><div class="stat"><span class="caption">Words</span><b>97,410</b></div><div class="stat"><span class="caption">Newest entry</span><b>1 Dec 2026</b></div></div></div>
+  <div class="card"><h2 class="h3">Mood trends</h2><svg class="chart" viewBox="0 0 600 160" preserveAspectRatio="none" aria-hidden="true"><path d="M0 90 C60 70 100 110 160 80 S260 40 320 70 420 120 480 90 560 60 600 70" style="stroke:var(--ink-secondary)"/><path d="M0 120 C70 110 120 130 180 115 S280 90 340 105 440 140 500 120 570 100 600 110" style="stroke:var(--line)"/></svg></div>
+</template>
+
+<template id="demo-prof-a">
+  <div class="card">
+    <dl class="dl">
+      <dt>Email</dt><dd>pepys@demo.invalid</dd>
+      <dt>Display name</dt><dd>Samuel Pepys</dd>
+      <dt>Pronouns</dt><dd>he</dd>
+    </dl>
+  </div>
+  <p class="caption muted">The demo account’s profile is fixed. Everything on the other tabs you can change, and it resets every night.</p>
+</template>
+
+<template id="demo-prof-b">
+  <div class="card">
+    <dl class="dl">
+      <dt>Email</dt><dd>pepys@demo.invalid</dd>
+      <dt>Display name</dt><dd><span class="inline">Samuel Pepys <button class="link caption" type="button" disabled style="opacity:.5;cursor:not-allowed">Edit</button></span></dd>
+      <dt>Pronouns</dt><dd><fieldset class="pron"><legend class="sr">Pronouns</legend><label><input class="rb" type="radio" name="p" disabled>she</label><label><input class="rb" type="radio" name="p" checked disabled>he</label><label><input class="rb" type="radio" name="p" disabled>they</label></fieldset></dd>
+    </dl>
+    <p class="lockline"><svg class="ico" style="width:12px;height:12px"><use href="#i-lock"/></svg>Locked in the demo account. In your own account you can change these.</p>
+  </div>
+</template>
+
+<template id="demo-fit-b">
+  <p class="lockline" style="font-size:14px;line-height:20px"><svg class="ico"><use href="#i-lock"/></svg>Fitness connections are locked in the demo account. In your own account, connect Garmin or Strava here.</p>
+  <div class="card faded" aria-disabled="true"><div class="card-head"><div><h2 class="h3">Garmin Connect</h2><p class="help">Not connected. Sleep, HRV and training load, synced each morning.</p></div><button class="btn primary" type="button" disabled style="opacity:1">Connect Garmin</button></div></div>
+  <div class="card faded" aria-disabled="true"><div class="card-head"><div><h2 class="h3">Strava</h2><p class="help">Not connected. Your activities, synced as they’re uploaded.</p></div><button class="btn primary" type="button" disabled style="opacity:1">Connect Strava</button></div></div>
+</template>
+
+<template id="refresh">
+  <div class="bare">
+    <div class="refresh" role="status">
+      <svg class="logo" aria-hidden="true"><use href="#i-logo"/></svg>
+      <h1>This demo is refreshing</h1>
+      <p class="body">Try again in a few minutes. Each night the demo goes back to its starting point and adds the day’s diary entry. You stay signed in.</p>
+      <button class="btn primary" type="button">Try again</button>
+      <p class="caption">This page also checks by itself every minute.</p>
+    </div>
+  </div>
+</template>
+
+<script>
+{
+  // ---------- Sample data: Samuel Pepys's context files (real people and places from the diary). ----------
+  const FILES = [
+    { name: 'people', size: '9.8 KB', pct: 30.6, text: '# People\n\n- **Elizabeth** — my wife (also "Elisabeth", "my wife")\n- **My Lord** — Edward Mountagu, Earl of Sandwich\n- **Sir W. Pen** — Sir William Penn, of the Navy Board\n- **Sir W. Batten** — Surveyor of the Navy\n- **Mr. Coventry** — Sir William Coventry, the Duke\'s secretary\n- **Will Hewer** — my clerk (also "W. Hewer")\n- **Mr. Creed** — John Creed, my Lord\'s man\n- **Jane** — our maid, Jane Birch\n- **Mrs. Turner** — my cousin Jane Turner, Salisbury Court\n- **Mr. Houblon** — James Houblon, merchant' },
+    { name: 'places', size: '6.1 KB', pct: 19.1, text: '# Places\n\n- **Seething Lane** — our house, by the Navy Office\n- **the office** — the Navy Office\n- **Whitehall** — the Court\n- **the Exchange** — the Royal Exchange\n- **Deptford**, **Woolwich** — the King\'s yards\n- **St. Olave\'s** — our church, Hart Street\n- **the Wardrobe** — my Lord\'s lodgings\n- **Brampton** — my father\'s house' },
+    { name: 'navy', size: '4.7 KB', pct: 14.7, text: '# Navy\n\n- **the Duke** — James, Duke of York, Lord High Admiral\n- **victualling** — feeding the fleet\n- **tickets** — seamen\'s pay tickets\n- **Tangier** — the Tangier committee; I am its treasurer\n- **masts** — New England masts, from Mr. Wood' },
+    { name: 'glossary', size: '14.2 KB', pct: 44.4, text: '# Glossary\n\n- **mighty** — very ("mighty merry")\n- **Lord\'s day** — Sunday\n- **posset** — hot milk curdled with ale\n- **a-gadding** — going about for pleasure\n- **the sickness** — the plague, from June 1665\n- **viall** — my viol' },
+    { name: 'money', size: '1.3 KB', pct: 4.1, text: '# Money\n\n- **£** — pounds; sums as "£1,300"\n- **my accounts** — the monthly reckoning of my estate\n- **the Exchequer** — where tallies are paid' },
+  ]
+
+  // ---------- The standard mood facets (server/config/mood-dimensions.toml), with today's groups. ----------
+  const GROUPS = [
+    ['Affect axes', 'How good or bad the entry feels, how much drive is in it, and how depleted body and mind feel.', [
+      ['joy', 'sadness', 2, false, true], ['vigorous', 'flat', 2, false, false],
+      ['severe bodily depletion', 'absence of bodily depletion', 1, true, true], ['severe cognitive depletion', 'absence of mental depletion', 1, true, false]]],
+    ['Psychological needs', 'Agency, fulfilment and closeness with specific people.', [
+      ['agency', 'apathy', 1, false, false], ['meaningful fulfillment', 'indifference', 1, false, false], ['connected', 'isolated', 1, false, false]]],
+    ['Active negative affect', 'Anger and blocked goals, and how tense or calm the day felt.', [
+      ['frustrated', 'calm', 1, true, false], ['calm', 'tense', 2, false, false]]],
+    ['Stance', 'Whether you set the day’s agenda or events set it for you.', [
+      ['proactive', 'reactive', 2, false, false]]],
+  ]
+  // Sizes for the account at 100 KB: each file under 32 KB, 100.0 KB in all.
+  const FULL = ['31.2 KB', '24.0 KB', '18.6 KB', '21.4 KB', '4.8 KB']
+  const LIMIT_EXTRA = ['Nights and rest', 'Sleep and how rested the morning felt.', [['rested', 'exhausted', 2, false, false], ['slept well', 'slept badly', 2, false, false]]]
+  const poles = (f) => f[2] === 2 ? `${f[0]} ↔ ${f[1]}` : f[0]
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
+  const svg = (id, cls = 'ico') => `<svg class="${cls}" aria-hidden="true"><use href="#i-${id}"/></svg>`
+
+  const facetRow = (f) => `<div class="facet"><div class="what"><span class="poles">${esc(poles(f))}</span><span class="meta caption"><span>${f[2] === 2 ? 'Two-sided' : 'One-sided'}</span>${f[3] ? `<span class="tag">Upside down, as “${esc(f[1])}”</span>` : ''}${f[4] ? '<span class="tag">On at first</span>' : ''}</span></div><div class="tools"><button class="icon-btn" type="button" aria-label="Move ${esc(f[0])} up">${svg('up', '')}</button><button class="icon-btn" type="button" aria-label="Move ${esc(f[0])} down">${svg('down', '')}</button><button class="btn btn-sm secondary" type="button">Edit</button><button class="icon-btn" type="button" aria-label="Remove ${esc(f[0])}">${svg('x', '')}</button></div></div>`
+  const groupsHtml = (extra) => [...GROUPS, ...(extra ? [LIMIT_EXTRA] : [])].map(([g, d, fs]) => `<div class="group-head"><b>${esc(g)}</b><span class="caption muted">${esc(d)}</span></div>${fs.map(facetRow).join('')}`).join('')
+
+  // Three unsaved changes in option B: vigorous and connected turned on at first, proactive moved group.
+  const CHANGED = new Set(['vigorous', 'connected', 'proactive'])
+  const tableRows = () => GROUPS.flatMap(([g, , fs]) => fs.map((f) => [g, f])).map(([g, f], i) => {
+    const changed = CHANGED.has(f[0])
+    const def = f[0] === 'vigorous' || f[0] === 'connected' ? true : f[4]
+    const grp = f[0] === 'proactive' ? 'Psychological needs' : g
+    return `<tr class="${changed ? 'changed' : ''}"><td><button class="icon-btn" type="button" aria-label="Move up">${svg('up', '')}</button><button class="icon-btn" type="button" aria-label="Move down">${svg('down', '')}</button></td><td class="poles">${esc(poles(f))}</td><td class="muted">${f[2] === 2 ? 'Two-sided' : 'One-sided'}</td><td><select class="field" style="padding-block:4px;min-width:188px" aria-label="Group">${GROUPS.map(([n]) => `<option${n === grp ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select></td><td class="c"><input class="cb" type="checkbox" aria-label="Upside down"${f[3] ? ' checked' : ''}></td><td class="c"><input class="cb" type="checkbox" aria-label="On at first"${def ? ' checked' : ''}></td><td><button class="btn btn-sm secondary" type="button">Edit</button></td></tr>`
+  }).join('')
+  const fcards = () => GROUPS.flatMap(([, , fs]) => fs).slice(0, 6).map((f) => `<div class="fcard"${CHANGED.has(f[0]) ? ' style="box-shadow:inset 3px 0 0 var(--accent-fg)"' : ''}><div class="top-line"><div style="display:grid;gap:2px;min-width:0"><span class="poles" style="font-weight:600">${esc(poles(f))}</span><span class="caption muted">${f[2] === 2 ? 'Two-sided' : 'One-sided'}</span></div><div class="facet tools" style="padding:0;display:flex;gap:0"><button class="icon-btn" type="button" aria-label="Move up">${svg('up', '')}</button><button class="icon-btn" type="button" aria-label="Move down">${svg('down', '')}</button><button class="btn btn-sm secondary" type="button">Edit</button></div></div><div class="checks"><label class="check caption"><input class="cb" type="checkbox"${f[3] ? ' checked' : ''}><span>Upside down</span></label><label class="check caption"><input class="cb" type="checkbox"${f[4] || f[0] === 'vigorous' || f[0] === 'connected' ? ' checked' : ''}><span>On at first</span></label></div></div>`).join('') + '<p class="caption muted" style="padding:10px 16px;border-top:1px solid var(--line)">And 4 more below.</p>'
+
+  // ---------- The shell ----------
+  const NAV = [['Dashboard', 'dash'], ['New Entry', 'plus'], ['Entries', 'list'], ['Fitness', 'heart'], ['Storylines', 'book'], ['Search', 'search'], ['Conversations', 'chat'], ['Entities', 'tag'], ['Job History', 'clock'], ['Settings', 'gear'], ['API Keys', 'key']]
+  const TABS_A = ['Profile', 'Context', 'Moods', 'Names', 'Notifications', 'Fitness', 'Maintenance', 'Appearance']
+  let uid = 0
+
+  function mount(cfg) {
+    const frame = document.getElementById('shell').content.firstElementChild.cloneNode(true)
+    frame.dataset.theme = cfg.theme || 'light'
+    frame.classList.add(cfg.phone ? 'phone' : 'desk')
+    const content = document.getElementById(cfg.tpl).content.cloneNode(true)
+    if (cfg.bare) {
+      frame.replaceChildren(content)
+      return frame
+    }
+    const page = cfg.page || 'Settings'
+    frame.querySelector('.strip').hidden = cfg.demo !== 'strip'
+    frame.querySelector('.demo-tag').hidden = cfg.demo !== 'badge'
+    frame.querySelector('.who').textContent = cfg.user || 'Samuel Pepys'
+    frame.querySelector('.page-title').textContent = page
+    frame.querySelector('.nav').innerHTML = NAV.filter(([n]) => !(cfg.hide || []).includes(n)).map(([n, icon]) =>
+      `<li class="${n === page ? 'on' : ''}"><a href="#"${n === page ? ' aria-current="page"' : ''}>${svg(icon, '')}<span>${n}</span>${(cfg.lock || []).includes(n) ? `<svg class="lock" aria-label="locked"><use href="#i-lock"/></svg>` : ''}</a></li>`).join('')
+    if (page === 'Settings') {
+      frame.querySelector('.tabs-wrap').hidden = false
+      frame.querySelector('.tabs').innerHTML = (cfg.tabs || TABS_A).map((t) =>
+        `<span class="${t === cfg.tab ? 'on' : ''}">${t}${(cfg.lockTabs || []).includes(t) ? `<svg class="lock" aria-label="locked"><use href="#i-lock"/></svg>` : ''}</span>`).join('')
+    }
+    frame.querySelector('.slot').append(content)
+    if (cfg.dialog) {
+      const overlay = frame.querySelector('.overlay')
+      overlay.hidden = false
+      overlay.append(document.getElementById(cfg.dialog).content.cloneNode(true))
+    }
+    wire(frame, cfg)
+    return frame
+  }
+
+  function wire(frame, cfg) {
+    const n = ++uid
+    frame.querySelectorAll('input[type=radio]').forEach((r) => { r.name = `${r.name}-${n}` })
+
+    // Context files, layout A: the list and the editor.
+    const list = frame.querySelector('.file-list')
+    if (list) {
+      const sel = !list.hasAttribute('data-nosel')
+      list.innerHTML = FILES.map((f, i) => `<li><button class="file${sel && i === 0 ? ' on' : ''}" type="button" data-file="${i}"><span class="mono">${esc(f.name)}</span><span class="caption">${f.size}</span></button></li>`).join('')
+    }
+    const editor = frame.querySelector('.editor')
+    const show = (f) => {
+      if (!editor) return
+      editor.querySelector('[data-name]').textContent = f.name
+      editor.querySelector('[data-text]').value = f.text
+      editor.querySelector('[data-size]').textContent = `${f.size} of 32 KB`
+      editor.querySelector('[data-bar]').style.width = `${f.pct}%`
+    }
+    if (editor) show(FILES.find((f) => f.name === (editor.dataset.one || 'people')))
+    if (list && list.closest('.split')) {
+      list.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-file]'); if (!b) return
+        list.querySelectorAll('.file').forEach((x) => x.classList.toggle('on', x === b))
+        show(FILES[Number(b.dataset.file)])
+      })
+    }
+
+    // Context files, layout B: one row per file, opening in place.
+    const rows = frame.querySelector('[data-acc-rows]')
+    if (rows) {
+      const closed = rows.hasAttribute('data-closed')
+      rows.innerHTML = FILES.map((f, i) => `<li class="acc"${!closed && i === 0 ? ' data-open' : ''}><button class="acc-head" type="button" aria-expanded="${!closed && i === 0}"><span class="name mono">${esc(f.name)}</span><span class="caption">${closed ? FULL[i] : f.size}</span><svg class="chev" aria-hidden="true"><use href="#i-chev"/></svg></button><div class="acc-body"><label><span class="sr">Contents of ${esc(f.name)}</span><textarea class="field" rows="10" spellcheck="false">${esc(f.text)}</textarea></label><div class="ed-foot"><div class="usage"><div class="meter"><span style="width:${f.pct}%"></span></div><p class="caption">${f.size} of 32 KB · saved 27 Nov 2026, 14:05</p></div><div class="actions"><button class="btn btn-sm secondary" type="button">Rename</button><button class="btn btn-sm secondary" type="button">Delete file</button><button class="btn btn-sm primary" type="button">Save changes</button></div></div></div></li>`).join('')
+      rows.addEventListener('click', (e) => {
+        const head = e.target.closest('.acc-head'); if (!head) return
+        const li = head.parentElement
+        const open = !li.hasAttribute('data-open')
+        rows.querySelectorAll('.acc').forEach((x) => { x.removeAttribute('data-open'); x.firstElementChild.setAttribute('aria-expanded', 'false') })
+        if (open) { li.setAttribute('data-open', ''); head.setAttribute('aria-expanded', 'true') }
+      })
+    }
+
+    // Mood facets.
+    frame.querySelectorAll('[data-groups]').forEach((el) => { el.innerHTML = groupsHtml(el.dataset.groups === '2') })
+    const tbody = frame.querySelector('[data-table] tbody')
+    if (tbody) tbody.innerHTML = tableRows()
+    const fc = frame.querySelector('[data-fcards]')
+    if (fc) fc.innerHTML = fcards()
+
+    // Name capitals: the built-ins open in the desktop frame.
+    const det = frame.querySelector('[data-builtin]')
+    if (det && cfg.open) det.open = true
+
+    // Pronouns: the sample sentence follows the pick.
+    const pron = frame.querySelector('[data-pron]')
+    if (pron) {
+      const sample = frame.querySelector('[data-sample]')
+      const SUBJ = { she: 'She', he: 'He', they: 'They' }
+      pron.addEventListener('change', (e) => {
+        sample.textContent = `Dorothy walked over the hill to Rydal with William. ${SUBJ[e.target.value]} came home by moonlight, tired and happy.`
+      })
+    }
+  }
+
+  // ---------- Panes ----------
+  const pane = (cfg) => {
+    const p = document.createElement('div')
+    p.className = 'pane'
+    const label = document.createElement('p')
+    label.className = 'caption pane-label'
+    label.textContent = cfg.label || (cfg.phone ? 'Phone' : 'Desktop')
+    p.append(label, mount(cfg))
+    return p
+  }
+  for (const stage of document.querySelectorAll('.stage[data-frames]')) {
+    for (const item of JSON.parse(stage.dataset.frames)) {
+      if (item.row) {
+        const row = document.createElement('div')
+        row.className = 'row-of-phones'
+        item.row.forEach((cfg) => row.append(pane(cfg)))
+        stage.append(row)
+      } else {
+        stage.append(pane(item))
+      }
+    }
+  }
+
+  // A scrolled tab strip shows its current tab, as the app does on a phone.
+  for (const on of document.querySelectorAll('.tabs span.on')) {
+    const wrap = on.closest('.tabs-wrap')
+    if (on.offsetLeft + on.offsetWidth > wrap.clientWidth) wrap.scrollLeft = on.offsetLeft - 16
+  }
+
+  // Desktop frames: light or dark for the whole page.
+  for (const b of document.querySelectorAll('[data-desk]')) {
+    b.addEventListener('click', () => {
+      document.querySelectorAll('[data-desk]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)))
+      document.querySelectorAll('.frame.desk').forEach((f) => { f.dataset.theme = b.dataset.desk })
+    })
+  }
+
+  // ---------- Measures: WCAG contrast of each new pairing, in both themes, resolved inside the option. ----------
+  const rgb = (value, scope, theme) => {
+    const probe = document.createElement('span')
+    probe.dataset.theme = theme
+    probe.style.color = value
+    scope.append(probe)
+    const parts = getComputedStyle(probe).color.match(/[\d.]+/g).map(Number)
+    probe.remove()
+    return parts.slice(0, 3)
+  }
+  const lum = ([r, g, b]) => [r, g, b].map((c) => { c /= 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4 }).reduce((s, c, i) => s + c * [0.2126, 0.7152, 0.0722][i], 0)
+  const ratio = (a, b) => { const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x); return (hi + 0.05) / (lo + 0.05) }
+  for (const li of document.querySelectorAll('.measures li[data-fg]')) {
+    const scope = li.closest('.option') || document.body
+    const min = Number(li.dataset.min || 0)
+    const results = ['light', 'dark'].map((theme) => {
+      const r = ratio(rgb(li.dataset.fg, scope, theme), rgb(li.dataset.bg, scope, theme))
+      return { theme, r, ok: !min || r >= min }
+    })
+    li.dataset.pass = results.every((x) => x.ok) ? 'yes' : 'no'
+    li.append(`: ${results.map((x) => `${x.theme} ${x.r.toFixed(1)}:1${x.ok ? '' : ' (below ' + min + ':1)'}`).join(', ')}`)
+  }
+}
+</script>
