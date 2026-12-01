@@ -337,6 +337,19 @@ class TestMe:
         assert resp.status_code == 200
         data = resp.json()
         assert data["user"]["email"] == "alice@example.com"
+        assert data["user"]["is_demo"] is False
+
+    def test_me_reports_a_demo_account(
+        self,
+        client: TestClient,
+        auth_service: AuthService,
+        user_repo: SQLiteUserRepository,
+    ) -> None:
+        user, session_id = _register_user(auth_service)
+        user_repo.update_user(user.id, is_demo=True)
+        resp = client.get("/api/auth/me", cookies={"session_id": session_id})
+        assert resp.status_code == 200
+        assert resp.json()["user"]["is_demo"] is True
 
     def test_me_returns_the_stored_timestamps(
         self,
@@ -499,6 +512,41 @@ class TestRegister:
         assert data["user"]["email"] == "bob@example.com"
         assert "session_id" in resp.cookies
         mock_email_service.send_verification_email.assert_awaited_once()
+
+    def test_register_refuses_a_common_password(self, client: TestClient) -> None:
+        resp = client.post(
+            "/api/auth/register",
+            json={"email": "weak@example.com", "password": "password", "display_name": "W"},
+        )
+        assert resp.status_code == 400
+        assert resp.json() == {
+            "error": "weak_password",
+            "message": "Choose a less common password.",
+        }
+
+    def test_register_refuses_a_password_with_the_name_in_it(
+        self, client: TestClient
+    ) -> None:
+        resp = client.post(
+            "/api/auth/register",
+            json={
+                "email": "pepys@demo.example",
+                "password": "pepys-1660-diary",
+                "display_name": "Samuel Pepys",
+            },
+        )
+        assert resp.status_code == 400
+        assert resp.json()["error"] == "weak_password"
+
+    def test_existing_weak_password_still_logs_in(
+        self, client: TestClient, auth_service: AuthService
+    ) -> None:
+        """The policy applies when a password is chosen, never at login."""
+        auth_service.register_user("old@example.com", "password", "Old")
+        resp = client.post(
+            "/api/auth/login", json={"email": "old@example.com", "password": "password"}
+        )
+        assert resp.status_code == 200
 
     def test_register_duplicate_email(
         self,
@@ -695,6 +743,39 @@ class TestResetPassword:
         # Verify new password works
         user = auth_service.authenticate("reset@example.com", "newpassword1")
         assert user.email == "reset@example.com"
+
+    def test_reset_refuses_a_common_password(
+        self, client: TestClient, auth_service: AuthService
+    ) -> None:
+        auth_service.register_user("reset@example.com", "oldpassword1", "Reset")
+        token = auth_service.generate_reset_token("reset@example.com")
+        resp = client.post(
+            "/api/auth/reset-password", json={"token": token, "password": "iloveyou"}
+        )
+        assert resp.status_code == 400
+        assert resp.json()["message"] == "Choose a less common password."
+        assert auth_service.authenticate("reset@example.com", "oldpassword1")
+
+    def test_reset_refuses_a_password_with_the_email_in_it(
+        self, client: TestClient, auth_service: AuthService
+    ) -> None:
+        auth_service.register_user("dorothy@demo.example", "oldpassword1", "Dorothy W")
+        token = auth_service.generate_reset_token("dorothy@demo.example")
+        resp = client.post(
+            "/api/auth/reset-password",
+            json={"token": token, "password": "dorothy-grasmere-1800"},
+        )
+        assert resp.status_code == 400
+        assert resp.json()["error"] == "weak_password"
+
+    def test_reset_with_a_bad_token_and_weak_password_reports_the_token(
+        self, client: TestClient
+    ) -> None:
+        resp = client.post(
+            "/api/auth/reset-password", json={"token": "bogus", "password": "password"}
+        )
+        assert resp.status_code == 400
+        assert resp.json()["error"] == "invalid_token"
 
     def test_reset_password_token_replay_returns_400(
         self,
@@ -1367,6 +1448,64 @@ class TestAdminUpdateUser:
         assert resp.status_code == 403
 
 
+    def test_admin_marks_a_user_as_demo(
+        self,
+        client: TestClient,
+        auth_service: AuthService,
+        user_repo: SQLiteUserRepository,
+    ) -> None:
+        _admin, admin_session = _register_admin(auth_service, user_repo)
+        target = auth_service.register_user("pepys@demo.example", "securepassword", "Pepys")
+
+        resp = client.patch(
+            f"/api/admin/users/{target.id}",
+            json={"is_demo": True},
+            cookies={"session_id": admin_session},
+        )
+        assert resp.status_code == 200
+        assert resp.json()["user"]["is_demo"] is True
+
+        listed = client.get("/api/admin/users", cookies={"session_id": admin_session})
+        row = next(u for u in listed.json()["items"] if u["id"] == target.id)
+        assert row["is_demo"] == 1
+
+    def test_admin_account_cannot_be_demo(
+        self,
+        client: TestClient,
+        auth_service: AuthService,
+        user_repo: SQLiteUserRepository,
+    ) -> None:
+        _admin, admin_session = _register_admin(auth_service, user_repo)
+        other, _ = _register_admin(auth_service, user_repo, email="other@example.com")
+
+        resp = client.patch(
+            f"/api/admin/users/{other.id}",
+            json={"is_demo": True},
+            cookies={"session_id": admin_session},
+        )
+        assert resp.status_code == 400
+        assert resp.json()["error"] == "invalid_field"
+        assert user_repo.get_user_by_id(other.id).is_demo is False  # type: ignore[union-attr]
+
+    def test_demo_account_cannot_be_made_admin(
+        self,
+        client: TestClient,
+        auth_service: AuthService,
+        user_repo: SQLiteUserRepository,
+    ) -> None:
+        _admin, admin_session = _register_admin(auth_service, user_repo)
+        target = auth_service.register_user("pepys@demo.example", "securepassword", "Pepys")
+        user_repo.update_user(target.id, is_demo=True)
+
+        resp = client.patch(
+            f"/api/admin/users/{target.id}",
+            json={"is_admin": True},
+            cookies={"session_id": admin_session},
+        )
+        assert resp.status_code == 400
+        assert user_repo.get_user_by_id(target.id).is_admin is False  # type: ignore[union-attr]
+
+
 # ---------------------------------------------------------------------------
 # Helper serialization tests
 # ---------------------------------------------------------------------------
@@ -1418,6 +1557,7 @@ class TestUserSerialization:
             "email_verified": False,
             "created_at": "2026-01-01T00:00:00Z",
             "updated_at": "2026-01-02T00:00:00Z",
+            "is_demo": False,
         }
 
     def test_api_key_info_to_dict(self) -> None:
@@ -1670,3 +1810,35 @@ class TestAdminReloadEntityCasing:
         expected = {"mcdonald": "McDonald", "iphone": "iPhone"}
         services["entity_store"].set_casing_exceptions.assert_called_once_with(expected)
         assert services["entity_casing_exceptions"] == expected
+
+
+def test_admin_patch_reports_the_database_refusal(
+    client: TestClient,
+    auth_service: AuthService,
+    user_repo: SQLiteUserRepository,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """If a concurrent PATCH made the account admin after the check, the
+    migration-0039 trigger refuses the write and the route answers 400."""
+    _admin, admin_session = _register_admin(auth_service, user_repo)
+    target = auth_service.register_user("pepys@demo.example", "securepassword", "Pepys")
+    real_get = user_repo.get_user_by_id
+
+    def stale_get(user_id: int):  # the check sees the row before the race
+        user = real_get(user_id)
+        if user is not None and user_id == target.id:
+            user_repo.connection.execute(
+                "UPDATE users SET is_admin = 1 WHERE id = ?", (target.id,)
+            )
+            user_repo.connection.commit()
+            user.is_admin = False
+        return user
+
+    monkeypatch.setattr(user_repo, "get_user_by_id", stale_get)
+    resp = client.patch(
+        f"/api/admin/users/{target.id}",
+        json={"is_demo": True},
+        cookies={"session_id": admin_session},
+    )
+    assert resp.status_code == 400
+    assert resp.json()["error"] == "invalid_field"

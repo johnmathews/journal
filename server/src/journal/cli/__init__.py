@@ -39,6 +39,7 @@ from journal.cli.fitness import (
     cmd_fitness_sync,
 )
 from journal.cli.mood import cmd_backfill_mood
+from journal.cli.users import add_users_parser, cmd_users
 from journal.config import Config, load_config
 from journal.db.factory import ConnectionFactory
 from journal.db.migrations import run_migrations
@@ -962,6 +963,9 @@ def main():
         ),
     )
 
+    # users set-demo
+    add_users_parser(subparsers)
+
     # contract export
     p_contract = subparsers.add_parser(
         "contract",
@@ -1012,5 +1016,6 @@ def main():
         "fitness-audit": cmd_fitness_audit,
         "bootstrap-storylines": cmd_bootstrap_storylines,
         "contract": cmd_contract,
+        "users": cmd_users,
     }
     commands[args.command](args, config)

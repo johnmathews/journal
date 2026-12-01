@@ -22,7 +22,12 @@ from starlette.authentication import (
 from starlette.middleware.authentication import AuthenticationMiddleware
 from starlette.responses import JSONResponse
 
-from journal.ratelimit import AuthRateLimitMiddleware, FixedWindowRateLimiter
+from journal.demo_policy import DEMO_LOCKED_BODY, is_demo_denied
+from journal.ratelimit import (
+    AuthRateLimitMiddleware,
+    FixedWindowRateLimiter,
+    TrustedProxies,
+)
 
 if TYPE_CHECKING:
     from starlette.requests import HTTPConnection, Request
@@ -95,6 +100,7 @@ class AuthenticatedUser:
         is_admin: bool,
         is_active: bool,
         email_verified: bool,
+        is_demo: bool = False,
     ) -> None:
         self.user_id = user_id
         self.email = email
@@ -102,6 +108,7 @@ class AuthenticatedUser:
         self.is_admin = is_admin
         self.is_active = is_active
         self.email_verified = email_verified
+        self.is_demo = is_demo
 
     @property
     def is_authenticated(self) -> bool:
@@ -154,7 +161,7 @@ class SessionOrKeyBackend(AuthenticationBackend):
 
         The *user* object is duck-typed -- it must expose ``id``, ``email``,
         ``display_name``, ``is_admin``, ``is_active``, and
-        ``email_verified`` attributes.
+        ``email_verified`` attributes, and may expose ``is_demo``.
         """
         scopes: list[str] = ["authenticated"]
         if getattr(user, "is_admin", False):
@@ -166,6 +173,7 @@ class SessionOrKeyBackend(AuthenticationBackend):
             is_admin=user.is_admin,  # type: ignore[attr-defined]
             is_active=user.is_active,  # type: ignore[attr-defined]
             email_verified=user.email_verified,  # type: ignore[attr-defined]
+            is_demo=bool(getattr(user, "is_demo", False)),
         )
 
 
@@ -204,7 +212,9 @@ class RequireAuthMiddleware:
     4. Authenticated but **inactive** users receive a **403**.
     5. Authenticated but **email-unverified** users receive a **403**
        unless the path is in :data:`VERIFICATION_EXEMPT_PATHS`.
-    6. Everything else passes through.
+    6. **Demo** users receive a **403** ``demo_locked`` on the account-settings
+       routes in :mod:`journal.demo_policy`.
+    7. Everything else passes through.
     """
 
     def __init__(
@@ -276,7 +286,13 @@ class RequireAuthMiddleware:
             await response(scope, receive, send)
             return
 
-        # 6. All checks passed — propagate user_id via contextvar so
+        # 6. Shared demo login on an account-settings route
+        if getattr(user, "is_demo", False) and is_demo_denied(method, path):
+            response = JSONResponse(DEMO_LOCKED_BODY, status_code=403)
+            await response(scope, receive, send)
+            return
+
+        # 7. All checks passed — propagate user_id via contextvar so
         # MCP tool functions (which lack a Request object) can read it.
         token = _current_user_id.set(getattr(user, "user_id", None))
         try:
@@ -357,6 +373,7 @@ def build_auth_middleware_stack(
     exempt_paths: frozenset[str] = PUBLIC_PATHS,
     verification_exempt_paths: frozenset[str] = VERIFICATION_EXEMPT_PATHS,
     rate_limiter: FixedWindowRateLimiter | None = None,
+    trusted_proxies: TrustedProxies | None = None,
 ) -> ASGIApp:
     """Convenience factory that wires up the middleware layers in the
     correct order.
@@ -377,7 +394,9 @@ def build_auth_middleware_stack(
     wraps the whole stack so over-limit POSTs to the anonymous auth
     endpoints are rejected with 429 before any credential work. The
     default (``None``) applies no rate limiting — production passes a
-    limiter from ``Config.auth_rate_limit_*`` in ``runserver.py``.
+    limiter from ``Config.auth_rate_limit_*`` in ``runserver.py``, and
+    *trusted_proxies* from ``Config.trusted_proxy_cidrs`` (``None`` means the
+    default, Docker's address range).
     """
     require_auth = RequireAuthMiddleware(
         app,
@@ -391,5 +410,7 @@ def build_auth_middleware_stack(
         on_error=_on_auth_error,
     )
     if rate_limiter is not None:
-        stack = AuthRateLimitMiddleware(stack, rate_limiter)
+        stack = AuthRateLimitMiddleware(
+            stack, rate_limiter, trusted_proxies=trusted_proxies
+        )
     return stack

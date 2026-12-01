@@ -78,7 +78,7 @@ def main() -> None:
     # single bearer token approach with per-user auth. The anonymous
     # auth endpoints additionally get per-IP rate limiting (on by
     # default; AUTH_RATE_LIMIT_ENABLED=false to opt out).
-    from journal.ratelimit import FixedWindowRateLimiter
+    from journal.ratelimit import FixedWindowRateLimiter, parse_trusted_proxies
 
     rate_limiter: FixedWindowRateLimiter | None = None
     if config.auth_rate_limit_enabled:
@@ -89,7 +89,10 @@ def main() -> None:
 
     auth_service = services["auth_service"]
     app = build_auth_middleware_stack(
-        app, auth_service, rate_limiter=rate_limiter
+        app,
+        auth_service,
+        rate_limiter=rate_limiter,
+        trusted_proxies=parse_trusted_proxies(config.trusted_proxy_cidrs),
     )
     if rate_limiter is not None:
         log.info(

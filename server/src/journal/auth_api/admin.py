@@ -5,7 +5,7 @@ Six routes, all gated by ``user.is_admin``:
 User management (Cluster E):
 
 - ``GET   /api/admin/users`` — list users with stats.
-- ``PATCH /api/admin/users/{id}`` — update is_admin / is_active flags.
+- ``PATCH /api/admin/users/{id}`` — update is_admin / is_active / is_demo flags.
 
 Dynamic reloads (Cluster F) — operator-triggered re-reads of file-backed
 config that the server otherwise reads only at startup:
@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import json
 import logging
+import sqlite3
 from typing import TYPE_CHECKING
 
 from starlette.responses import JSONResponse
@@ -91,7 +92,11 @@ def register_admin_routes(
         name="api_admin_user_update",
     )
     async def admin_update_user(request: Request) -> JSONResponse:
-        """Update a user's admin/active flags (admin only)."""
+        """Update a user's admin/active/demo flags (admin only).
+
+        An account is never both admin and demo: a demo login is shared, so
+        admin rights on it would be shared too.
+        """
         result = _services_or_503(services_getter)
         if isinstance(result, JSONResponse):
             return result
@@ -115,8 +120,11 @@ def register_admin_routes(
                 status_code=400,
             )
 
-        # Only allow updating is_active and is_admin
-        allowed_fields: dict[str, type] = {"is_active": bool, "is_admin": bool}
+        allowed_fields: dict[str, type] = {
+            "is_active": bool,
+            "is_admin": bool,
+            "is_demo": bool,
+        }
         update_kwargs: dict[str, bool] = {}
         for field_name, field_type in allowed_fields.items():
             if field_name in body:
@@ -135,12 +143,40 @@ def register_admin_routes(
             return JSONResponse(
                 {
                     "error": "missing_fields",
-                    "message": "At least one of is_active or is_admin is required",
+                    "message": "At least one of is_active, is_admin or is_demo is required",
                 },
                 status_code=400,
             )
 
-        updated_user = user_repo.update_user(target_user_id, **update_kwargs)
+        current = user_repo.get_user_by_id(target_user_id)
+        if current is None:
+            return JSONResponse(
+                {"error": "not_found", "message": "User not found"},
+                status_code=404,
+            )
+        will_be_admin = update_kwargs.get("is_admin", current.is_admin)
+        will_be_demo = update_kwargs.get("is_demo", current.is_demo)
+        if will_be_admin and will_be_demo:
+            return JSONResponse(
+                {
+                    "error": "invalid_field",
+                    "message": "An account cannot be both admin and demo",
+                },
+                status_code=400,
+            )
+
+        try:
+            updated_user = user_repo.update_user(target_user_id, **update_kwargs)
+        except sqlite3.IntegrityError:
+            # The users triggers (migration 0039) refuse admin + demo even
+            # when a concurrent PATCH slipped past the check above.
+            return JSONResponse(
+                {
+                    "error": "invalid_field",
+                    "message": "An account cannot be both admin and demo",
+                },
+                status_code=400,
+            )
         if updated_user is None:
             return JSONResponse(
                 {"error": "not_found", "message": "User not found"},

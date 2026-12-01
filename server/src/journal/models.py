@@ -436,6 +436,7 @@ class User:
     email_verified: bool = False
     created_at: str = ""
     updated_at: str = ""
+    is_demo: bool = False
 
 
 @dataclass

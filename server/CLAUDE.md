@@ -16,11 +16,17 @@ src/journal/
   config.py             — Configuration from environment variables
   logging.py            — Structured logging setup
   models.py             — Shared data models (dataclasses)
+  auth.py               — Session/API-key auth middleware (incl. the demo-account lock)
+  demo_policy.py        — What a shared demo account may not do (route deny rules,
+                          appearance-only preferences)
+  ratelimit.py          — Per-client rate limit on the anonymous auth POSTs
+                          (trusts X-Real-IP only from TRUSTED_PROXY_CIDRS)
+  resources/            — Bundled data files (common-passwords.txt)
   db/
     connection.py       — get_connection() with PRAGMAs (same-thread guard on)
     factory.py          — ConnectionFactory: per-thread SQLite connections
     migrations.py       — Migration runner (PRAGMA user_version)
-    migrations/*.sql    — SQL migration files (currently 0001 → 0038)
+    migrations/*.sql    — SQL migration files (currently 0001 → 0039)
     repository/         — SQLiteEntryRepository carved into protocol/store/core/
                           pages/chunks/search/mood/stats/analytics
     fitness_repository.py    — Fitness activities / daily wellness / auth state
@@ -67,6 +73,7 @@ src/journal/
                           run_job (usage-flush wrapper), save_pipeline,
                           notifier, retry
     auth.py / email.py  — Multi-user auth (sessions, API keys, password reset)
+    password_policy.py  — New-password rules (length, common list, email/name)
     notifications.py    — Toast + Pushover notification dispatch
     reload.py           — Live-reload hooks for context files / mood dimensions /
                           entity casing
@@ -84,7 +91,7 @@ src/journal/
   auth_api/             — Auth REST endpoints carved into core/account/profile/
                           api_keys/admin
   cli/                  — argparse CLI: __init__ (entry), entities, fitness, mood,
-                          _services, _seed_samples
+                          users (set-demo), _services, _seed_samples
 tests/                  — pytest tests mirroring src structure
 docs/                   — Project documentation
 journal/                — Development journal entries (YYMMDD-name.md)

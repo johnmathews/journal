@@ -18,6 +18,8 @@ log = logging.getLogger(__name__)
 _MAX_FAILED_ATTEMPTS = 5
 # Duration of account lockout after exceeding failed attempts.
 _LOCKOUT_MINUTES = 15
+# The one message login gives for every failure (F21).
+_INVALID_CREDENTIALS = "Invalid email or password"
 
 
 class AuthService:
@@ -38,6 +40,7 @@ class AuthService:
         self._ph = PasswordHasher()
         self._serializer = URLSafeTimedSerializer(secret_key)
         self._session_expiry_days = session_expiry_days
+        self._dummy_hash: str | None = None
 
     # ── Password hashing ────────────────────────────────────────────────
 
@@ -51,6 +54,18 @@ class AuthService:
             return self._ph.verify(password_hash, password)
         except VerifyMismatchError:
             return False
+
+    def _equalise_timing(self, password: str) -> None:
+        """Spend one Argon2 verify on a throwaway hash.
+
+        Login failures that skip the real check (unknown email, locked,
+        disabled, no password) call this, so every failure takes about as
+        long as a wrong password and timing does not reveal which emails
+        exist (F21).
+        """
+        if self._dummy_hash is None:
+            self._dummy_hash = self.hash_password(secrets.token_urlsafe(16))
+        self.verify_password(self._dummy_hash, password)
 
     # ── User registration ───────────────────────────────────────────────
 
@@ -70,46 +85,49 @@ class AuthService:
     def authenticate(self, email: str, password: str) -> User:
         """Verify email + password and return the authenticated user.
 
-        Raises ``ValueError`` on failure (bad credentials, locked account,
-        disabled account). Handles lockout after repeated failures.
+        Raises ``ValueError("Invalid email or password")`` on every failure:
+        unknown email, wrong password, locked account, disabled account. One
+        message for all of them keeps login from revealing which emails exist
+        (F21); the real reason goes to the log.
+
+        Five wrong passwords lock a normal account for 15 minutes. A demo
+        account is never locked: many visitors share its login, so a lockout
+        would let one of them shut out everyone else (F3). Rate limiting
+        still applies per client.
         """
+        invalid = ValueError(_INVALID_CREDENTIALS)
         user = self._repo.get_user_by_email(email)
         if not user:
-            raise ValueError("Invalid email or password")
+            self._equalise_timing(password)
+            raise invalid
 
-        # Check lockout
-        locked_until = self._repo.get_lock_status(user.id)
-        if locked_until:
-            now = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-            if locked_until > now:
-                raise ValueError("Account temporarily locked. Try again later.")
-            # Lock expired — reset counters
-            self._repo.reset_failed_logins(user.id)
+        if not user.is_demo:
+            locked_until = self._repo.get_lock_status(user.id)
+            if locked_until:
+                now = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+                if locked_until > now:
+                    log.info("Login refused for user %d: locked until %s", user.id, locked_until)
+                    self._equalise_timing(password)
+                    raise invalid
+                # Lock expired — reset counters
+                self._repo.reset_failed_logins(user.id)
 
         if not user.is_active:
-            raise ValueError("Account is disabled")
+            log.info("Login refused for user %d: account disabled", user.id)
+            self._equalise_timing(password)
+            raise invalid
 
         # Fetch password hash separately (User model deliberately excludes it)
         stored_hash = self._repo.get_password_hash(user.id)
         if not stored_hash:
-            raise ValueError("Invalid email or password")
+            self._equalise_timing(password)
+            raise invalid
 
         if not self.verify_password(stored_hash, password):
-            self._repo.increment_failed_logins(user.id)
-            # Check if we should lock the account
-            # Re-read the user to get the current failed_login_attempts count
-            # (the increment just happened in the DB). We use get_lock_status
-            # indirectly — the repo tracks attempts in the users table, so we
-            # query the count to decide whether to lock.
-            row = self._repo.get_user_by_id(user.id)
-            if row:
-                # We need the raw count — read it via get_password_hash's
-                # sibling. For now, lock after _MAX_FAILED_ATTEMPTS by
-                # checking if the increment pushed us over the threshold.
-                # The simplest approach: read failed_login_attempts.
-                # Since we don't expose it on User, we count increments.
+            if not user.is_demo:
+                self._repo.increment_failed_logins(user.id)
                 self._maybe_lock_after_failure(user.id)
-            raise ValueError("Invalid email or password")
+            raise invalid
 
         # Success — reset any accumulated failures
         self._repo.reset_failed_logins(user.id)
@@ -186,6 +204,7 @@ class AuthService:
             is_admin=bool(session["is_admin"]),
             is_active=bool(session["is_active"]),
             email_verified=bool(session["email_verified"]),
+            is_demo=bool(session["is_demo"]),
         )
 
     def logout(self, token: str) -> None:
@@ -255,6 +274,7 @@ class AuthService:
             is_admin=bool(result["is_admin"]),
             is_active=bool(result["is_active"]),
             email_verified=bool(result["email_verified"]),
+            is_demo=bool(result["is_demo"]),
         )
 
     def list_api_keys(self, user_id: int) -> list[ApiKeyInfo]:

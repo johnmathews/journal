@@ -4,6 +4,8 @@ import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from journal.ratelimit import DEFAULT_TRUSTED_PROXY_CIDRS
+
 
 @dataclass(frozen=True)
 class Config:
@@ -304,6 +306,15 @@ class Config:
     auth_rate_limit_window_seconds: int = field(
         default_factory=lambda: int(
             os.environ.get("AUTH_RATE_LIMIT_WINDOW_SECONDS", "300")
+        )
+    )
+
+    # Peers whose X-Real-IP header the auth rate limiter believes: the
+    # webapp's nginx on the compose network. Comma or space separated
+    # addresses/CIDRs; empty trusts nobody. See `journal/ratelimit.py`.
+    trusted_proxy_cidrs: str = field(
+        default_factory=lambda: os.environ.get(
+            "TRUSTED_PROXY_CIDRS", DEFAULT_TRUSTED_PROXY_CIDRS
         )
     )
 

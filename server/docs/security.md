@@ -67,10 +67,24 @@ Non-admin sessions get 403; unauthenticated requests get 401.
 - **API keys** follow the same pattern: SHA-256 hashed before storage in `api_keys.key_hash`. Only the 12-char prefix
   is stored for display purposes.
 
-### Account lockout
+### Account lockout, login errors and rate limiting
 
 After 5 consecutive failed login attempts, the account is locked for 15 minutes. The counter resets on successful login.
-Lockout is enforced at the repository layer (thread-safe).
+Lockout is enforced at the repository layer (thread-safe). Demo accounts are exempt, so one visitor cannot lock a shared
+login for everyone. Every failed login answers "Invalid email or password", including locked and disabled accounts, so
+login never reveals which emails exist.
+
+The anonymous auth POSTs are rate-limited per client (10 per 5 minutes per path). Behind the Cloudflare Tunnel the client
+is the visitor's `CF-Connecting-IP`, which nginx trusts only from the cloudflared host; the server trusts nginx's
+`X-Real-IP` only from `TRUSTED_PROXY_CIDRS`. A new password must avoid the bundled common-password list and the user's
+email and name. Details: [auth.md](auth.md).
+
+### Demo accounts
+
+A demo account (`users.is_demo`) is a login shared by many visitors. They may use the journal but get 403 `demo_locked`
+on account settings: API keys, the display name, notifications, fitness connections, admin and settings routes, `/mcp`,
+and preferences other than appearance. The deny list lives in `src/journal/demo_policy.py`, and a test fails on any new
+mutating route nobody classified. See [auth.md](auth.md#demo-accounts).
 
 ### Loopback port binding + reverse proxy expected
 
@@ -99,6 +113,10 @@ The `journal-chromadb` service has no `ports:` publish in `docker-compose.yml`. 
 and stores chunk text in cleartext alongside the vectors, so publishing its port would create a second unauthenticated
 exfiltration path. The `journal` service reaches it via compose-internal DNS (`journal-chromadb:8000`) which is only
 resolvable inside the compose network.
+
+> **Drift note (2026-12-01):** production publishes ChromaDB as `8401:8000` on all interfaces, so it is reachable from
+> the LAN without authentication. The live compose is generated from the infra repo (`proxmox-setup`,
+> `roles/media_vm/templates/docker-compose.yml.j2`); a loopback bind (`127.0.0.1:8401:8000`) is planned there.
 
 ### DNS rebinding protection always on
 
@@ -186,11 +204,10 @@ For the sake of informed consent:
 - **Storage at rest** is not encrypted. If you need encryption at rest, put the bind-mount parent directory on an
   encrypted volume (APFS encrypted, LUKS, ZFS native encryption) or migrate the SQLite file to SQLCipher.
 - **Backup encryption** is the user's responsibility — see above.
-- **App-level rate limiting** on auth endpoints is not yet implemented (Traefik handles network-level rate limiting).
-  See [security-roadmap.md](security-roadmap.md) Tier 2 for planned improvements.
-- **Password complexity** is minimal (8–1024 chars, no other constraints). See security roadmap Tier 2.
-- **Password reset tokens** are stateless (itsdangerous) and can be reused within the 30-minute window. See security
-  roadmap Tier 2.
+- **Rate limiting** covers only the anonymous auth POSTs. Authenticated routes, including the paid LLM ones, have no
+  per-user quota (issue #60 covers job-queue fairness).
+- **Password policy** stops common and personal passwords but sets no character-class rules, and existing passwords are
+  never re-checked.
 
 ## Security-relevant files
 

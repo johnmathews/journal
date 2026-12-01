@@ -77,7 +77,13 @@ Public access already goes through the Cloudflare Tunnel that fronts `:8402`, so
 `MCP_ALLOWED_HOSTS` to `localhost:*` (or remove the env var to fall back to the loopback default
 in `config.py`). No webapp impact (it proxies through the compose network, not the host port).
 
-### 3. Add app-level rate limiting on auth endpoints — OPEN
+### 3. ~~Add app-level rate limiting on auth endpoints~~ DONE
+
+**Status:** shipped in PR #27 (`src/journal/ratelimit.py`: 10 POSTs per 5 minutes per client per path on
+login, register, forgot and reset). On 2026-12-01 (demo accounts, stage B) the client became the visitor
+behind Cloudflare (`CF-Connecting-IP` via nginx), and `X-Real-IP` is trusted only from
+`TRUSTED_PROXY_CIDRS`, so LAN clients on `:8400` cannot choose their bucket. See `docs/auth.md`. The text
+below is the original plan.
 
 Cloudflare provides edge rate limiting for the public hostname; Traefik is no longer in the path
 (superseded by the Cloudflare Tunnel + nginx in `journal-webapp`). App-level rate limiting on
@@ -104,7 +110,11 @@ TTL. For two users, an in-memory dict is sufficient and avoids a Redis dependenc
 request and silently send a "you already have an account" email to the existing address. The
 latter matches the forgot-password flow and is harder for an attacker to distinguish.
 
-### 5. Invalidate password reset tokens after use — OPEN
+### 5. ~~Invalidate password reset tokens after use~~ DONE
+
+**Status:** shipped in PR #27: each token carries a fingerprint of the password hash it was issued against
+(`AuthService.generate_reset_token`), so any reset invalidates every outstanding token. No migration was
+needed. The text below is the original plan.
 
 `itsdangerous` tokens are stateless — the same reset token can be used multiple times within the
 30-minute window.
@@ -117,7 +127,12 @@ all sessions but does not bind the token to a single use.
 password reset/change. In `reset_password`, after validating the `itsdangerous` token, decode the
 embedded timestamp and reject if it predates `password_changed_at`. One-line check.
 
-### 6. Enforce password complexity beyond length — OPEN
+### 6. ~~Enforce password complexity beyond length~~ DONE
+
+**Status:** shipped 2026-12-01 (demo accounts, stage B): `src/journal/services/password_policy.py` rejects
+the ~2,000 common passwords of 8+ characters from SecLists' 10k list and passwords containing the email's
+local part or a display-name part of four letters or more, at register and reset. No composition rules,
+as recommended below. The text below is the original plan.
 
 Current: 8–1024 characters, no other constraints (`auth_api/account.py` lines 90–97 and 249–256).
 
