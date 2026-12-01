@@ -14,7 +14,9 @@
     "StatusBadge",
     "Dialog",
     "Toast",
-    "AccentPicker"
+    "AccentPicker",
+    "Banner",
+    "Locked"
   ],
   "extra_contrast_pairs": [
     [

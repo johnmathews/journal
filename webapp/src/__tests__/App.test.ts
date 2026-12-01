@@ -5,6 +5,7 @@ import { createRouter, createWebHistory } from 'vue-router'
 import App from '../App.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useAppearanceStore } from '@/stores/appearance'
+import { useDemoRefreshStore } from '@/stores/demoRefresh'
 
 // Mock the DefaultLayout to avoid pulling in complex children
 vi.mock('@/layouts/DefaultLayout.vue', () => ({
@@ -188,5 +189,23 @@ describe('App', () => {
       expect(reset).not.toHaveBeenCalled()
       expect(document.documentElement.dataset.accent).toBe('graphite')
     })
+  })
+
+  it('shows only the refreshing page while the demo refreshes, shell and all', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    useAuthStore().initialized = true
+    useDemoRefreshStore().refreshing = true
+
+    const router = createTestRouter()
+    router.push('/')
+    await router.isReady()
+
+    const wrapper = mount(App, { global: { plugins: [pinia, router] } })
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="demo-refreshing"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="default-layout"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="dashboard"]').exists()).toBe(false)
   })
 })

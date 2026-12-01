@@ -15,7 +15,7 @@ the brief (2026-11-27) was to align and formalise what is there, with no large v
 ## 2. The design system
 
 The design system is a claude.ai artifact: https://claude.ai/artifact/B5VfW1xyBSaB71AQv8uBDL. It
-holds the brand book, the tokens in light and dark, 14 components with live previews and
+holds the brand book, the tokens in light and dark, 16 components (plus the cover) with live previews and
 guidelines, the voice, and the app icon. Agents designing for Journal read its README first. The
 artifact is private, so share it from its page before anyone else can open it.
 

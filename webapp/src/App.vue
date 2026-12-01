@@ -4,9 +4,12 @@ import { computed, watch } from 'vue'
 import DefaultLayout from '@/layouts/DefaultLayout.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useAppearanceStore } from '@/stores/appearance'
+import { useDemoRefreshStore } from '@/stores/demoRefresh'
+import DemoRefreshingView from '@/views/DemoRefreshingView.vue'
 
 const authStore = useAuthStore()
 const appearanceStore = useAppearanceStore()
+const demoRefresh = useDemoRefreshStore()
 const route = useRoute()
 
 // The accent colour follows the signed-in user: load theirs on sign-in, and go back to the
@@ -57,6 +60,9 @@ const isPublicRoute = computed(() => route.meta.public === true)
       <p class="mt-3 text-sm text-gray-600 dark:text-gray-300">Loading...</p>
     </div>
   </div>
+
+  <!-- A demo account in its nightly refresh: one card, no shell -->
+  <DemoRefreshingView v-else-if="demoRefresh.refreshing" />
 
   <!-- Public routes render without the sidebar/header shell -->
   <RouterView v-else-if="isPublicRoute" />

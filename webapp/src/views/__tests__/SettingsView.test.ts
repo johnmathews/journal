@@ -69,6 +69,16 @@ vi.mock('@/api/dashboard', () => ({
     .mockResolvedValue({ items: [], overall_avg: 0 }),
 }))
 
+vi.mock('@/api/contextFiles', () => ({
+  listContextFiles: vi.fn().mockResolvedValue({
+    files: [],
+    max_file_bytes: 32768,
+    max_account_bytes: 102400,
+  }),
+  saveContextFile: vi.fn(),
+  deleteContextFile: vi.fn(),
+}))
+
 vi.mock('@/api/client', () => ({
   apiFetch: vi.fn(),
   ApiRequestError: class ApiRequestError extends Error {
@@ -150,7 +160,10 @@ describe('SettingsView', () => {
     vi.clearAllMocks()
   })
 
-  async function mountView(settings: ServerSettings = makeSettings()) {
+  async function mountView(
+    settings: ServerSettings = makeSettings(),
+    opts: { demo?: boolean } = {},
+  ) {
     mockFetchSettings.mockResolvedValue(settings)
     mockFetchHealth.mockResolvedValue({
       status: 'ok',
@@ -188,7 +201,7 @@ describe('SettingsView', () => {
       email_verified: true,
       created_at: '2026-01-01T00:00:00Z',
       updated_at: '2026-01-01T00:00:00Z',
-      is_demo: false,
+      is_demo: opts.demo ?? false,
     }
     const wrapper = mount(SettingsView, {
       global: { plugins: [pinia, router] },
@@ -513,11 +526,12 @@ describe('SettingsView', () => {
 
   // --- F3: tabbed layout ---
 
-  it('renders five tabs in order: Profile, Notifications, Fitness, Maintenance, Appearance', async () => {
+  it('renders six tabs in order, Context files after Profile', async () => {
     const wrapper = await mountView()
     const tabs = wrapper.findAll('[data-testid^="settings-tab-"]')
     expect(tabs.map((t) => t.text())).toEqual([
       'Profile',
+      'Context files',
       'Notifications',
       'Fitness',
       'Maintenance',
@@ -650,5 +664,91 @@ describe('SettingsView', () => {
         .find('[data-testid="settings-tab-profile"]')
         .attributes('aria-current'),
     ).toBe('page')
+  })
+
+  describe('context files and pronouns (W13)', () => {
+    it('the Context files tab holds the context files editor', async () => {
+      const wrapper = await mountView()
+      await wrapper
+        .find('[data-testid="settings-tab-context"]')
+        .trigger('click')
+
+      const section = wrapper.find('[data-testid="context-section"]')
+      expect((section.element as HTMLElement).style.display).not.toBe('none')
+      expect(
+        section.find('[data-testid="context-files-settings"]').exists(),
+      ).toBe(true)
+    })
+
+    it('Profile has the pronouns field and says what the name is for', async () => {
+      const wrapper = await mountView()
+      const profile = wrapper.find('[data-testid="profile-section"]')
+
+      expect(profile.find('[data-testid="pronouns-field"]').exists()).toBe(true)
+      expect(profile.text()).toContain('to name you in storyline chapters')
+    })
+  })
+
+  describe('in a demo account (W14)', () => {
+    it('keeps the name visible but its Edit locked, with the lock line', async () => {
+      const wrapper = await mountView(makeSettings(), { demo: true })
+
+      expect(wrapper.find('[data-testid="display-name-value"]').text()).toBe(
+        'John Mathews',
+      )
+      expect(
+        wrapper
+          .find('[data-testid="display-name-edit-btn"]')
+          .attributes('disabled'),
+      ).toBeDefined()
+      expect(wrapper.find('[data-testid="profile-locked"]').text()).toContain(
+        'Locked in the demo account',
+      )
+    })
+
+    it('marks the Notifications and Fitness tabs with a lock', async () => {
+      const wrapper = await mountView(makeSettings(), { demo: true })
+
+      for (const id of ['notifications', 'fitness']) {
+        const tab = wrapper.find(`[data-testid="settings-tab-${id}"]`)
+        expect(tab.find('[data-testid="lock-icon"]').exists()).toBe(true)
+      }
+      const profileTab = wrapper.find('[data-testid="settings-tab-profile"]')
+      expect(profileTab.find('[data-testid="lock-icon"]').exists()).toBe(false)
+    })
+
+    it('shows Notifications and Fitness faded, every control disabled, with the reason', async () => {
+      const wrapper = await mountView(makeSettings(), { demo: true })
+
+      for (const id of ['notifications', 'fitness']) {
+        const section = wrapper.find(`[data-testid="${id}-section"]`)
+        expect(section.find(`[data-testid="${id}-locked"]`).text()).toContain(
+          'locked in the demo account',
+        )
+        const fieldset = section.find(
+          'fieldset[data-testid="demo-locked-controls"]',
+        )
+        expect(fieldset.attributes('disabled')).toBeDefined()
+        expect(fieldset.classes()).toContain('opacity-50')
+      }
+    })
+
+    it('leaves an ordinary account unlocked', async () => {
+      const wrapper = await mountView()
+
+      expect(wrapper.find('[data-testid="profile-locked"]').exists()).toBe(
+        false,
+      )
+      expect(wrapper.find('[data-testid="lock-icon"]').exists()).toBe(false)
+      expect(
+        wrapper
+          .find('[data-testid="display-name-edit-btn"]')
+          .attributes('disabled'),
+      ).toBeUndefined()
+      const fieldset = wrapper.find(
+        '[data-testid="fitness-section"] fieldset[data-testid="demo-locked-controls"]',
+      )
+      expect(fieldset.attributes('disabled')).toBeUndefined()
+    })
   })
 })

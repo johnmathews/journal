@@ -1,6 +1,7 @@
 import { ref, computed } from 'vue'
 import { defineStore } from 'pinia'
 import { apiFetch, ApiRequestError } from '@/api/client'
+import { hardNavigate } from '@/utils/hardNavigate'
 import type {
   AuthUser,
   AuthUserResponse,
@@ -18,6 +19,8 @@ export const useAuthStore = defineStore('auth', () => {
 
   const isAuthenticated = computed(() => user.value !== null)
   const isAdmin = computed(() => user.value?.is_admin ?? false)
+  // A shared demo login: account settings are locked (server: demo_policy.py).
+  const isDemo = computed(() => user.value?.is_demo ?? false)
   const displayName = computed(() => user.value?.display_name ?? '')
   const emailVerified = computed(() => user.value?.email_verified ?? false)
 
@@ -61,6 +64,21 @@ export const useAuthStore = defineStore('auth', () => {
       // Clear local state even if server call fails
     }
     user.value = null
+    hardNavigate('/login')
+  }
+
+  /**
+   * A data call answered 401: the session ended on the server. Reloads the
+   * app on the sign-in page when someone was signed in, which empties their
+   * data from every store, and returns true. With nobody signed in there is
+   * nothing to clear, and a reload could loop (the shell's first calls 401
+   * before the router settles on /login), so it returns false.
+   */
+  function expireSession(): boolean {
+    if (user.value === null) return false
+    user.value = null
+    hardNavigate('/login?expired=1')
+    return true
   }
 
   async function register(data: RegisterData): Promise<void> {
@@ -110,11 +128,13 @@ export const useAuthStore = defineStore('auth', () => {
     error,
     isAuthenticated,
     isAdmin,
+    isDemo,
     displayName,
     emailVerified,
     initialize,
     login,
     logout,
+    expireSession,
     register,
     updateDisplayName,
     clearError,

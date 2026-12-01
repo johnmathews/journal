@@ -1,0 +1,26 @@
+<!-- @dsCard group="Settings" height=230 -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  body { margin: 0; padding: var(--space-4); background: var(--canvas); color: var(--ink); font-family: var(--font-sans); display: grid; gap: var(--space-4); }
+  .tabs { display: flex; gap: var(--space-6); border-bottom: 1px solid var(--line); }
+  .tab { padding: var(--space-3) var(--space-1); color: var(--ink-secondary); display: inline-flex; align-items: center; gap: 6px; border-bottom: 2px solid transparent; }
+  .tab.on { color: var(--accent-fg); border-color: var(--accent-fg); }
+  .ico { width: 12px; height: 12px; fill: var(--ink-secondary); flex: none; }
+  .lockline { display: flex; align-items: flex-start; gap: 6px; color: var(--ink-secondary); margin: 0; }
+  .lockline .ico { margin-top: 3px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: var(--space-4); display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); }
+  .faded { opacity: 0.5; }
+  .btn { font: inherit; padding: var(--space-1) var(--space-3); border-radius: var(--radius-md); border: 0; background: var(--accent); color: var(--on-accent); cursor: not-allowed; }
+</style>
+</head>
+<body>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="lock" viewBox="0 0 16 16"><path fill-rule="evenodd" d="M4 7V5a4 4 0 1 1 8 0v2h1a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1h1Zm2 0h4V5a2 2 0 1 0-4 0v2Z"/></symbol></svg>
+  <nav class="tabs body" aria-label="Settings tabs"><span class="tab">Profile</span><span class="tab">Notifications <svg class="ico"><use href="#lock"/></svg></span><span class="tab on">Fitness <svg class="ico"><use href="#lock"/></svg></span></nav>
+  <p class="lockline body"><svg class="ico" style="width:14px;height:14px"><use href="#lock"/></svg><span>Fitness connections are locked in the demo account. In your own account, connect Garmin or Strava here.</span></p>
+  <div class="card faded" aria-disabled="true"><div><div class="label">Garmin Connect</div><div class="caption" style="color:var(--ink-secondary)">Not connected.</div></div><button class="btn caption" type="button" disabled>Connect</button></div>
+</body>
+</html>

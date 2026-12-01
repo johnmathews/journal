@@ -1,11 +1,18 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
 import { apiFetch, ApiRequestError } from '@/api/client'
+import { useAuthStore } from '@/stores/auth'
+import LockLine from '@/components/LockLine.vue'
 import type {
   ApiKey,
   ApiKeyCreatedResponse,
   ApiKeyListResponse,
 } from '@/types/auth'
+
+// A demo login is shared, and a key would outlive the visit: the server
+// refuses to create or revoke one (403 demo_locked). The page stays, locked.
+const authStore = useAuthStore()
+const isDemo = computed(() => authStore.isDemo)
 
 const keys = ref<ApiKey[]>([])
 const loading = ref(false)
@@ -163,12 +170,24 @@ function formatDate(dateStr: string | null): string {
       </div>
       <button
         v-if="!showCreateForm"
-        class="btn shrink-0 bg-accent-500 hover:bg-accent-600 text-white mt-4 sm:mt-0"
+        class="btn shrink-0 bg-accent-500 hover:bg-accent-600 text-white mt-4 sm:mt-0 disabled:opacity-50 disabled:cursor-not-allowed"
+        :disabled="isDemo"
+        data-testid="api-keys-generate"
         @click="showCreateForm = true"
       >
         Generate New Key
       </button>
     </div>
+
+    <LockLine
+      v-if="isDemo"
+      size="md"
+      class="-mt-4 mb-6"
+      data-testid="api-keys-locked"
+    >
+      API keys are locked in the demo account. In your own account, create a key
+      here to connect an MCP client.
+    </LockLine>
 
     <!-- Error message -->
     <div
@@ -336,8 +355,15 @@ function formatDate(dateStr: string | null): string {
       </div>
 
       <div v-else-if="keys.length === 0" class="p-8 text-center">
-        <p class="text-sm text-gray-600 dark:text-gray-300">
-          No API keys yet. Generate one to get started.
+        <p
+          class="text-sm text-gray-600 dark:text-gray-300"
+          data-testid="api-keys-empty"
+        >
+          {{
+            isDemo
+              ? 'No API keys.'
+              : 'No API keys yet. Generate one to get started.'
+          }}
         </p>
       </div>
 
@@ -400,7 +426,8 @@ function formatDate(dateStr: string | null): string {
               <td class="px-5 py-3 text-right whitespace-nowrap">
                 <button
                   :data-testid="`api-key-revoke-${key.id}`"
-                  class="btn-xs bg-red-500 hover:bg-red-600 text-white"
+                  class="btn-xs bg-red-500 hover:bg-red-600 text-white disabled:opacity-50 disabled:cursor-not-allowed"
+                  :disabled="isDemo"
                   @click="revokeKey(key.id)"
                 >
                   Revoke

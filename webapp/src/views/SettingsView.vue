@@ -11,12 +11,18 @@ import NotificationsSettings from '@/components/NotificationsSettings.vue'
 import FitnessConnectionsPanel from '@/components/settings/FitnessConnectionsPanel.vue'
 import FitnessSyncPanels from '@/components/settings/FitnessSyncPanels.vue'
 import AppearanceSettings from '@/components/settings/AppearanceSettings.vue'
+import ContextFilesSettings from '@/components/settings/ContextFilesSettings.vue'
+import PronounsField from '@/components/settings/PronounsField.vue'
+import LockIcon from '@/components/LockIcon.vue'
+import LockLine from '@/components/LockLine.vue'
 
 const authStore = useAuthStore()
 const jobsStore = useJobsStore()
 const dashboardStore = useDashboardStore()
 const settingsStore = useSettingsStore()
 const route = useRoute()
+
+const isDemo = computed(() => authStore.isDemo)
 
 // Settings store is loaded lazily — we only need it to know whether mood
 // scoring is enabled, which gates the mood-backfill button.
@@ -37,15 +43,20 @@ const moodScoringEnabled = computed(
 
 type TabId =
   | 'profile'
+  | 'context'
   | 'notifications'
   | 'fitness'
   | 'maintenance'
   | 'appearance'
 
-const tabs: { id: TabId; label: string }[] = [
+// In a demo account the shared login may not change notifications or
+// fitness connections (server: demo_policy.py). Those tabs stay, marked with
+// a lock, and their controls show disabled (mockup pick 5b-B).
+const tabs: { id: TabId; label: string; demoLocked?: boolean }[] = [
   { id: 'profile', label: 'Profile' },
-  { id: 'notifications', label: 'Notifications' },
-  { id: 'fitness', label: 'Fitness' },
+  { id: 'context', label: 'Context files' },
+  { id: 'notifications', label: 'Notifications', demoLocked: true },
+  { id: 'fitness', label: 'Fitness', demoLocked: true },
   { id: 'maintenance', label: 'Maintenance' },
   { id: 'appearance', label: 'Appearance' },
 ]
@@ -175,7 +186,13 @@ async function onMoodJobSucceeded(): Promise<void> {
           :aria-current="activeTab === tab.id ? 'page' : undefined"
           @click="selectTab(tab.id)"
         >
-          {{ tab.label }}
+          <span class="inline-flex items-center gap-1.5">
+            {{ tab.label }}
+            <LockIcon v-if="isDemo && tab.demoLocked" />
+            <span v-if="isDemo && tab.demoLocked" class="sr-only"
+              >(locked in the demo account)</span
+            >
+          </span>
         </button>
       </nav>
     </div>
@@ -206,15 +223,16 @@ async function onMoodJobSucceeded(): Promise<void> {
                 authStore.displayName
               }}</span>
               <button
-                class="ml-2 text-xs text-accent-fg hover:text-accent-600 dark:hover:text-accent-400"
+                class="ml-2 text-xs text-accent-fg hover:text-accent-600 dark:hover:text-accent-400 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:text-accent-fg"
                 data-testid="display-name-edit-btn"
+                :disabled="isDemo"
                 @click="startEditingName"
               >
                 Edit
               </button>
-              <p class="text-xs text-gray-600 dark:text-gray-300 mt-1">
-                Used as the author name during entity extraction. Use your full
-                name (e.g. John Mathews) for accurate first-person resolution.
+              <p class="text-xs text-ink-secondary font-normal mt-1">
+                Your full name. Journal uses it to tell which person in your
+                entries is you, and to name you in storyline chapters.
               </p>
             </template>
             <template v-else>
@@ -252,7 +270,16 @@ async function onMoodJobSucceeded(): Promise<void> {
               </p>
             </template>
           </dd>
+
+          <dt class="text-gray-600 dark:text-gray-300">Pronouns</dt>
+          <dd class="font-medium text-gray-900 dark:text-gray-100">
+            <PronounsField />
+          </dd>
         </dl>
+
+        <LockLine v-if="isDemo" class="mt-4" data-testid="profile-locked">
+          Locked in the demo account. In your own account you can change these.
+        </LockLine>
 
         <!-- Re-extract prompt -->
         <div
@@ -285,22 +312,54 @@ async function onMoodJobSucceeded(): Promise<void> {
       </div>
     </section>
 
+    <!-- Context files -->
+    <section v-show="activeTab === 'context'" data-testid="context-section">
+      <ContextFilesSettings />
+    </section>
+
     <!-- Notifications -->
     <section
       v-show="activeTab === 'notifications'"
       data-testid="notifications-section"
     >
-      <NotificationsSettings />
+      <LockLine
+        v-if="isDemo"
+        size="md"
+        class="mb-4"
+        data-testid="notifications-locked"
+      >
+        Notifications are locked in the demo account. In your own account, send
+        Journal's notices to your phone here.
+      </LockLine>
+      <fieldset
+        :disabled="isDemo"
+        :class="isDemo && 'opacity-50'"
+        data-testid="demo-locked-controls"
+      >
+        <NotificationsSettings />
+      </fieldset>
     </section>
 
     <!-- Fitness -->
-    <section
-      v-show="activeTab === 'fitness'"
-      data-testid="fitness-section"
-      class="space-y-6"
-    >
-      <FitnessConnectionsPanel />
-      <FitnessSyncPanels />
+    <section v-show="activeTab === 'fitness'" data-testid="fitness-section">
+      <LockLine
+        v-if="isDemo"
+        size="md"
+        class="mb-4"
+        data-testid="fitness-locked"
+      >
+        Fitness connections are locked in the demo account. In your own account,
+        connect Garmin or Strava here.
+      </LockLine>
+      <fieldset
+        :disabled="isDemo"
+        class="space-y-6 min-w-0"
+        :class="isDemo && 'opacity-50'"
+        data-testid="demo-locked-controls"
+      >
+        <FitnessConnectionsPanel />
+        <FitnessSyncPanels />
+      </fieldset>
     </section>
 
     <!-- Appearance -->

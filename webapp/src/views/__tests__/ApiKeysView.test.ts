@@ -3,6 +3,7 @@ import { mount, flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createRouter, createWebHistory } from 'vue-router'
 import ApiKeysView from '../ApiKeysView.vue'
+import { useAuthStore } from '@/stores/auth'
 import type { ApiKey, ApiKeyCreatedResponse } from '@/types/auth'
 
 vi.mock('@/api/client', () => ({
@@ -709,5 +710,64 @@ describe('ApiKeysView', () => {
     // "Never" should appear for last_used_at and expires_at
     const text = wrapper.text()
     expect(text).toContain('Never')
+  })
+
+  describe('in a demo account', () => {
+    it('lists the keys but locks creating and revoking, and says why', async () => {
+      mockApiFetch.mockResolvedValueOnce({ items: fakeKeys })
+      const pinia = createPinia()
+      setActivePinia(pinia)
+      useAuthStore().user = {
+        id: 2,
+        email: 'pepys@demo.invalid',
+        display_name: 'Samuel Pepys',
+        is_admin: false,
+        is_active: true,
+        email_verified: true,
+        created_at: '2026-01-01T00:00:00Z',
+        updated_at: '2026-01-01T00:00:00Z',
+        is_demo: true,
+      }
+      const wrapper = mount(ApiKeysView, {
+        global: { plugins: [pinia, router] },
+      })
+      await flushPromises()
+
+      expect(wrapper.find('[data-testid="api-keys-locked"]').text()).toContain(
+        'API keys are locked in the demo account',
+      )
+      expect(
+        wrapper
+          .find('[data-testid="api-keys-generate"]')
+          .attributes('disabled'),
+      ).toBeDefined()
+      expect(
+        wrapper.find('[data-testid="api-key-revoke-1"]').attributes('disabled'),
+      ).toBeDefined()
+    })
+
+    it('does not tell a demo visitor to generate a key', async () => {
+      mockApiFetch.mockResolvedValueOnce({ items: [] })
+      const pinia = createPinia()
+      setActivePinia(pinia)
+      useAuthStore().user = {
+        id: 2,
+        email: 'pepys@demo.invalid',
+        display_name: 'Samuel Pepys',
+        is_admin: false,
+        is_active: true,
+        email_verified: true,
+        created_at: '2026-01-01T00:00:00Z',
+        updated_at: '2026-01-01T00:00:00Z',
+        is_demo: true,
+      }
+      const wrapper = mount(ApiKeysView, {
+        global: { plugins: [pinia, router] },
+      })
+      await flushPromises()
+
+      const empty = wrapper.find('[data-testid="api-keys-empty"]')
+      expect(empty.text()).toBe('No API keys.')
+    })
   })
 })
