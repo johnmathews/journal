@@ -118,13 +118,29 @@ def publish(
     between leaves an entry the ledger does not know: the next cycle's
     restore removes it, or, during the first backfill (no snapshot yet),
     the next publish of that day finds it and adopts it instead of storing
-    it twice.
+    it twice. A copy left without chunks by a failed ingest is replaced.
     """
     day = entry.target_date.isoformat()
+    same = (user_id, day, SOURCE_TYPE, entry.text.strip())
+    # A row with no chunks is an ingest that failed half way (embeddings
+    # down): remove it and store the day again.
+    half_stored = conn.execute(
+        "DELETE FROM entries WHERE user_id = ? AND entry_date = ? AND source_type = ?"
+        " AND raw_text = ? AND chunk_count = 0",
+        same,
+    ).rowcount
+    if half_stored:
+        conn.commit()
+        log.warning(
+            "Demo feed: removed %d half-stored copy of %s (user %d)",
+            half_stored,
+            entry.source_key,
+            user_id,
+        )
     existing = conn.execute(
         "SELECT id FROM entries WHERE user_id = ? AND entry_date = ?"
         " AND source_type = ? AND raw_text = ? ORDER BY id LIMIT 1",
-        (user_id, day, SOURCE_TYPE, entry.text.strip()),
+        same,
     ).fetchone()
     if existing is not None:
         entry_id = int(existing[0])

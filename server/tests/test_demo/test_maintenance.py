@@ -525,6 +525,25 @@ def test_an_entry_already_stored_for_its_day_is_adopted_not_duplicated(
     assert ledger[0] == stored.id
 
 
+def test_a_half_stored_entry_is_replaced_not_adopted(world: World) -> None:
+    """An ingest that failed after storing the row (embeddings down) leaves an
+    entry with no chunks; the next publish of that day replaces it."""
+    first = entry_for("pepys", FEED_START)
+    assert first is not None
+    broken = world.entries.create_entry(
+        FEED_START.isoformat(), "imported_text_file", first.text, 10, user_id=PEPYS
+    )
+
+    world.maintenance().run_cycle(PEPYS)
+
+    rows = world.conn.execute(
+        "SELECT id, chunk_count FROM entries WHERE user_id = ? AND entry_date = ?",
+        (PEPYS, FEED_START.isoformat()),
+    ).fetchall()
+    assert len(rows) == 1
+    assert rows[0][0] != broken.id and rows[0][1] > 0
+
+
 def test_entries_whose_jobs_were_lost_get_them_on_the_next_cycle(world: World) -> None:
     """A restart cancels queued follow-ups; the next cycle queues them again."""
     world.runner.refuse = {"mood_score_entry", "entity_extraction", "mood_backfill"}
