@@ -170,7 +170,7 @@ pricing so you can decide whether to proceed.
 
 ## Cost
 
-Per-entry cost with Sonnet 4.5 (`claude-sonnet-4-5`), ~500-word entry:
+Per-entry cost with Sonnet 4.6 (`claude-sonnet-4-6`, same price as the retired 4.5), ~500-word entry:
 
 - ~1750 input tokens (system prompt ~1000 for the 10-facet schema + entry ~750)
 - ~210 output tokens (tool call payload for 10 facets)
