@@ -34,6 +34,8 @@ if TYPE_CHECKING:
     from journal.services.answer import AnswerService
     from journal.services.auth import AuthService
     from journal.services.conversations import ConversationService
+    from journal.services.demo.gate import DemoRefreshGate
+    from journal.services.demo.maintenance import DemoMaintenance
     from journal.services.email import EmailService
     from journal.services.entity_extraction import EntityExtractionService
     from journal.services.fitness.garmin_pending import (
@@ -102,3 +104,5 @@ class ServicesDict(TypedDict, total=False):
 
     # Raw SQL escape hatch (pricing reads/writes, fitness integrity)
     db_factory: ConnectionFactory
+    demo_refresh_gate: DemoRefreshGate
+    demo_maintenance: DemoMaintenance

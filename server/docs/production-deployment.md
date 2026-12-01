@@ -69,7 +69,7 @@ All persistent data is bind-mounted from `/srv/media/config/journal/` on the hos
 
 | Host path | Container | Container path |
 |---|---|---|
-| `/srv/media/config/journal/data` | `journal-server` | `/data` (SQLite DB lives here as `journal.db`) |
+| `/srv/media/config/journal/data` | `journal-server` | `/data` (SQLite DB lives here as `journal.db`; demo snapshots in `demo-snapshots/`) |
 | `/srv/media/config/journal/context` | `journal-server` | `/app/context` (source for the one-time `journal context import`; not read at runtime) |
 | `/srv/media/config/journal/mood-dimensions.toml` | `journal-server` | `/app/config/mood-dimensions.toml` (read-only) |
 | `/srv/media/config/journal/chromadb` | `journal-chromadb` | `/data` |
@@ -190,6 +190,14 @@ ssh media 'docker exec journal-server uv run journal users set-pronouns --user-i
 `context import` reads `OCR_CONTEXT_DIR` (`./context`, the mounted directory) by default and
 only reads it. Run it again with `--dir` to replace files of the same name. See
 [`context-files.md`](context-files.md).
+
+### Demo accounts (migration 0041)
+
+Migration 0041 adds `demo_feed_ledger`. The demo maintenance thread stays off until `DEMO_FEED_ENABLED=true` is set in
+the compose `environment:` (the rollout, with the owner's go). Its snapshots default to `/data/demo-snapshots/`, on the
+data bind mount, so they survive the container recreates WUD does on every merge. Every restart interrupts a running
+cycle; the server resumes it at startup. The first backfill takes several hours per account, so merges during it
+are expected. Operating steps: [`../../docs/demo-accounts.md`](../../docs/demo-accounts.md) §4.
 
 ### Post-deploy verification
 

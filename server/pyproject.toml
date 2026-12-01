@@ -31,6 +31,10 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/journal"]
+# .gitignore ignores every data/ directory (personal journal data), and hatch
+# leaves ignored files out of the wheel. The demo corpora are public-domain
+# package data and must ship.
+artifacts = ["src/journal/demo/data/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -135,5 +135,6 @@ cards Banner and Locked).
   client calls `useDemoRefreshStore().markRefreshing()`, and `App.vue` shows `DemoRefreshingView`: "This demo is
   refreshing", a Try again button, and a check by itself every minute. A check is `GET /api/users/me/preferences`;
   when it answers, the page reloads, so every view fetches the restored account. `GET /api/auth/me` and logout must
-  stay open during the window, so the session check never mistakes a refresh for a signed-out user.
+  stay open during the window, so the session check never mistakes a refresh for a signed-out user. The window and
+  the nightly reset: [`../../docs/demo-accounts.md`](../../docs/demo-accounts.md).
 

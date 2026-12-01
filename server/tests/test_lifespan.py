@@ -152,3 +152,38 @@ async def test_expired_sessions_purged_at_startup(
         ).fetchall()
         check_factory.close_current()
         assert {row["id"] for row in rows} == {"live-session-hash"}
+
+
+async def test_demo_maintenance_wired_and_off_by_default(
+    monkeypatch, config, _mock_chromadb
+):
+    """W16: the gate and the maintenance service are in the services dict;
+    with DEMO_FEED_ENABLED unset the thread never starts."""
+    from journal.services.demo.gate import DemoRefreshGate
+    from journal.services.demo.maintenance import DemoMaintenance
+
+    monkeypatch.setattr("journal.mcp_server.bootstrap.load_config", lambda: config)
+
+    async with lifespan(None) as services:
+        assert isinstance(services["demo_refresh_gate"], DemoRefreshGate)
+        assert isinstance(services["demo_maintenance"], DemoMaintenance)
+        assert services["demo_maintenance"].is_running() is False
+
+
+async def test_demo_maintenance_starts_when_enabled(
+    monkeypatch, config, _mock_chromadb, tmp_path
+):
+    import dataclasses
+
+    enabled = dataclasses.replace(
+        config, demo_feed_enabled=True, demo_snapshot_dir=str(tmp_path / "snaps")
+    )
+    monkeypatch.setattr("journal.mcp_server.bootstrap.load_config", lambda: enabled)
+
+    async with lifespan(None) as services:
+        maintenance = services["demo_maintenance"]
+        try:
+            assert maintenance.is_running() is True
+        finally:
+            maintenance.stop()
+        assert maintenance.is_running() is False

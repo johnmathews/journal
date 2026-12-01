@@ -123,6 +123,13 @@ Set the flag with `PATCH /api/admin/users/{id}` (`{"is_demo": true}`) or
 `uv run journal users set-demo --user-id N [--off]`. Both refuse an admin account. Because a demo account cannot set
 `author_pronouns` itself, the operator sets it with `uv run journal users set-pronouns --user-id N {she,he,they}`.
 
+During its nightly maintenance window a demo account answers 503
+`{"error": "demo_refreshing", "message": "This demo is refreshing. Try again in a few minutes."}` with
+`Retry-After: 60` on every route the demo lock does not already refuse with 403, except `GET /api/auth/me` and
+`POST /api/auth/logout` (the middleware's
+`refresh_gate`, `src/journal/services/demo/gate.py`). Other accounts are unaffected. The window and the reset:
+[`../../docs/demo-accounts.md`](../../docs/demo-accounts.md).
+
 ## Password Reset
 
 1. User submits email to `POST /api/auth/forgot-password` (always returns 200, regardless of

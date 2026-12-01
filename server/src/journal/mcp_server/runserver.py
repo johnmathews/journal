@@ -93,6 +93,7 @@ def main() -> None:
         auth_service,
         rate_limiter=rate_limiter,
         trusted_proxies=parse_trusted_proxies(config.trusted_proxy_cidrs),
+        refresh_gate=services.get("demo_refresh_gate"),
     )
     if rate_limiter is not None:
         log.info(

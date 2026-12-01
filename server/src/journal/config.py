@@ -584,6 +584,44 @@ class Config:
         default_factory=lambda: os.environ.get("MIN_ENTRY_DATE", "2026-01-01")
     )
 
+    # Demo accounts' nightly maintenance (services/demo/maintenance.py, W16).
+    # Off by default: a server with no demo accounts never starts the
+    # thread. See ../docs/demo-accounts.md at the repo root.
+    demo_feed_enabled: bool = field(
+        default_factory=lambda: os.environ.get("DEMO_FEED_ENABLED", "false").lower()
+        in ("1", "true", "yes", "on")
+    )
+    # Local hour (server process time zone) the nightly cycle starts.
+    demo_maintenance_hour: int = field(
+        default_factory=lambda: int(os.environ.get("DEMO_MAINTENANCE_HOUR", "3"))
+    )
+    # Where each demo account's snapshot lives. Empty means a
+    # ``demo-snapshots`` directory beside the database, on the same volume.
+    demo_snapshot_dir: str = field(
+        default_factory=lambda: os.environ.get("DEMO_SNAPSHOT_DIR", "")
+    )
+    # Longest wait for a demo account's jobs, before the restore and after
+    # each published entry. A cycle that times out writes no snapshot.
+    demo_job_timeout_s: float = field(
+        default_factory=lambda: float(os.environ.get("DEMO_JOB_TIMEOUT_S", "900"))
+    )
+    # First day a demo account shows (ISO date). Every due diary day from
+    # here to today is published; a later date means a shorter backfill.
+    demo_feed_start: str = field(
+        default_factory=lambda: os.environ.get("DEMO_FEED_START", "2026-01-01")
+    )
+    # Shortest gap between two published diary entries (throttles the
+    # first night's backfill of a few hundred entries).
+    demo_publish_interval_s: float = field(
+        default_factory=lambda: float(os.environ.get("DEMO_PUBLISH_INTERVAL_S", "60"))
+    )
+
+    @property
+    def demo_snapshot_path(self) -> Path:
+        if self.demo_snapshot_dir:
+            return Path(self.demo_snapshot_dir)
+        return Path(self.db_path).parent / "demo-snapshots"
+
     # Background job runner worker pool (services/jobs/runner.py).
     # Sizes Pool A, which runs everything except storyline jobs in
     # parallel. The storyline pool is always single-worker (ingestion
@@ -603,6 +641,18 @@ class Config:
                 "MIN_ENTRY_DATE must be an ISO date (YYYY-MM-DD),"
                 f" got {self.min_entry_date!r}"
             ) from exc
+        try:
+            _dt.date.fromisoformat(self.demo_feed_start)
+        except ValueError as exc:
+            raise ValueError(
+                f"DEMO_FEED_START must be an ISO date, got {self.demo_feed_start!r}"
+            ) from exc
+        if not 0 <= self.demo_maintenance_hour <= 23:
+            raise ValueError("DEMO_MAINTENANCE_HOUR must be 0..23")
+        if self.demo_job_timeout_s <= 0 or self.demo_publish_interval_s < 0:
+            raise ValueError(
+                "DEMO_JOB_TIMEOUT_S must be > 0 and DEMO_PUBLISH_INTERVAL_S >= 0"
+            )
         valid_providers = {"openai", "gemini"}
         if self.transcription_provider not in valid_providers:
             raise ValueError(

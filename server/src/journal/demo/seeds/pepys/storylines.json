@@ -1,0 +1,49 @@
+[
+  {
+    "name": "The plague year",
+    "description": "Follows the plague of 1665 as Pepys meets it: the weekly death counts, shut-up houses, tolling bells, and the choice to stay in London while the Court and many neighbours leave.",
+    "anchors": [
+      ["plague", "the plague", "Great Plague", "bubonic plague", "sickness", "the sickness"],
+      ["Bills of Mortality", "bill of mortality", "burials"],
+      ["London"]
+    ]
+  },
+  {
+    "name": "The Navy Office",
+    "description": "Follows Pepys's work as Clerk of the Acts: the Board, his colleagues, the contracts, tickets and unpaid seamen, and the Second Dutch War that tests them.",
+    "anchors": [
+      ["Navy Office", "the Navy Office", "Navy Board", "the Office", "the Board"],
+      ["Second Anglo-Dutch War", "Anglo-Dutch War", "Dutch War", "Second Dutch War", "the Dutch"],
+      ["Sir William Coventry", "Sir W. Coventry", "William Coventry"],
+      ["Sir William Penn", "Sir W. Pen", "William Penn"]
+    ]
+  },
+  {
+    "name": "Elizabeth and the household",
+    "description": "Follows Pepys's marriage and the people in his house: Elizabeth, Mercer, his clerk Will Hewer, the maids, and Deb Willet's arrival and dismissal.",
+    "anchors": [
+      ["Elizabeth Pepys", "Elizabeth", "my wife", "wife"],
+      ["Mary Mercer", "Mercer"],
+      ["Deb Willet", "Willet", "Deb"],
+      ["William Hewer", "Will Hewer", "W. Hewer", "Hewer"]
+    ]
+  },
+  {
+    "name": "Money and accounts",
+    "description": "Follows Pepys's accounts: the monthly reckoning of what he is worth, his dealings with the goldsmith-bankers, and the bags of gold he carries out of the City when the Fire comes.",
+    "anchors": [
+      ["money", "accounts", "finances", "wealth", "savings"],
+      ["Alderman Backewell", "Sir Robert Backwell", "Edward Backwell", "Backewell"],
+      ["Sir Robert Viner", "Sir R. Viner", "Viner"]
+    ]
+  },
+  {
+    "name": "The Great Fire",
+    "description": "Follows the fire of September 1666 from Pudding Lane: Pepys's walk to the Tower, the boat trip along the river, moving his goods, and the weeks of rebuilding talk afterwards.",
+    "anchors": [
+      ["Great Fire of London", "Great Fire", "the fire", "fire"],
+      ["Pudding Lane", "Pudding-lane"],
+      ["Sir Thomas Bludworth", "Thomas Bludworth", "Lord Mayor", "the Lord Mayor"]
+    ]
+  }
+]

@@ -19,6 +19,8 @@ src/journal/
   auth.py               — Session/API-key auth middleware (incl. the demo-account lock)
   demo_policy.py        — What a shared demo account may not do (route deny rules,
                           appearance-only preferences)
+  demo/                 — Demo diary corpora (data/), date mapping (mapping.py) and seeds
+                          (glossaries, storylines.json) for the Pepys and Dorothy accounts
   ratelimit.py          — Per-client rate limit on the anonymous auth POSTs
                           (trusts X-Real-IP only from TRUSTED_PROXY_CIDRS)
   resources/            — Bundled data files (common-passwords.txt)
@@ -26,7 +28,7 @@ src/journal/
     connection.py       — get_connection() with PRAGMAs (same-thread guard on)
     factory.py          — ConnectionFactory: per-thread SQLite connections
     migrations.py       — Migration runner (PRAGMA user_version)
-    migrations/*.sql    — SQL migration files (currently 0001 → 0040)
+    migrations/*.sql    — SQL migration files (currently 0001 → 0041)
     repository/         — SQLiteEntryRepository carved into protocol/store/core/
                           pages/chunks/search/mood/stats/analytics
     fitness_repository.py    — Fitness activities / daily wellness / auth state
@@ -50,10 +52,12 @@ src/journal/
     intent_classifier.py — Four-way conversation intent classifier
                           (lookup/aggregate/temporal/trend, Haiku) + heuristic fallback
   vectorstore/
-    store.py            — VectorStore Protocol + ChromaDB implementation
+    store.py            — VectorStore Protocol + ChromaDB implementation (incl. per-user
+                          export/delete/import for the demo snapshot)
   entitystore/          — Entity persistence carved into store/mentions/relationships/aliases
   services/
-    ingestion/          — image/voice/text/url ingestion orchestrators
+    ingestion/          — image/voice/text/url ingestion orchestrators; followups.py =
+                          the jobs a new text entry gets (routes + demo feed)
     query.py            — Query routing (semantic + FTS5 + stats)
     chunking.py         — Text chunking with tiktoken
     hybrid.py           — Hybrid BM25 + dense + RRF + listwise rerank pipeline
@@ -69,6 +73,10 @@ src/journal/
                           narrator), extension classifier, segments, author.py
                           (display name + pronouns the narrator writes about);
                           wired via the `bootstrap-storylines` CLI
+    demo/               — Demo accounts' nightly maintenance: gate (503 window), snapshot
+                          (restore every user-scoped table + vectors), feed (due diary
+                          entries + ledger), maintenance (the cycle + daemon thread),
+                          seeds (glossary + seed storylines). See ../docs/demo-accounts.md
     user_context.py     — Composes an account's context files for OCR / transcription
     transcription_context.py — Whisper prompt / Gemini instruction from that text
     usage.py            — Per-job LLM token-usage collector (contextvar-scoped)
@@ -85,7 +93,7 @@ src/journal/
   mcp_server/           — FastMCP server: bootstrap, app, runserver, tools/
                           (queries, ingestion, entities, jobs, fitness, storylines)
   api/                  — REST routes (dashboard, entries, entities, entity_merge,
-                          context_files, fitness, fitness_garmin, fitness_jobs,
+                          admin_demo, context_files, fitness, fitness_garmin, fitness_jobs,
                           fitness_strava,
                           ingestion, jobs, notifications, search, settings,
                           storylines, storylines_write, users, health — see
@@ -97,7 +105,8 @@ src/journal/
   auth_api/             — Auth REST endpoints carved into core/account/profile/
                           api_keys/admin
   cli/                  — argparse CLI: __init__ (entry), entities, fitness, mood,
-                          users (set-demo, set-pronouns), context (import), _services,
+                          users (set-demo, set-pronouns), context (import),
+                          demo (set-corpus, run-now), _services,
                           _seed_samples
 tests/                  — pytest tests mirroring src structure
 docs/                   — Project documentation

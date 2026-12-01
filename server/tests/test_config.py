@@ -538,3 +538,59 @@ def test_min_entry_date_invalid_rejected(monkeypatch: pytest.MonkeyPatch) -> Non
     monkeypatch.setenv("MIN_ENTRY_DATE", "March 2026")
     with pytest.raises(ValueError, match="MIN_ENTRY_DATE"):
         Config()
+
+
+# ── Demo maintenance (W16) ──────────────────────────────────────────
+
+
+def test_demo_feed_is_off_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("DEMO_FEED_ENABLED", raising=False)
+    from journal.config import Config
+
+    cfg = Config()
+    assert cfg.demo_feed_enabled is False
+    assert cfg.demo_maintenance_hour == 3
+
+
+def test_demo_snapshots_default_beside_the_database(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from pathlib import Path
+
+    from journal.config import Config
+
+    monkeypatch.delenv("DEMO_SNAPSHOT_DIR", raising=False)
+    monkeypatch.setenv("DB_PATH", "/data/journal.db")
+    assert Config().demo_snapshot_path == Path("/data/demo-snapshots")
+    monkeypatch.setenv("DEMO_SNAPSHOT_DIR", "/elsewhere")
+    assert Config().demo_snapshot_path == Path("/elsewhere")
+
+
+@pytest.mark.parametrize(
+    ("var", "value"),
+    [
+        ("DEMO_MAINTENANCE_HOUR", "24"),
+        ("DEMO_JOB_TIMEOUT_S", "0"),
+        ("DEMO_PUBLISH_INTERVAL_S", "-1"),
+    ],
+)
+def test_demo_settings_are_validated(
+    monkeypatch: pytest.MonkeyPatch, var: str, value: str
+) -> None:
+    from journal.config import Config
+
+    monkeypatch.setenv(var, value)
+    with pytest.raises(ValueError, match=var):
+        Config()
+
+
+def test_demo_feed_start_defaults_to_2026_and_is_validated(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from journal.config import Config
+
+    monkeypatch.delenv("DEMO_FEED_START", raising=False)
+    assert Config().demo_feed_start == "2026-01-01"
+    monkeypatch.setenv("DEMO_FEED_START", "2025-13-01")
+    with pytest.raises(ValueError, match="DEMO_FEED_START"):
+        Config()

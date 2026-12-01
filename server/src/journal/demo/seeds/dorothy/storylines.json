@@ -1,0 +1,47 @@
+[
+  {
+    "name": "William and the poems",
+    "description": "Follows William's writing as Dorothy sees it: composing in the wood and the garden, the days he is ill from it, her copying, and the poems that grow from Lyrical Ballads onward.",
+    "anchors": [
+      ["William Wordsworth", "William", "Wm.", "Wordsworth"],
+      ["poetry", "poems", "composing", "composition", "Lyrical Ballads"],
+      ["The Pedlar", "The Leech Gatherer", "Peter Bell"]
+    ]
+  },
+  {
+    "name": "Coleridge",
+    "description": "Follows the friendship with Coleridge: the Stowey walks of 1798, his visits to Grasmere, the letters to and from Keswick, and his illness and low spirits.",
+    "anchors": [
+      ["Samuel Taylor Coleridge", "Coleridge", "S. T. Coleridge", "C."],
+      ["Keswick", "Greta Hall"],
+      ["Sara Coleridge", "Mrs. Coleridge", "Mrs. C."],
+      ["Stowey", "Nether Stowey", "Alfoxden"]
+    ]
+  },
+  {
+    "name": "The garden and the seasons",
+    "description": "Follows the garden, the orchard and the changing weather at Alfoxden and Grasmere: the beans and peas, the flowers she plants, the first signs of spring and the turn to winter.",
+    "anchors": [
+      ["garden", "the garden", "gardening", "orchard", "the orchard"],
+      ["seasons", "spring", "weather", "winter", "autumn"],
+      ["Grasmere", "Alfoxden"]
+    ]
+  },
+  {
+    "name": "Walking",
+    "description": "Follows the long daily walks: Easedale, Rydale, White Moss and the road to Ambleside and Keswick, what Dorothy sees on them, and who walks with her.",
+    "anchors": [
+      ["walking", "walks", "walk"],
+      ["Rydale", "Rydale Water", "Easedale"],
+      ["Ambleside", "Keswick", "White Moss"]
+    ]
+  },
+  {
+    "name": "Mary and Sara Hutchinson",
+    "description": "Follows the Hutchinson sisters: their letters and visits, the winter Sara spends at Grasmere, and Mary's growing place in the household.",
+    "anchors": [
+      ["Mary Hutchinson", "Mary", "M. H.", "Mary H."],
+      ["Sara Hutchinson", "Sara", "S. H.", "Sara H."]
+    ]
+  }
+]

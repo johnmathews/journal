@@ -50,7 +50,11 @@ htmlcov/
 *.sqlite
 *.sqlite3
 chroma-data/
+# Demo accounts' nightly snapshots (DEMO_SNAPSHOT_DIR defaults to beside the DB).
+demo-snapshots/
 data/
+# The demo diaries are public-domain package data, not personal content.
+!src/journal/demo/data/
 
 # Journal source files (images, audio) — personal content
 journal-images/

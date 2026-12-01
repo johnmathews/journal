@@ -48,6 +48,7 @@ from starlette.responses import JSONResponse
 from journal.api._handler import JsonBody, handler
 from journal.api._shared import _convert_heic_to_jpeg, _entry_to_dict
 from journal.auth import get_authenticated_user
+from journal.services.ingestion.followups import queue_text_followups
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -121,27 +122,14 @@ def register_ingestion_routes(
             return JSONResponse({"error": str(e)}, status_code=400)
 
         # Fire async post-ingestion jobs
-        mood_job_id = None
-        entity_extraction_job_id = None
-        config = services.get("config")
         job_runner: JobRunner = services["job_runner"]
-        if config and config.enable_mood_scoring:
-            try:
-                mood_job = job_runner.submit_mood_score_entry(entry.id, user_id=user_id)
-                mood_job_id = mood_job.id
-            except Exception:
-                log.warning(
-                    "POST /api/entries/ingest/text — failed to queue mood scoring",
-                    exc_info=True,
-                )
-        try:
-            ej = job_runner.submit_entity_extraction({"entry_id": entry.id}, user_id=user_id)
-            entity_extraction_job_id = ej.id
-        except Exception:
-            log.warning(
-                "POST /api/entries/ingest/text — failed to queue entity extraction",
-                exc_info=True,
-            )
+        followups = queue_text_followups(
+            job_runner,
+            services.get("config"),
+            entry_id=entry.id,
+            user_id=user_id,
+            caller="POST /api/entries/ingest/text",
+        )
 
         page_count = ingestion_svc.get_page_count(entry.id)
         log.info(
@@ -152,8 +140,8 @@ def register_ingestion_routes(
         return JSONResponse(
             {
                 "entry": _entry_to_dict(entry, page_count),
-                "mood_job_id": mood_job_id,
-                "entity_extraction_job_id": entity_extraction_job_id,
+                "mood_job_id": followups.mood_job_id,
+                "entity_extraction_job_id": followups.entity_extraction_job_id,
             },
             status_code=201,
         )
@@ -244,27 +232,14 @@ def register_ingestion_routes(
         )
 
         # Fire async post-ingestion jobs
-        mood_job_id = None
-        entity_extraction_job_id = None
-        config = services.get("config")
         job_runner: JobRunner = services["job_runner"]
-        if config and config.enable_mood_scoring:
-            try:
-                mood_job = job_runner.submit_mood_score_entry(entry.id, user_id=user_id)
-                mood_job_id = mood_job.id
-            except Exception:
-                log.warning(
-                    "POST /api/entries/ingest/file — failed to queue mood scoring",
-                    exc_info=True,
-                )
-        try:
-            ej = job_runner.submit_entity_extraction({"entry_id": entry.id}, user_id=user_id)
-            entity_extraction_job_id = ej.id
-        except Exception:
-            log.warning(
-                "POST /api/entries/ingest/file — failed to queue entity extraction",
-                exc_info=True,
-            )
+        followups = queue_text_followups(
+            job_runner,
+            services.get("config"),
+            entry_id=entry.id,
+            user_id=user_id,
+            caller="POST /api/entries/ingest/file",
+        )
 
         page_count = ingestion_svc.get_page_count(entry.id)
         log.info(
@@ -276,8 +251,8 @@ def register_ingestion_routes(
         return JSONResponse(
             {
                 "entry": _entry_to_dict(entry, page_count),
-                "mood_job_id": mood_job_id,
-                "entity_extraction_job_id": entity_extraction_job_id,
+                "mood_job_id": followups.mood_job_id,
+                "entity_extraction_job_id": followups.entity_extraction_job_id,
             },
             status_code=201,
         )

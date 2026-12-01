@@ -1,0 +1,108 @@
+# Demo accounts
+
+> Purpose
+>
+> How the two public demo accounts work: the diaries they are fed from, the nightly maintenance window that resets
+> them, and how an operator sets one up and runs it. Spans the server and the webapp.
+
+## 1. What a demo account is
+
+A demo account is an ordinary user with `users.is_demo = 1`, shared by everyone who holds its login. Two run on the
+production instance beside the owner's journal, behind Cloudflare Access:
+
+- **Samuel Pepys**, fed from his diary (1660–1669).
+- **Dorothy Wordsworth**, fed from her Alfoxden and Grasmere journals (1798–1803).
+
+Visitors may use the journal (read, search, chat, edit, upload, entities, storylines) but not change the account: API
+keys, the display name, notifications, fitness connections, context files and every preference except appearance
+answer 403 `demo_locked`. The rules and the route list: [`server/docs/auth.md`](../server/docs/auth.md#demo-accounts).
+The webapp shows a banner and greys out the locked controls: [`webapp/docs/auth.md`](../webapp/docs/auth.md#demo-accounts).
+
+Everything a visitor changes vanishes overnight.
+
+## 2. The diaries and the dates they land on
+
+The corpora are package data in `server/src/journal/demo/data/` (provenance and hashes in `SOURCES.md`; parsers in
+`server/scripts/demo/`). `journal.demo.mapping` decides which entry belongs on which day:
+
+- **Pepys: a weekday-preserving shift.** A Julian diary date plus 131,845 days (18,835 weeks). Julian 1665-01-01, a
+  Sunday, lands on Sunday 2026-01-04, so his Sundays stay Sundays, 2026 plays the plague year and the Great Fire falls
+  on 2027-09-05. The diary runs out on 2030-06-03 (issue #62).
+- **Dorothy: a season-true per-day union.** For each calendar day the candidates are her entries for that month and
+  day from any year; the target year picks one in rotation. 290 of 366 days get an entry.
+
+Each account shows every due day from `DEMO_FEED_START` (default **2026-01-01**) up to today. A
+published entry is an ordinary text entry (`source_type = imported_text_file`) dated with the target day, and gets the
+same mood scoring, entity extraction and storyline checks as one typed into the webapp.
+
+## 3. The nightly maintenance window
+
+`DemoMaintenance` (`server/src/journal/services/demo/maintenance.py`) runs on a daemon thread inside the server. At
+`DEMO_MAINTENANCE_HOUR` (server-local time) it runs one cycle per demo account:
+
+1. **Close.** The auth middleware answers the account's requests with 503
+   `{"error": "demo_refreshing", "message": "This demo is refreshing. Try again in a few minutes."}` and
+   `Retry-After: 60` on every route the demo lock does not already refuse with 403. `GET /api/auth/me` and
+   `POST /api/auth/logout` stay open, so visitors stay signed in. Every data route closes and reopens together, which
+   the webapp's refreshing page relies on. The cycle waits up to 120 s for requests already running.
+2. **Quiesce.** Wait for the account's queued and running jobs.
+3. **Restore** last night's snapshot (`services/demo/snapshot.py`): every row of the account's journal tables, with
+   its original ids, in one SQLite transaction, then its chunk vectors in ChromaDB. The search cache is cleared.
+4. **Seed the glossary.** The account's context files are made identical to the seeds
+   (`server/src/journal/demo/seeds/<corpus>/context/`).
+5. **Publish** every due entry not in the account's `demo_feed_ledger`, oldest first, at most one a minute, waiting for
+   each entry's jobs before the next. Then any entry still missing its extraction or mood scores (a restart cancels
+   queued jobs) gets them queued again.
+6. **Seed storylines.** Each seed storyline (`seeds/<corpus>/storylines.json`) the account lacks is created on the
+   entities its anchor names match, and bootstrapped once.
+7. **Snapshot and reopen.** The new snapshot replaces the old, which is kept as `.prev`.
+
+A normal night publishes one entry and takes a few minutes. The first cycle has no snapshot, so step 5 is the backfill:
+about 335 entries for Pepys and 265 for Dorothy as of December 2026 (one more a day), at most one a minute, so about
+five to six hours each with the account closed throughout.
+
+The gate and the cycle's state live in the server process (`DemoRefreshGate` and `DemoMaintenance`, in the services
+dict as `demo_refresh_gate` and `demo_maintenance`; `runserver.py` hands the gate to the auth middleware).
+
+### 3.1 What the restore covers
+
+`SNAPSHOT_TABLES` lists every restored table; `NOT_RESTORED` names the user-scoped tables left alone and why (sessions,
+API keys, context files). `tests/test_demo/test_snapshot_coverage.py` fails when a migration adds a table with a
+`user_id` (or a foreign-key chain to one) that is in neither list. Of `user_preferences` only the appearance keys are
+restored, so an operator's change to `demo_corpus` or `author_pronouns` survives the night.
+
+### 3.2 When a cycle fails
+
+A cycle that cannot finish (jobs still running after `DEMO_JOB_TIMEOUT_S`, an error, a restart) writes no snapshot and
+reopens the account. The ledger (`demo_feed_ledger`, migration 0041) is part of the snapshot, so the next cycle
+restores the old state and publishes the same days again, once each. A cycle that failed after its restore began
+leaves `user-N.cycle` beside the snapshot and is retried every 10 minutes until one completes; at startup the server
+also runs every account with such a marker and every account whose snapshot predates the last nightly run. A snapshot
+is replaced in one atomic rename, so a crash while saving keeps the last good one. An account with no snapshot yet (a backfill that a restart cut short) starts again as soon
+as the server starts; a day stored just before the crash but missing from the ledger is recorded, not stored twice,
+and a copy that an ingest failure left without chunks is replaced.
+Every merge to `main` restarts production, so a long backfill is expected to resume this way.
+
+## 4. Operating
+
+All server commands run inside the container: `docker exec journal-server uv run journal …`.
+
+| Step | How |
+| --- | --- |
+| Create the account | Register it, verify the email, then `journal users set-demo --user-id N` |
+| Name its diary | `journal demo set-corpus --user-id N {pepys,dorothy}` (before any cycle: without it a cycle is skipped) |
+| Author pronouns | `journal users set-pronouns --user-id N {he,she}` |
+| Turn the feed on | `DEMO_FEED_ENABLED=true`, restart; accounts without a snapshot start their backfill |
+| Run a cycle now | `JOURNAL_API_KEY=<admin key> journal demo run-now --user-id N [--url http://host:8400]`, or `POST /api/admin/demo/run-now` |
+| Turn it off | `DEMO_FEED_ENABLED=false`, restart; the accounts stay as they are |
+| Roll back a bad night | Stop the server, replace `user-N.json.gz` with `user-N.json.gz.prev` in the snapshot directory, start it, run a cycle |
+
+Settings (`DEMO_*`): [`server/docs/configuration.md`](../server/docs/configuration.md#optional--demo-accounts).
+Snapshots live in `DEMO_SNAPSHOT_DIR`, by default `demo-snapshots/` beside the database.
+
+## 5. Credentials
+
+The two logins are meant to be shared. Invitees still need a Cloudflare Access invitation to reach the instance.
+Because a demo account can never be locked out by wrong passwords, its password is the only thing between a visitor
+and the account. That is acceptable because the account holds nothing but public-domain text and resets every night.
+An account can never be both admin and demo (migration 0039's triggers).
