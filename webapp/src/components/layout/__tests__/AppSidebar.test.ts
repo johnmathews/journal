@@ -75,14 +75,29 @@ function makeRouter() {
   })
 }
 
-async function mountSidebar(sidebarOpen = true) {
+async function mountSidebar(sidebarOpen = true, opts: { demo?: boolean } = {}) {
   const router = makeRouter()
   await router.push('/')
   await router.isReady()
+  const pinia = createPinia()
+  if (opts.demo) {
+    setActivePinia(pinia)
+    useAuthStore().user = {
+      id: 2,
+      email: 'pepys@demo.invalid',
+      display_name: 'Samuel Pepys',
+      is_admin: false,
+      is_active: true,
+      email_verified: true,
+      created_at: '2026-01-01T00:00:00Z',
+      updated_at: '2026-01-01T00:00:00Z',
+      is_demo: true,
+    }
+  }
   return mount(AppSidebar, {
     props: { sidebarOpen },
     attachTo: document.body,
-    global: { plugins: [router, createPinia()] },
+    global: { plugins: [router, pinia] },
   })
 }
 
@@ -385,6 +400,20 @@ describe('AppSidebar', () => {
     })
 
     expect(wrapper.text()).toContain('Admin')
+    wrapper.unmount()
+  })
+
+  it('marks the API Keys link with a lock in a demo account', async () => {
+    const wrapper = await mountSidebar(true, { demo: true })
+    const link = wrapper.find('[data-testid="sidebar-api-keys-link"]')
+    expect(link.find('[data-testid="lock-icon"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('shows no lock on the API Keys link in an ordinary account', async () => {
+    const wrapper = await mountSidebar()
+    const link = wrapper.find('[data-testid="sidebar-api-keys-link"]')
+    expect(link.find('[data-testid="lock-icon"]').exists()).toBe(false)
     wrapper.unmount()
   })
 })

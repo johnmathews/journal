@@ -10,8 +10,16 @@ cookie on login; the browser sends it automatically on every request.
 Pinia store managing auth state:
 
 - **State:** `user`, `initialized`, `loading`, `error`
-- **Computed:** `isAuthenticated`, `isAdmin`, `displayName`, `emailVerified`
-- **Actions:** `initialize()`, `login()`, `logout()`, `register()`, `updateDisplayName()`, `clearError()`, `$reset()`
+- **Computed:** `isAuthenticated`, `isAdmin`, `isDemo`, `displayName`, `emailVerified`
+- **Actions:** `initialize()`, `login()`, `logout()`, `expireSession()`, `register()`, `updateDisplayName()`,
+  `clearError()`, `$reset()`
+
+`logout()` and `expireSession()` end with a full page load of the sign-in page (`hardNavigate()` in
+`src/utils/hardNavigate.ts`), not a router push. A page load is the one reset that empties every Pinia store and
+module-level cache, so the next person to sign in on the tab never sees the last one's entries, dashboard or chats.
+`expireSession()` reloads only when someone was signed in, and returns whether it did: a 401 with nobody signed in
+(the shell's first calls, before the router settles on `/login`) has nothing to clear, and reloading there would
+loop.
 
 On app startup, `initialize()` calls `GET /api/auth/me`. If the session cookie is valid, the user
 object is populated. If not, the user remains unauthenticated.
@@ -30,7 +38,10 @@ Global `beforeEach` guard:
 
 - All requests include `credentials: 'include'` (sends cookie automatically)
 - No bearer token or `Authorization` header needed for web requests
-- Global 401 handler: clears auth state, redirects to `/login?expired=1`. The handler is registered from `src/main.ts` via `setUnauthorizedHandler()` to avoid a circular import between the API client, the auth store, and the router.
+- Global 401 handler: `authStore.expireSession()` reloads the app on `/login?expired=1` when a user was signed in;
+  otherwise the router goes there. The handler is registered from `src/main.ts` via `setUnauthorizedHandler()` to avoid a circular import between the API client, the auth store, and the router.
+- Demo refresh handler: a 503 whose `error` is `demo_refreshing` calls the handler registered with
+  `setDemoRefreshingHandler()` (see "Demo accounts" below). Any other 503 is left to the caller.
 - Auth endpoints (`/api/auth/login`, `/api/auth/register`, `/api/auth/me`) are exempted from the global 401 handler — a 401 from these is an expected "bad credentials / not signed in" signal, not an expired session.
 
 There is no `src/api/auth.ts` module — auth-related endpoints are called via
@@ -52,6 +63,8 @@ There is no `src/api/auth.ts` module — auth-related endpoints are called via
 ### Conditional Layout (`src/App.vue`)
 
 - **Loading state:** Shows spinner while `authStore.initialized` is false
+- **Demo refresh:** while `useDemoRefreshStore().refreshing` is true, only `DemoRefreshingView` renders, shell
+  and all
 - **Public routes:** Rendered without sidebar/header (login, register, etc.)
 - **Authenticated routes:** Rendered inside `DefaultLayout`
 
@@ -100,3 +113,26 @@ router's `beforeEach` guard against `useAuthStore.isAdmin`.
 
 - API Keys navigation item (all authenticated users)
 - Admin navigation item (admin users only)
+
+## Demo accounts
+
+A demo account (`user.is_demo`) is one login shared by many visitors, reset every night (server:
+`server/src/journal/demo_policy.py`, `server/docs/auth.md`). The server refuses its changes to the account itself
+with 403 `demo_locked`; the webapp shows those controls locked rather than letting a visitor hit the error
+(mockup `brand/design-system/mockups/261201-per-user-settings-and-demo`, picks 5a-A, 5b-B and 5c; design-system
+cards Banner and Locked).
+
+- **Banner:** `DemoBanner` (in `DefaultLayout`, above the sidebar and header) reads "Demo account. Other visitors
+  use it too, and it resets every night." on every page. Not dismissible.
+- **Locked, not hidden:** the Notifications and Fitness tabs and the sidebar's API Keys link carry a padlock
+  (`LockIcon`). Their pages open; a `LockLine` says what is locked and where it can be done, and the controls sit in
+  `<fieldset disabled>` at 50% opacity. On Profile the name's Edit and the pronoun choices are disabled. Context
+  files are readable (the text box is read-only) but Add, Save and Delete are disabled. Maintenance and Appearance
+  stay open: the server allows them.
+- **Refreshing page:** during the nightly maintenance window the server answers a demo account's data routes with
+  503 `{"error": "demo_refreshing", "message": "This demo is refreshing. Try again in a few minutes."}` (W16). The
+  client calls `useDemoRefreshStore().markRefreshing()`, and `App.vue` shows `DemoRefreshingView`: "This demo is
+  refreshing", a Try again button, and a check by itself every minute. A check is `GET /api/users/me/preferences`;
+  when it answers, the page reloads, so every view fetches the restored account. `GET /api/auth/me` and logout must
+  stay open during the window, so the session check never mistakes a refresh for a signed-out user.
+

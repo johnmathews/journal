@@ -1,0 +1,20 @@
+<!-- @dsCard group="Feedback" height=170 -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  body { margin: 0; background: var(--canvas); color: var(--ink); font-family: var(--font-sans); }
+  .banner { background: var(--accent-tint); color: var(--accent-tint-ink); padding: var(--space-2) var(--space-8); text-align: center; }
+  .banner b { font-weight: 600; }
+  .page { padding: var(--space-4); display: grid; gap: var(--space-2); }
+  .page .bar { height: 10px; border-radius: var(--radius-full); background: var(--line); }
+  @media (max-width: 480px) { .banner { padding: var(--space-2) var(--space-4); text-align: left; } }
+</style>
+</head>
+<body>
+  <div class="banner body"><b>Demo account.</b> Other visitors use it too, and it resets every night.</div>
+  <div class="page" aria-hidden="true"><div class="bar" style="width:40%"></div><div class="bar" style="width:70%"></div><div class="bar" style="width:55%"></div></div>
+</body>
+</html>

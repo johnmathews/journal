@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { useRouter } from 'vue-router'
 import ThemeToggle from './ThemeToggle.vue'
 import AppNotifications from './AppNotifications.vue'
 import { useAuthStore } from '@/stores/auth'
@@ -14,13 +13,12 @@ defineEmits<{
 }>()
 
 const authStore = useAuthStore()
-const router = useRouter()
 const userMenuOpen = ref(false)
 
 async function handleSignOut() {
   userMenuOpen.value = false
+  // logout() reloads the app on the sign-in page.
   await authStore.logout()
-  router.push({ name: 'login' })
 }
 </script>
 

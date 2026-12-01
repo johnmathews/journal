@@ -31,16 +31,7 @@ with component cards and a gate that runs in CI. How to change it: [`webapp/docs
 | 2026-11-26 | App accent | A per-user setting rather than one fixed colour | [`mockups/261126-app-accent`](mockups/261126-app-accent/README.md) |
 | 2026-11-26 | Accent setting | Swatch row in Settings → Appearance; violet (default), green, emerald, blue, rose, graphite | [`mockups/261126-appearance-setting`](mockups/261126-appearance-setting/README.md) |
 | 2026-11-27 | Form contrast | Control edges gray-500 (`control-border`), light error text red-800 (`error-ink`), a solid 2px accent focus ring | [`mockups/261127-form-contrast`](mockups/261127-form-contrast/README.md) |
+| 2026-12-01 | Per-user settings and the demo account | One "Context files" tab, a row per file opening in place (1b-B); pronouns as three choices with a sample sentence (4A); the demo strip on every page (5a-A); locked parts stay, faded, with a lock (5b-B); the refreshing page with a one-minute retry (5c). Mood facets and name capitals dropped. New cards: Banner, Locked | [`mockups/261201-per-user-settings-and-demo`](mockups/261201-per-user-settings-and-demo/README.md#decision) |
 
 How the roles and the accent work in code: `webapp/docs/architecture.md`, "Colour roles, typography
 and contrast" and "Accent colour and app icon".
-
-## 3. Waiting for a pick
-
-| Date | Question | Status and variants | Record |
-| --- | --- | --- | --- |
-| 2026-12-01 | Settings → Context files | Pending owner's pick. 1a: A tab for each / One "Your journal" tab. 1b: Files beside the editor / One row per file, opening in place | [`mockups/261201-per-user-settings-and-demo`](mockups/261201-per-user-settings-and-demo/README.md#1-context-files) |
-| 2026-12-01 | Settings → Mood facets | Pending owner's pick. A: Grouped list, each facet edited in a dialog / B: One table, edited in place, saved once | [`mockups/261201-per-user-settings-and-demo`](mockups/261201-per-user-settings-and-demo/README.md#2-mood-facets) |
-| 2026-12-01 | Settings → Name capitals | Pending owner's pick. A: Yours on top, built-ins folded below / B: One list, each name marked | [`mockups/261201-per-user-settings-and-demo`](mockups/261201-per-user-settings-and-demo/README.md#3-name-capitals) |
-| 2026-12-01 | Author pronouns (Profile) | Pending owner's pick. A: Three choices with a sample sentence / B: A line in the profile list, edited like the name | [`mockups/261201-per-user-settings-and-demo`](mockups/261201-per-user-settings-and-demo/README.md#4-author-pronouns) |
-| 2026-12-01 | Demo account | Pending owner's pick. 5a: A strip across the top of every page / A "Demo" tag and a dashboard card. 5b: Locked parts disappear / Locked parts stay, faded, with a lock. 5c: one design (the refreshing page) | [`mockups/261201-per-user-settings-and-demo`](mockups/261201-per-user-settings-and-demo/README.md#5-demo-account) |

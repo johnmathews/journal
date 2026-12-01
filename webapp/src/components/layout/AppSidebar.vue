@@ -2,6 +2,7 @@
 import { ref, onMounted, onUnmounted, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
+import LockIcon from '@/components/LockIcon.vue'
 import { useStorylinesStore } from '@/stores/storylines'
 import AppLogo from '@/components/layout/AppLogo.vue'
 
@@ -687,8 +688,15 @@ watch(
                       />
                     </svg>
                     <span
-                      class="text-sm font-medium ml-4 lg:opacity-0 lg:sidebar-expanded:opacity-100 2xl:opacity-100 duration-200"
-                      >API Keys</span
+                      class="inline-flex items-center gap-1.5 text-sm font-medium ml-4 lg:opacity-0 lg:sidebar-expanded:opacity-100 2xl:opacity-100 duration-200"
+                      >API Keys
+                      <LockIcon
+                        v-if="authStore.isDemo"
+                        class="text-ink-secondary"
+                      />
+                      <span v-if="authStore.isDemo" class="sr-only"
+                        >(locked in the demo account)</span
+                      ></span
                     >
                   </div>
                 </a>

@@ -101,4 +101,16 @@ describe('DefaultLayout', () => {
     expect(hamburger.attributes('aria-expanded')).toBe('false')
     wrapper.unmount()
   })
+
+  it('puts the demo banner above the shell', async () => {
+    const router = makeRouter()
+    await router.push('/')
+    await router.isReady()
+
+    const wrapper = mount(DefaultLayout, {
+      global: { plugins: [createPinia(), router] },
+    })
+
+    expect(wrapper.findComponent({ name: 'DemoBanner' }).exists()).toBe(true)
+  })
 })

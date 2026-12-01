@@ -17,7 +17,10 @@ vi.mock('@/api/client', () => ({
   },
 }))
 
+vi.mock('@/utils/hardNavigate', () => ({ hardNavigate: vi.fn() }))
+
 import { apiFetch, ApiRequestError } from '@/api/client'
+import { hardNavigate } from '@/utils/hardNavigate'
 const mockApiFetch = vi.mocked(apiFetch)
 
 const fakeUser: AuthUser = {
@@ -241,6 +244,65 @@ describe('useAuthStore', () => {
     await store.initialize()
 
     expect(store.isAdmin).toBe(false)
+  })
+
+  it('isDemo follows the demo flag on the user', async () => {
+    mockApiFetch.mockResolvedValue({ user: { ...fakeUser, is_demo: true } })
+
+    const store = useAuthStore()
+    expect(store.isDemo).toBe(false)
+    await store.initialize()
+
+    expect(store.isDemo).toBe(true)
+  })
+
+  it('isDemo is false for an ordinary user', async () => {
+    mockApiFetch.mockResolvedValue({ user: fakeUser })
+
+    const store = useAuthStore()
+    await store.initialize()
+
+    expect(store.isDemo).toBe(false)
+  })
+
+  // A full page load is what empties every store, so the next person to
+  // sign in on this tab never sees the last one's data (W14).
+  it('logout reloads the app on the sign-in page', async () => {
+    mockApiFetch.mockResolvedValue(undefined)
+    const store = useAuthStore()
+
+    await store.logout()
+
+    expect(hardNavigate).toHaveBeenCalledWith('/login')
+  })
+
+  it('logout reloads the app even when the server call fails', async () => {
+    mockApiFetch.mockRejectedValue(new Error('offline'))
+    const store = useAuthStore()
+
+    await store.logout()
+
+    expect(hardNavigate).toHaveBeenCalledWith('/login')
+  })
+
+  it('expireSession clears the user and reloads on the expired notice', () => {
+    const store = useAuthStore()
+    store.user = fakeUser
+
+    expect(store.expireSession()).toBe(true)
+
+    expect(store.user).toBeNull()
+    expect(hardNavigate).toHaveBeenCalledWith('/login?expired=1')
+  })
+
+  // A 401 with nobody signed in (the shell's first calls, before the router
+  // settles on /login) has nothing to clear. Reloading there would loop.
+  it('expireSession does not reload when nobody was signed in', () => {
+    const store = useAuthStore()
+
+    expect(store.expireSession()).toBe(false)
+
+    expect(hardNavigate).not.toHaveBeenCalled()
   })
 
   it('isAdmin returns false when user is null', () => {

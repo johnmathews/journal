@@ -12,6 +12,17 @@ export function setUnauthorizedHandler(handler: UnauthorizedHandler): void {
   onUnauthorized = handler
 }
 
+/**
+ * Handler invoked when a demo account's data route answers 503
+ * `demo_refreshing`: the account is inside its nightly maintenance window
+ * (W16). Registered by main.ts, like the 401 handler.
+ */
+let onDemoRefreshing: () => void = () => {}
+
+export function setDemoRefreshingHandler(handler: () => void): void {
+  onDemoRefreshing = handler
+}
+
 export class ApiRequestError extends Error {
   /**
    * Full parsed JSON response body, when available. Useful when the
@@ -76,6 +87,9 @@ export async function apiFetch<T>(
       message = body.message || body.error || message
     } catch {
       // ignore parse errors
+    }
+    if (response.status === 503 && errorCode === 'demo_refreshing') {
+      onDemoRefreshing()
     }
     throw new ApiRequestError(response.status, errorCode, message, parsedBody)
   }

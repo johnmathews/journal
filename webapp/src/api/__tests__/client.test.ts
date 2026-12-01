@@ -1,5 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { apiFetch, ApiRequestError, setUnauthorizedHandler } from '../client'
+import {
+  apiFetch,
+  ApiRequestError,
+  setDemoRefreshingHandler,
+  setUnauthorizedHandler,
+} from '../client'
 
 describe('apiFetch', () => {
   beforeEach(() => {
@@ -171,5 +176,40 @@ describe('apiFetch', () => {
 
     await expect(apiFetch('/api/auth/login')).rejects.toThrow(ApiRequestError)
     expect(handler).not.toHaveBeenCalled()
+  })
+
+  describe('the demo maintenance window', () => {
+    function respond503(body: Record<string, unknown>) {
+      vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+        ok: false,
+        status: 503,
+        json: () => Promise.resolve(body),
+      } as Response)
+    }
+
+    it('calls the refreshing handler on a 503 demo_refreshing', async () => {
+      const handler = vi.fn()
+      setDemoRefreshingHandler(handler)
+      respond503({
+        error: 'demo_refreshing',
+        message: 'This demo is refreshing. Try again in a few minutes.',
+      })
+
+      await expect(apiFetch('/api/entries')).rejects.toBeInstanceOf(
+        ApiRequestError,
+      )
+      expect(handler).toHaveBeenCalledTimes(1)
+    })
+
+    it('leaves any other 503 to the caller', async () => {
+      const handler = vi.fn()
+      setDemoRefreshingHandler(handler)
+      respond503({ error: 'unavailable' })
+
+      await expect(apiFetch('/api/entries')).rejects.toBeInstanceOf(
+        ApiRequestError,
+      )
+      expect(handler).not.toHaveBeenCalled()
+    })
   })
 })

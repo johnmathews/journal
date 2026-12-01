@@ -5,7 +5,7 @@ Mood facets and Name capitals, the author's pronouns, and the demo account (bann
 the "refreshing" page)? The shell, the existing tabs and every colour stay as they are: each screen
 is built from the existing roles, and nothing here proposes a new token.
 
-**Status:** open. Five questions, each pending the owner's pick.
+**Status:** decided 2026-12-01 (see Decision). Built in Stage D (W13, W14).
 
 **Link:** https://claude.ai/artifact/BA3Y8cFypHNG8xLgRvynTE
 
@@ -21,7 +21,7 @@ appears.
 
 ## 1. Context files
 
-**Status:** Pending owner's pick. Variants: 1a-A "A tab for each", 1a-B "One “Your journal” tab";
+**Status:** Picked 1b-B, one tab (see Decision). Variants: 1a-A "A tab for each", 1a-B "One “Your journal” tab";
 1b-A "Files beside the editor", 1b-B "One row per file, opening in place".
 
 1a, where the three new settings sit:
@@ -48,7 +48,7 @@ and voice notes. Entries it has already read keep their text.").
 
 ## 2. Mood facets
 
-**Status:** Pending owner's pick. Variants: A "Grouped list, each facet edited in a dialog", B "One
+**Status:** Dropped (facets stay universal). Variants: A "Grouped list, each facet edited in a dialog", B "One
 table, edited in place, saved once".
 
 - **A. Grouped list, each facet edited in a dialog.** Facets under their groups (as the dashboard's
@@ -65,7 +65,7 @@ has scores.
 
 ## 3. Name capitals
 
-**Status:** Pending owner's pick. Variants: A "Yours on top, built-ins folded below", B "One list,
+**Status:** Dropped (names stay title case). Variants: A "Yours on top, built-ins folded below", B "One list,
 each name marked".
 
 The screen is called "How names are written" (tab "Names"), not "entity casing".
@@ -78,7 +78,7 @@ The screen is called "How names are written" (tab "Names"), not "entity casing".
 
 ## 4. Author pronouns
 
-**Status:** Pending owner's pick. Variants: A "Three choices with a sample sentence", B "A line in
+**Status:** Picked A. Variants: A "Three choices with a sample sentence", B "A line in
 the profile list, edited like the name".
 
 Both live on the Profile tab under the display name, whose help line changes to "Your full name.
@@ -93,7 +93,7 @@ pronouns. Chapters written from now on use them. Chapters already written keep t
 
 ## 5. Demo account
 
-**Status:** Pending owner's pick. Variants: 5a-A "A strip across the top of every page", 5a-B "A
+**Status:** Picked 5a-A, 5b-B and 5c. Variants: 5a-A "A strip across the top of every page", 5a-B "A
 “Demo” tag, and a card on the dashboard"; 5b-A "Locked parts disappear", 5b-B "Locked parts stay,
 faded, with a lock"; 5c one design.
 
@@ -161,7 +161,20 @@ Nothing here invents a token; these are things the screens need that the system 
 
 ## Decision
 
-Pending, per question. When the owner picks: the option for each, their words, the date.
+The owner's picks, 2026-12-01 (recorded in the run's improvement plan, §7):
+
+- **Q1 Context files:** one new tab, "Context files", after Profile (1a-A reduced to one tab, since
+  Q2 and Q3 were dropped); one row per file, opening in place (**1b-B**, recommended). Built
+  without "Rename": the server has no rename route.
+- **Q2 Mood facets and Q3 Name capitals: dropped.** Mood facets stay universal by design, and names
+  stay title case with the shared exceptions list (W9 and W10 abandoned on purpose).
+- **Q4 Pronouns: A**, three choices with a sample sentence, saved on pick (recommended).
+- **Q5 Demo account:** the strip on every page (**5a-A**, recommended); locked parts **stay,
+  faded, with a lock (5b-B)**, which differs from the recommendation; the refreshing page as drawn
+  (5c), with the automatic retry once a minute.
+
+The gaps this needed in the system became two cards: **Banner** (the strip) and **Locked** (the
+padlock, the lock line and the faded controls). The other gaps listed above stay open.
 
 ## Rounds
 
