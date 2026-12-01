@@ -292,13 +292,12 @@ The nightly maintenance of the shared demo accounts (restore, publish the due di
 
 | Variable                  | Default                       | Description |
 | ------------------------- | ----------------------------- | ----------- |
-| `DEMO_FEED_ENABLED`       | `false`                       | When `true`, start the `DemoMaintenance` daemon thread. Demo accounts with no snapshot start their backfill at once; every demo account gets a cycle nightly. |
+| `DEMO_FEED_ENABLED`       | `false`                       | When `1`, `true`, `yes` or `on`, start the `DemoMaintenance` daemon thread. Demo accounts with no snapshot start their backfill at once; every demo account gets a cycle nightly. |
 | `DEMO_MAINTENANCE_HOUR`   | `3`                           | Server-local hour (0–23) the nightly cycle starts. |
 | `DEMO_SNAPSHOT_DIR`       | `demo-snapshots/` beside `DB_PATH` | Where each demo account's snapshot (`user-N.json.gz`, previous night as `.prev`) is kept. Keep it on the data volume. |
-| `DEMO_JOB_TIMEOUT_S`      | `900`                         | Longest wait for a demo account's jobs, before the restore and after each published entry. A cycle that times out writes no snapshot. Must be > 0. |
+| `DEMO_JOB_TIMEOUT_S`      | `900`                         | Longest wait for a demo account's jobs: before the restore, after each published entry, after re-queued follow-ups and after storyline bootstraps. A cycle that times out writes no snapshot. Must be > 0. The wait for visitor requests already running (120 s) and the retry delay after a failed cycle (10 min) are fixed. |
 | `DEMO_PUBLISH_INTERVAL_S` | `60`                          | Shortest gap between two published entries; throttles the first backfill. Must be ≥ 0. |
 | `DEMO_FEED_START`         | `2026-01-01`                  | First day a demo account shows (ISO date). Every due diary day from here to today is published; a later date means a shorter backfill. |
-
 
 ## Runtime-toggleable settings
 

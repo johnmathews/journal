@@ -39,8 +39,8 @@ Successful auth attaches an `AuthenticatedUser` to `request.user` and exposes `u
   fitness sync and backfill, every `/api/admin` route, settings writes, context-file writes (`PUT` and `DELETE`
   under `/api/users/me/context-files`; `GET` is allowed), and `/mcp`. See `docs/auth.md`.
 - `503 demo_refreshing` (`{"error": "demo_refreshing", "message": "This demo is refreshing. Try again in a few
-  minutes."}`, `Retry-After: 60`) for a demo account inside its nightly maintenance window, on every route except
-  `GET /api/auth/me` and `POST /api/auth/logout`. See [`../../docs/demo-accounts.md`](../../docs/demo-accounts.md).
+  minutes."}`, `Retry-After: 60`) for a demo account inside its nightly maintenance window, on every route the demo
+  lock above does not already refuse, except `GET /api/auth/me` and `POST /api/auth/logout`. See [`../../docs/demo-accounts.md`](../../docs/demo-accounts.md).
 - `401 unauthorized` (`{"error": "unauthorized", ...}`) for everything else without valid credentials.
 
 ### Public paths
@@ -2021,8 +2021,11 @@ contract as `/reload/mood-dimensions` (summary body; `409 reload_unavailable` if
 the server's maintenance thread. Body: `{"user_id": 5}`. Returns `202 {"user_id": 5, "queued": true}`; the cycle's
 progress is in the server log. `journal demo run-now` calls this route. Code: `src/journal/api/admin_demo.py`.
 
-**Errors:** `400 bad_request` (no numeric `user_id`), `404 not_a_demo_account`, `409 demo_cycle_pending` (a cycle for
-the account is already queued or running), `503 demo_feed_off` (`DEMO_FEED_ENABLED` is not `true`).
+**Errors:** `400` (a body that is not JSON, or `bad_request`: no numeric `user_id`), `403 forbidden` (not an admin),
+`404 not_a_demo_account`, `409 demo_cycle_pending` (a cycle for the account is already queued or running),
+`503 demo_feed_off` (the maintenance thread is not running: `DEMO_FEED_ENABLED` is not `1`/`true`/`yes`/`on`).
+A demo account without a `demo_corpus` preference is queued, but its cycle is skipped and only logged. An inactive
+demo account can be queued here, though the nightly run skips it.
 
 ---
 

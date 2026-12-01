@@ -42,9 +42,9 @@ same mood scoring, entity extraction and storyline checks as one typed into the 
 
 1. **Close.** The auth middleware answers the account's requests with 503
    `{"error": "demo_refreshing", "message": "This demo is refreshing. Try again in a few minutes."}` and
-   `Retry-After: 60`. `GET /api/auth/me` and `POST /api/auth/logout` stay open, so visitors stay signed in. Every data
-   route closes and reopens together, which the webapp's refreshing page relies on. The cycle waits for requests already
-   running.
+   `Retry-After: 60` on every route the demo lock does not already refuse with 403. `GET /api/auth/me` and
+   `POST /api/auth/logout` stay open, so visitors stay signed in. Every data route closes and reopens together, which
+   the webapp's refreshing page relies on. The cycle waits up to 120 s for requests already running.
 2. **Quiesce.** Wait for the account's queued and running jobs.
 3. **Restore** last night's snapshot (`services/demo/snapshot.py`): every row of the account's journal tables, with
    its original ids, in one SQLite transaction, then its chunk vectors in ChromaDB. The search cache is cleared.
@@ -58,7 +58,11 @@ same mood scoring, entity extraction and storyline checks as one typed into the 
 7. **Snapshot and reopen.** The new snapshot replaces the old, which is kept as `.prev`.
 
 A normal night publishes one entry and takes a few minutes. The first cycle has no snapshot, so step 5 is the backfill:
-about 330 entries for Pepys and 220 for Dorothy, several hours each, with the account closed throughout.
+about 335 entries for Pepys and 265 for Dorothy as of December 2026 (one more a day), at most one a minute, so about
+five to six hours each with the account closed throughout.
+
+The gate and the cycle's state live in the server process (`DemoRefreshGate` and `DemoMaintenance`, in the services
+dict as `demo_refresh_gate` and `demo_maintenance`; `runserver.py` hands the gate to the auth middleware).
 
 ### 3.1 What the restore covers
 
@@ -70,9 +74,13 @@ restored, so an operator's change to `demo_corpus` or `author_pronouns` survives
 ### 3.2 When a cycle fails
 
 A cycle that cannot finish (jobs still running after `DEMO_JOB_TIMEOUT_S`, an error, a restart) writes no snapshot and
-reopens the account. The ledger is part of the snapshot, so the next cycle restores the old state and publishes the
-same days again, once each. An account with no snapshot yet (a backfill that a restart cut short) starts again as soon
-as the server starts; a day stored just before the crash but missing from the ledger is recorded, not stored twice.
+reopens the account. The ledger (`demo_feed_ledger`, migration 0041) is part of the snapshot, so the next cycle
+restores the old state and publishes the same days again, once each. A cycle that failed after its restore began
+leaves `user-N.cycle` beside the snapshot and is retried every 10 minutes until one completes; at startup the server
+also runs every account with such a marker and every account whose snapshot predates the last nightly run. A snapshot
+is replaced in one atomic rename, so a crash while saving keeps the last good one. An account with no snapshot yet (a backfill that a restart cut short) starts again as soon
+as the server starts; a day stored just before the crash but missing from the ledger is recorded, not stored twice,
+and a copy that an ingest failure left without chunks is replaced.
 Every merge to `main` restarts production, so a long backfill is expected to resume this way.
 
 ## 4. Operating
@@ -82,10 +90,10 @@ All server commands run inside the container: `docker exec journal-server uv run
 | Step | How |
 | --- | --- |
 | Create the account | Register it, verify the email, then `journal users set-demo --user-id N` |
-| Name its diary | `journal demo set-corpus --user-id N {pepys,dorothy}` |
+| Name its diary | `journal demo set-corpus --user-id N {pepys,dorothy}` (before any cycle: without it a cycle is skipped) |
 | Author pronouns | `journal users set-pronouns --user-id N {he,she}` |
 | Turn the feed on | `DEMO_FEED_ENABLED=true`, restart; accounts without a snapshot start their backfill |
-| Run a cycle now | `JOURNAL_API_KEY=<admin key> journal demo run-now --user-id N`, or `POST /api/admin/demo/run-now` |
+| Run a cycle now | `JOURNAL_API_KEY=<admin key> journal demo run-now --user-id N [--url http://host:8400]`, or `POST /api/admin/demo/run-now` |
 | Turn it off | `DEMO_FEED_ENABLED=false`, restart; the accounts stay as they are |
 | Roll back a bad night | Stop the server, replace `user-N.json.gz` with `user-N.json.gz.prev` in the snapshot directory, start it, run a cycle |
 
