@@ -57,6 +57,11 @@ DEMO_DENY_RULES: tuple[DemoDenyRule, ...] = (
     DemoDenyRule("/api/fitness/backfill", MUTATING_METHODS, "uses a fitness connection"),
     DemoDenyRule("/api/admin", None, "a demo account is never an admin"),
     DemoDenyRule("/api/settings", MUTATING_METHODS, "server settings"),
+    DemoDenyRule(
+        "/api/users/me/context-files",
+        MUTATING_METHODS,
+        "the account's OCR and transcription glossary, shared by every visitor",
+    ),
     DemoDenyRule("/mcp", None, "MCP clients use API keys, which demo accounts lack"),
 )
 

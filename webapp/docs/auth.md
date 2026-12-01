@@ -87,7 +87,7 @@ router's `beforeEach` guard against `useAuthStore.isAdmin`.
 | `/admin/users` | `admin-users` | AdminDashboard | List users with stats; toggle `is_active` |
 | `/admin/runtime` | `admin-runtime` | AdminRuntimeView | Runtime feature flags + processing-pipeline cards |
 | `/admin/pricing` | `admin-pricing` | AdminPricingView | Per-model pricing rows that drive cost estimates |
-| `/admin/server` | `admin-server` | AdminServerView | Live-reload buttons (OCR context / transcription context / mood dimensions) |
+| `/admin/server` | `admin-server` | AdminServerView | Live-reload button (mood dimensions) |
 | `/admin/moods` | `admin-moods` | AdminMoodsView | Read-only inspector for the active mood-dimension config |
 
 ## Header Changes

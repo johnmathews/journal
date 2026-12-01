@@ -19,39 +19,13 @@ vi.mock('@/api/client', () => ({
 }))
 
 vi.mock('@/api/admin', () => ({
-  reloadOcrContext: vi.fn(),
-  reloadTranscriptionContext: vi.fn(),
   reloadMoodDimensions: vi.fn(),
 }))
 
 import { ApiRequestError } from '@/api/client'
-import {
-  reloadMoodDimensions,
-  reloadOcrContext,
-  reloadTranscriptionContext,
-} from '@/api/admin'
+import { reloadMoodDimensions } from '@/api/admin'
 
-const mockReloadOcr = vi.mocked(reloadOcrContext)
-const mockReloadTranscription = vi.mocked(reloadTranscriptionContext)
 const mockReloadMood = vi.mocked(reloadMoodDimensions)
-
-const ocrSummary = {
-  reloaded: 'ocr-context' as const,
-  provider: 'anthropic',
-  model: 'claude-opus-4-6',
-  dual_pass: false,
-  context_files: 3,
-  context_chars: 1234,
-  reloaded_at: '2026-05-01T17:42:00Z',
-}
-
-const transcriptionSummary = {
-  reloaded: 'transcription-context' as const,
-  stack: 'openai/whisper-1',
-  context_files: 3,
-  context_chars: 1234,
-  reloaded_at: '2026-05-01T17:42:01Z',
-}
 
 const moodSummary = {
   reloaded: 'mood-dimensions' as const,
@@ -96,61 +70,18 @@ describe('AdminServerView', () => {
     await router.isReady()
   })
 
-  it('renders all three reload sections', () => {
+  it('renders only the mood reload: context files are per account now', () => {
     const wrapper = mountView()
-    expect(wrapper.find('[data-testid="reload-ocr-context"]').exists()).toBe(
-      true,
-    )
-    expect(
-      wrapper.find('[data-testid="reload-transcription-context"]').exists(),
-    ).toBe(true)
     expect(
       wrapper.find('[data-testid="reload-mood-dimensions"]').exists(),
     ).toBe(true)
-  })
-
-  it('triggers OCR reload, displays summary fields', async () => {
-    mockReloadOcr.mockResolvedValue(ocrSummary)
-    const wrapper = mountView()
-
-    await findReloadButton(wrapper, 'reload-ocr-context').trigger('click')
-    await flushPromises()
-
-    expect(mockReloadOcr).toHaveBeenCalledTimes(1)
-
-    const section = wrapper.find('[data-testid="reload-ocr-context"]')
-    expect(section.text()).toContain('anthropic')
-    expect(section.text()).toContain('claude-opus-4-6')
-    // 3 files / 1,234 chars
-    expect(section.text()).toContain('3')
-    expect(section.text()).toContain('1,234')
-  })
-
-  it('shows dual-pass marker when summary reports dual_pass=true', async () => {
-    mockReloadOcr.mockResolvedValue({ ...ocrSummary, dual_pass: true })
-    const wrapper = mountView()
-
-    await findReloadButton(wrapper, 'reload-ocr-context').trigger('click')
-    await flushPromises()
-
-    expect(wrapper.find('[data-testid="reload-ocr-context"]').text()).toContain(
-      'dual-pass',
+    expect(wrapper.find('[data-testid="reload-ocr-context"]').exists()).toBe(
+      false,
     )
-  })
-
-  it('triggers transcription reload, displays stack', async () => {
-    mockReloadTranscription.mockResolvedValue(transcriptionSummary)
-    const wrapper = mountView()
-
-    await findReloadButton(wrapper, 'reload-transcription-context').trigger(
-      'click',
-    )
-    await flushPromises()
-
-    expect(mockReloadTranscription).toHaveBeenCalledTimes(1)
     expect(
-      wrapper.find('[data-testid="reload-transcription-context"]').text(),
-    ).toContain('openai/whisper-1')
+      wrapper.find('[data-testid="reload-transcription-context"]').exists(),
+    ).toBe(false)
+    expect(wrapper.text()).toContain('Context files need no reload')
   })
 
   it('triggers mood reload, displays dimension names', async () => {
@@ -185,54 +116,54 @@ describe('AdminServerView', () => {
   })
 
   it('shows generic fallback error on non-ApiRequestError', async () => {
-    mockReloadOcr.mockRejectedValue(new TypeError('network down'))
+    mockReloadMood.mockRejectedValue(new TypeError('network down'))
     const wrapper = mountView()
 
-    await findReloadButton(wrapper, 'reload-ocr-context').trigger('click')
+    await findReloadButton(wrapper, 'reload-mood-dimensions').trigger('click')
     await flushPromises()
 
-    expect(wrapper.find('[data-testid="reload-ocr-context"]').text()).toContain(
-      'Failed to reload OCR context',
-    )
+    expect(
+      wrapper.find('[data-testid="reload-mood-dimensions"]').text(),
+    ).toContain('Failed to reload mood dimensions')
   })
 
   it('disables button while a reload is in flight', async () => {
-    let resolveFn!: (v: typeof ocrSummary) => void
-    mockReloadOcr.mockReturnValue(
+    let resolveFn!: (v: typeof moodSummary) => void
+    mockReloadMood.mockReturnValue(
       new Promise((resolve) => {
         resolveFn = resolve
       }),
     )
     const wrapper = mountView()
-    const btn = findReloadButton(wrapper, 'reload-ocr-context')
+    const btn = findReloadButton(wrapper, 'reload-mood-dimensions')
 
     await btn.trigger('click')
     expect((btn.element as HTMLButtonElement).disabled).toBe(true)
     expect(btn.text()).toContain('Reloading')
 
-    resolveFn(ocrSummary)
+    resolveFn(moodSummary)
     await flushPromises()
     expect((btn.element as HTMLButtonElement).disabled).toBe(false)
   })
 
   it('clears a stale error when a subsequent reload succeeds', async () => {
-    mockReloadOcr.mockRejectedValueOnce(
+    mockReloadMood.mockRejectedValueOnce(
       new ApiRequestError(500, 'internal', 'oops'),
     )
     const wrapper = mountView()
-    const btn = findReloadButton(wrapper, 'reload-ocr-context')
+    const btn = findReloadButton(wrapper, 'reload-mood-dimensions')
 
-    await btn.trigger('click')
-    await flushPromises()
-    expect(wrapper.find('[data-testid="reload-ocr-context"]').text()).toContain(
-      'oops',
-    )
-
-    mockReloadOcr.mockResolvedValueOnce(ocrSummary)
     await btn.trigger('click')
     await flushPromises()
     expect(
-      wrapper.find('[data-testid="reload-ocr-context"]').text(),
+      wrapper.find('[data-testid="reload-mood-dimensions"]').text(),
+    ).toContain('oops')
+
+    mockReloadMood.mockResolvedValueOnce(moodSummary)
+    await btn.trigger('click')
+    await flushPromises()
+    expect(
+      wrapper.find('[data-testid="reload-mood-dimensions"]').text(),
     ).not.toContain('oops')
   })
 })

@@ -23,6 +23,7 @@ from typing import TYPE_CHECKING, Any, TypedDict
 
 if TYPE_CHECKING:
     from journal.config import Config
+    from journal.db.context_file_repository import SQLiteContextFileRepository
     from journal.db.conversation_repository import SQLiteConversationRepository
     from journal.db.factory import ConnectionFactory
     from journal.db.fitness_repository import FitnessRepository
@@ -80,6 +81,7 @@ class ServicesDict(TypedDict, total=False):
     auth_service: AuthService
     email_service: EmailService | None
     user_repo: SQLiteUserRepository
+    context_file_repo: SQLiteContextFileRepository
 
     # Notifications (None when Pushover is not configured)
     notification_service: PushoverNotificationService | None

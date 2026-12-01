@@ -53,6 +53,7 @@ class _VoiceIngestMixin:
         # Transcribe
         result = self._transcription.transcribe(  # type: ignore[attr-defined]
             audio_data, media_type, language,
+            context=self._transcription_context(user_id),  # type: ignore[attr-defined]
         )
         raw_text = result.text if hasattr(result, "text") else result  # type: ignore[assignment]
         if not raw_text.strip():
@@ -170,6 +171,7 @@ class _VoiceIngestMixin:
         per_recording_spans: list[list[tuple[int, int]]] = []
         file_hashes: list[str] = []
         file_media_types: list[str] = []
+        context = self._transcription_context(user_id)  # type: ignore[attr-defined]
         for i, (audio_data, media_type) in enumerate(recordings):
             file_hash = hashlib.sha256(audio_data).hexdigest()
             if self._is_duplicate(file_hash, user_id):  # type: ignore[attr-defined]
@@ -179,7 +181,7 @@ class _VoiceIngestMixin:
                     f"you want to re-upload."
                 )
             result = self._transcription.transcribe(  # type: ignore[attr-defined]
-                audio_data, media_type, language,
+                audio_data, media_type, language, context=context,
             )
             text = result.text if hasattr(result, "text") else result  # type: ignore[assignment]
             if not text.strip():

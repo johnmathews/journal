@@ -39,8 +39,6 @@ from journal.auth_api._shared import _services_or_503, _user_to_dict
 from journal.services.reload import (
     reload_entity_casing_exceptions,
     reload_mood_dimensions,
-    reload_ocr_provider,
-    reload_transcription_provider,
 )
 
 if TYPE_CHECKING:
@@ -198,7 +196,7 @@ def register_admin_routes(
         helper: Callable[[dict, Config], dict],
         label: str,
     ) -> JSONResponse:
-        """Common scaffolding for the three reload endpoints.
+        """Common scaffolding for the reload endpoints.
 
         Resolves services + admin user, runs the helper, and converts
         ``RuntimeError`` (raised by the mood-dimensions helper when the
@@ -228,26 +226,6 @@ def register_admin_routes(
             "Admin user %d reloaded %s: %s", user.user_id, label, summary,
         )
         return JSONResponse(summary)
-
-    @mcp.custom_route(
-        "/api/admin/reload/ocr-context",
-        methods=["POST"],
-        name="api_admin_reload_ocr_context",
-    )
-    async def admin_reload_ocr_context(request: Request) -> JSONResponse:
-        """Re-read the OCR glossary directory and rebuild the OCR provider."""
-        return _reload_endpoint(request, reload_ocr_provider, "ocr-context")
-
-    @mcp.custom_route(
-        "/api/admin/reload/transcription-context",
-        methods=["POST"],
-        name="api_admin_reload_transcription_context",
-    )
-    async def admin_reload_transcription_context(request: Request) -> JSONResponse:
-        """Re-read the OCR glossary directory and rebuild the transcription stack."""
-        return _reload_endpoint(
-            request, reload_transcription_provider, "transcription-context",
-        )
 
     @mcp.custom_route(
         "/api/admin/reload/mood-dimensions",

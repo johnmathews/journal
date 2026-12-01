@@ -1,4 +1,4 @@
-"""Build transcription context strings from the OCR context files.
+"""Build transcription context strings from an account's context files.
 
 Two output formats are supported, one per provider class:
 
@@ -10,20 +10,15 @@ Two output formats are supported, one per provider class:
    genuine instruction. Output preserves the full markdown structure so the model
    can read it as a glossary, with an anti-hallucination preamble.
 
-A single set of context files (``OCR_CONTEXT_DIR``) drives both formats — no second
-directory to maintain.
+One set of context files per account drives both formats and OCR: the caller
+passes the account's composed text (``journal.services.user_context``) on each
+call.
 """
 
 from __future__ import annotations
 
 import logging
 import re
-from typing import TYPE_CHECKING
-
-from journal.providers.ocr import load_context_files
-
-if TYPE_CHECKING:
-    from pathlib import Path
 
 log = logging.getLogger(__name__)
 
@@ -94,16 +89,14 @@ def _truncate_to_tokens(text: str, max_tokens: int) -> str:
 
 
 def build_whisper_prompt(
-    context_dir: Path | None,
+    context: str,
     max_tokens: int = DEFAULT_MAX_TOKENS,
 ) -> str:
-    """Build a Whisper `prompt` string from the OCR context directory.
+    """Build a Whisper `prompt` string from an account's composed context files.
 
-    Returns an empty string when the directory is missing, empty, or contains no useful
-    content. The OCR loader already handles missing-directory and read-error logging,
-    so this function only needs to post-process the loaded text.
+    Returns an empty string when the context has no useful content.
     """
-    raw = load_context_files(context_dir)
+    raw = context.strip()
     if not raw:
         return ""
 
@@ -113,7 +106,7 @@ def build_whisper_prompt(
         return ""
 
     truncated = _truncate_to_tokens(cleaned, max_tokens)
-    log.info(
+    log.debug(
         "Whisper transcription context built (%d chars, ~%d tokens)",
         len(truncated),
         max_tokens if len(truncated) < len(cleaned) else _approx_tokens(truncated),
@@ -140,7 +133,7 @@ _FULL_CONTEXT_PREAMBLE = (
 )
 
 
-def build_full_context_instruction(context_dir: Path | None) -> str:
+def build_full_context_instruction(context: str) -> str:
     """Build a full-length system instruction for instruction-following providers.
 
     Unlike ``build_whisper_prompt``, this preserves the markdown structure of the
@@ -148,14 +141,14 @@ def build_full_context_instruction(context_dir: Path | None) -> str:
     structured glossary. There is no token cap — Gemini's system_instruction is
     effectively unlimited for our purposes.
 
-    Returns an empty string when the directory is missing or empty so that the
-    caller can decide whether to fall back to a default system prompt.
+    Returns an empty string when the context is empty so that the caller can
+    decide whether to fall back to a default system prompt.
     """
-    raw = load_context_files(context_dir)
+    raw = context.strip()
     if not raw:
         return ""
     instruction = f"{_FULL_CONTEXT_PREAMBLE}\n\n{raw}"
-    log.info(
+    log.debug(
         "Full-context transcription instruction built (%d chars, ~%d tokens)",
         len(instruction),
         _approx_tokens(instruction),

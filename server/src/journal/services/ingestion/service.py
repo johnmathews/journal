@@ -29,6 +29,7 @@ if TYPE_CHECKING:
         HeadingDetector,
     )
     from journal.services.mood_scoring import MoodScoringService
+    from journal.services.user_context import UserContextService
 
 log = logging.getLogger(__name__)
 
@@ -66,8 +67,10 @@ class IngestionService(
         formatter: "FormatterProtocol | None" = None,
         heading_detector: "HeadingDetector | None" = None,
         min_entry_date: str = "2026-01-01",
+        user_context: "UserContextService | None" = None,
     ) -> None:
         self._repo = repository
+        self._user_context = user_context
         self._vector_store = vector_store
         self._ocr = ocr_provider
         self._transcription = transcription_provider
@@ -187,6 +190,18 @@ class IngestionService(
     # write the underscore-prefixed attributes from outside the
     # class — the previous reach-in pattern was the only place in
     # production that wrote ``ingestion._ocr`` etc. directly.
+
+    def _ocr_context(self, user_id: int) -> str:
+        """The uploading account's context files, composed for OCR."""
+        if self._user_context is None:
+            return ""
+        return self._user_context.ocr_context(user_id)
+
+    def _transcription_context(self, user_id: int) -> str:
+        """The uploading account's context files, for transcription ("" when off)."""
+        if self._user_context is None:
+            return ""
+        return self._user_context.transcription_context(user_id)
 
     def replace_ocr(self, provider: "OCRProvider") -> None:
         """Atomically swap the OCR provider used by image ingestion."""

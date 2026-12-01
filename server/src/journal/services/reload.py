@@ -1,9 +1,10 @@
-"""Operator-triggered reload helpers for file-backed config.
+"""Reload helpers: rebuild a resource and swap it into the running services.
 
-Three resources are read from disk at startup and otherwise never
-re-read: the OCR context glossary, the transcription context (same
-files, different formatter), and the mood-dimension TOML. Each helper
-here rebuilds one of those resources and asks the running services to
+The OCR provider is rebuilt when its runtime settings change; the
+mood-dimension TOML and the entity-casing exceptions are read from disk at
+startup and re-read on an admin's request. (Context files used to be one of
+these; they are per account now and read on every call.) Each helper
+rebuilds one resource and asks the running services to
 swap their references via the public ``replace_*`` methods on
 ``IngestionService`` and ``JobRunner`` — earlier versions of this
 module wrote ``services["ingestion"]._ocr = new`` directly, but those
@@ -32,11 +33,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
-from journal.providers.ocr import build_ocr_provider, load_context_files
-from journal.providers.transcription import (
-    _describe_stack,
-    build_transcription_provider,
-)
+from journal.providers.ocr import build_ocr_provider
 
 if TYPE_CHECKING:
     from journal.config import Config
@@ -47,52 +44,20 @@ def _now_iso() -> str:
     return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def _context_stats(config: Config) -> tuple[int, int]:
-    """Return ``(file_count, total_chars)`` for the OCR context dir.
-
-    Computed independently of the OCR provider type so the same shape
-    works for Anthropic, Gemini, or DualPass providers.
-    """
-    text = load_context_files(config.ocr_context_dir)
-    if not config.ocr_context_dir or not config.ocr_context_dir.exists():
-        return (0, len(text))
-    files = sorted(config.ocr_context_dir.glob("*.md"))
-    return (len(files), len(text))
-
-
 def reload_ocr_provider(services: dict, config: Config) -> dict[str, Any]:
-    """Rebuild the OCR provider and swap it into the ingestion service."""
+    """Rebuild the OCR provider and swap it into the ingestion service.
+
+    Runs when the ``ocr_provider`` or ``ocr_dual_pass`` runtime setting
+    changes. Context files are not part of the provider any more: each
+    account's are read per call (``journal.services.user_context``).
+    """
     new_ocr = build_ocr_provider(config)
     services["ingestion"].replace_ocr(new_ocr)
-
-    file_count, char_count = _context_stats(config)
     return {
-        "reloaded": "ocr-context",
+        "reloaded": "ocr-provider",
         "provider": config.ocr_provider,
         "model": config.ocr_model or "default",
         "dual_pass": config.ocr_dual_pass,
-        "context_files": file_count,
-        "context_chars": char_count,
-        "reloaded_at": _now_iso(),
-    }
-
-
-def reload_transcription_provider(services: dict, config: Config) -> dict[str, Any]:
-    """Rebuild the transcription provider stack and swap it in.
-
-    The transcription stack may be wrapped (Retrying / Shadow); the
-    summary's ``stack`` field is the human-readable stack description
-    used in startup logs.
-    """
-    new_transcription = build_transcription_provider(config)
-    services["ingestion"].replace_transcription(new_transcription)
-
-    file_count, char_count = _context_stats(config)
-    return {
-        "reloaded": "transcription-context",
-        "stack": _describe_stack(new_transcription),
-        "context_files": file_count,
-        "context_chars": char_count,
         "reloaded_at": _now_iso(),
     }
 

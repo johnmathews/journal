@@ -10,6 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from journal.db.context_file_repository import SQLiteContextFileRepository
 from journal.db.factory import ConnectionFactory
 from journal.db.migrations import run_migrations
 from journal.db.repository import SQLiteEntryRepository
@@ -22,6 +23,7 @@ from journal.services.chunking import build_chunker
 from journal.services.entity_extraction import EntityExtractionService
 from journal.services.ingestion import IngestionService
 from journal.services.query import QueryService
+from journal.services.user_context import UserContextService
 from journal.vectorstore.store import ChromaVectorStore
 
 if TYPE_CHECKING:
@@ -68,6 +70,10 @@ def build_services(
         chunker=chunker,
         embed_metadata_prefix=config.chunking_embed_metadata_prefix,
         preprocess_images=config.preprocess_images,
+        user_context=UserContextService(
+            SQLiteContextFileRepository(db_factory),
+            transcription_enabled=lambda: config.transcription_context_enabled,
+        ),
     )
     query = QueryService(
         repository=repo,

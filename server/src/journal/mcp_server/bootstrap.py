@@ -23,6 +23,7 @@ from typing import Any
 from mcp.server.fastmcp import FastMCP
 
 from journal.config import load_config
+from journal.db.context_file_repository import SQLiteContextFileRepository
 from journal.db.conversation_repository import SQLiteConversationRepository
 from journal.db.factory import ConnectionFactory
 from journal.db.jobs_repository import SQLiteJobRepository
@@ -53,6 +54,7 @@ from journal.services.hybrid import HybridConfig
 from journal.services.ingestion import IngestionService
 from journal.services.jobs import JobRunner
 from journal.services.query import QueryService
+from journal.services.user_context import UserContextService
 from journal.vectorstore.store import ChromaVectorStore
 
 log = logging.getLogger(__name__)
@@ -457,6 +459,7 @@ def _init_services() -> dict:
     from journal.db.user_repository import SQLiteUserRepository
 
     user_repo = SQLiteUserRepository(db_factory)
+    context_file_repo = SQLiteContextFileRepository(db_factory)
 
     entity_extraction_service = EntityExtractionService(
         repository=repo,
@@ -603,6 +606,14 @@ def _init_services() -> dict:
         formatter=_build_formatter(config, runtime_settings),
         heading_detector=_build_heading_detector(config, runtime_settings),
         min_entry_date=config.min_entry_date,
+        # Each uploader's own context files, read per call. The runtime
+        # switch is read per call too, so toggling it applies at once.
+        user_context=UserContextService(
+            context_file_repo,
+            transcription_enabled=lambda: bool(
+                runtime_settings.get("transcription_context_enabled"),
+            ),
+        ),
     )
 
     # Pushover notification service — optional, only when credentials
@@ -896,6 +907,7 @@ def _init_services() -> dict:
         "auth_service": auth_service,
         "email_service": email_service,
         "user_repo": user_repo,
+        "context_file_repo": context_file_repo,
         # Notifications
         "notification_service": notification_service,
         # Fitness — repo for read APIs (W9) and the integrity check.

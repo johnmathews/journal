@@ -1,7 +1,6 @@
 """Tests for OCR providers (Anthropic, Gemini) and the factory."""
 
 import base64
-from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -19,7 +18,6 @@ from journal.providers.ocr import (
     OCRResult,
     _build_cache_control,
     build_ocr_provider,
-    load_context_files,
     parse_uncertain_markers,
     reconcile_ocr_results,
     reflow_paragraphs,
@@ -33,7 +31,6 @@ class TestAnthropicOCRProvider:
 
     def _make_provider(
         self,
-        context_dir: Path | None = None,
         cache_ttl: str = "5m",
     ) -> tuple[AnthropicOCRProvider, MagicMock]:
         """Build the provider; return the fake SDK client too so tests
@@ -48,7 +45,6 @@ class TestAnthropicOCRProvider:
                 api_key="test-key",
                 model="claude-opus-4-6",
                 max_tokens=4096,
-                context_dir=context_dir,
                 cache_ttl=cache_ttl,
             )
         return provider, fake_client
@@ -210,7 +206,7 @@ class TestAnthropicOCRProvider:
         call_kwargs = client.messages.create.call_args.kwargs
         system = call_kwargs["system"]
         assert len(system) == 1
-        # Without a context dir, the system block is the unchanged
+        # Without context, the system block is the unchanged
         # SYSTEM_PROMPT — no glossary instructions appended.
         assert system[0]["text"] == SYSTEM_PROMPT
         assert system[0]["cache_control"] == {"type": "ephemeral"}
@@ -294,73 +290,41 @@ class TestAnthropicOCRProvider:
         assert image_block["source"]["data"] == expected_b64
         assert image_block["source"]["media_type"] == "image/png"
 
-    def test_context_dir_composes_into_system_text(
-        self, tmp_path: Path
-    ) -> None:
-        context = tmp_path / "context"
-        context.mkdir()
-        (context / "people.md").write_text(
-            "- Ritsya — daughter\n- Atlas — dog\n"
-        )
-        (context / "places.md").write_text(
-            "- Vienna — first met Atlas here\n"
-        )
-
-        provider, client = self._make_provider(context_dir=context)
+    def _system_text_after(self, context: str) -> str:
+        provider, client = self._make_provider()
         mock_message = MagicMock()
         mock_message.content = [MagicMock(text="extracted")]
         client.messages.create.return_value = mock_message
+        provider.extract(b"data", "image/png", context=context)
+        return client.messages.create.call_args.kwargs["system"][0]["text"]
 
-        provider.extract_text(b"data", "image/png")
-
-        system_text = (
-            client.messages.create.call_args.kwargs["system"][0]["text"]
+    def test_context_composes_into_system_text(self) -> None:
+        context = (
+            "# people\n\n- Ritsya — daughter\n- Atlas — dog\n\n"
+            "# places\n\n- Vienna — first met Atlas here"
         )
+        system_text = self._system_text_after(context)
         # Start matches the original prompt.
         assert system_text.startswith(SYSTEM_PROMPT)
-        # Hallucination-prevention instructions come next.
+        # Hallucination-prevention instructions come next, then the glossary.
         assert CONTEXT_USAGE_INSTRUCTIONS.strip() in system_text
-        # Both context files are present, in alphabetical order.
-        people_idx = system_text.find("people")
-        places_idx = system_text.find("places")
-        assert people_idx != -1 and places_idx != -1
-        assert people_idx < places_idx
-        # Content from the files is verbatim in the system text.
-        assert "Ritsya" in system_text
-        assert "Atlas" in system_text
-        assert "Vienna" in system_text
+        assert system_text.endswith(context)
 
-    def test_context_dir_missing_falls_back_to_system_prompt(
-        self, tmp_path: Path
-    ) -> None:
-        # Point at a dir that doesn't exist — provider must fall back.
-        missing = tmp_path / "nope"
-        provider, client = self._make_provider(context_dir=missing)
+    @pytest.mark.parametrize("context", ["", "  \n "])
+    def test_no_context_falls_back_to_system_prompt(self, context: str) -> None:
+        assert self._system_text_after(context) == SYSTEM_PROMPT
+
+    def test_each_call_uses_its_own_context(self) -> None:
+        provider, client = self._make_provider()
         mock_message = MagicMock()
         mock_message.content = [MagicMock(text="extracted")]
         client.messages.create.return_value = mock_message
-        provider.extract_text(b"data", "image/png")
-
-        system_text = (
-            client.messages.create.call_args.kwargs["system"][0]["text"]
-        )
-        assert system_text == SYSTEM_PROMPT
-
-    def test_context_dir_empty_falls_back_to_system_prompt(
-        self, tmp_path: Path
-    ) -> None:
-        empty = tmp_path / "empty"
-        empty.mkdir()
-        provider, client = self._make_provider(context_dir=empty)
-        mock_message = MagicMock()
-        mock_message.content = [MagicMock(text="extracted")]
-        client.messages.create.return_value = mock_message
-        provider.extract_text(b"data", "image/png")
-
-        system_text = (
-            client.messages.create.call_args.kwargs["system"][0]["text"]
-        )
-        assert system_text == SYSTEM_PROMPT
+        provider.extract(b"a", "image/png", context="- Ritsya")
+        first = client.messages.create.call_args.kwargs["system"][0]["text"]
+        provider.extract(b"b", "image/png", context="- Grasmere")
+        second = client.messages.create.call_args.kwargs["system"][0]["text"]
+        assert "Ritsya" in first and "Grasmere" not in first
+        assert "Grasmere" in second and "Ritsya" not in second
 
     def test_cache_ttl_1h(self) -> None:
         provider, client = self._make_provider(cache_ttl="1h")
@@ -388,82 +352,25 @@ class TestAnthropicOCRProvider:
                 cache_ttl="30m",
             )
 
-    def test_small_context_logs_cache_warning(
-        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    def test_small_context_logs_cache_warning_once(
+        self, caplog: pytest.LogCaptureFixture
     ) -> None:
-        # A small glossary is well under the 4096-token cache minimum —
-        # the provider should log a warning on init.
-        context = tmp_path / "context"
-        context.mkdir()
-        (context / "people.md").write_text("- Ritsya\n")
+        # A small glossary is well under the 4096-token cache minimum: the
+        # first call with it logs a warning, later calls with it do not.
+        provider, client = self._make_provider()
+        mock_message = MagicMock()
+        mock_message.content = [MagicMock(text="extracted")]
+        client.messages.create.return_value = mock_message
 
         with caplog.at_level("WARNING", logger="journal.providers.ocr"):
-            self._make_provider(context_dir=context)
+            provider.extract(b"a", "image/png", context="- Ritsya")
+            provider.extract(b"b", "image/png", context="- Ritsya")
 
-        messages = [r.message for r in caplog.records if r.levelname == "WARNING"]
-        assert any("cache minimum" in m for m in messages), (
-            f"expected a cache-minimum warning, got: {messages}"
-        )
-
-
-class TestLoadContextFiles:
-    def test_none_returns_empty(self) -> None:
-        assert load_context_files(None) == ""
-
-    def test_missing_dir_returns_empty(self, tmp_path: Path) -> None:
-        assert load_context_files(tmp_path / "missing") == ""
-
-    def test_not_a_directory_returns_empty(self, tmp_path: Path) -> None:
-        # A file, not a directory.
-        p = tmp_path / "not-a-dir.md"
-        p.write_text("content")
-        assert load_context_files(p) == ""
-
-    def test_empty_dir_returns_empty(self, tmp_path: Path) -> None:
-        empty = tmp_path / "empty"
-        empty.mkdir()
-        assert load_context_files(empty) == ""
-
-    def test_alphabetical_order_and_headers(self, tmp_path: Path) -> None:
-        d = tmp_path / "ctx"
-        d.mkdir()
-        (d / "zebra.md").write_text("z content")
-        (d / "apple.md").write_text("a content")
-        result = load_context_files(d)
-        # Headers derived from filename stems.
-        assert "# apple" in result
-        assert "# zebra" in result
-        # Alphabetical: apple before zebra.
-        assert result.find("# apple") < result.find("# zebra")
-
-    def test_underscores_and_dashes_become_spaces_in_heading(
-        self, tmp_path: Path
-    ) -> None:
-        d = tmp_path / "ctx"
-        d.mkdir()
-        (d / "work_topics.md").write_text("a")
-        (d / "family-names.md").write_text("b")
-        result = load_context_files(d)
-        assert "# work topics" in result
-        assert "# family names" in result
-
-    def test_empty_file_is_skipped(self, tmp_path: Path) -> None:
-        d = tmp_path / "ctx"
-        d.mkdir()
-        (d / "empty.md").write_text("")
-        (d / "real.md").write_text("content")
-        result = load_context_files(d)
-        assert "# empty" not in result
-        assert "# real" in result
-
-    def test_non_md_files_ignored(self, tmp_path: Path) -> None:
-        d = tmp_path / "ctx"
-        d.mkdir()
-        (d / "notes.txt").write_text("should be ignored")
-        (d / "glossary.md").write_text("should be included")
-        result = load_context_files(d)
-        assert "should be ignored" not in result
-        assert "should be included" in result
+        warnings = [
+            r.message for r in caplog.records
+            if r.levelname == "WARNING" and "cache minimum" in r.message
+        ]
+        assert len(warnings) == 1, warnings
 
 
 class TestBuildCacheControl:
@@ -771,10 +678,7 @@ class TestStripMarkdownEscapes:
 class TestGeminiOCRProvider:
     """Tests for GeminiOCRProvider."""
 
-    def _make_provider(
-        self,
-        context_dir: Path | None = None,
-    ) -> tuple[GeminiOCRProvider, MagicMock]:
+    def _make_provider(self) -> tuple[GeminiOCRProvider, MagicMock]:
         """Build the provider; return the fake genai client instance the
         constructor wired up so tests configure ``models.generate_content``
         without reaching into ``provider._client``.
@@ -787,7 +691,6 @@ class TestGeminiOCRProvider:
             provider = GeminiOCRProvider(
                 api_key="test-google-key",
                 model="gemini-2.5-pro",
-                context_dir=context_dir,
             )
         return provider, fake_client
 
@@ -897,65 +800,24 @@ class TestGeminiOCRProvider:
         assert result.text == "Morning pages done.\n\n***\n\nAfternoon thoughts."
         assert "\\" not in result.text
 
-    def test_context_dir_composes_into_system_text(
-        self, tmp_path: Path
-    ) -> None:
-        context = tmp_path / "context"
-        context.mkdir()
-        (context / "people.md").write_text(
-            "- Ritsya — daughter\n- Atlas — dog\n"
-        )
-        (context / "places.md").write_text(
-            "- Vienna — first met Atlas here\n"
-        )
-
-        provider, client = self._make_provider(context_dir=context)
+    def _instruction_after(self, context: str) -> str:
+        provider, client = self._make_provider()
         mock_response = MagicMock()
         mock_response.text = "extracted"
         client.models.generate_content.return_value = mock_response
+        provider.extract(b"data", "image/png", context=context)
+        return client.models.generate_content.call_args.kwargs["config"].system_instruction
 
-        provider.extract(b"data", "image/png")
-
-        call_kwargs = client.models.generate_content.call_args.kwargs
-        system_text = call_kwargs["config"].system_instruction
+    def test_context_composes_into_system_text(self) -> None:
+        context = "# people\n\n- Ritsya — daughter\n\n# places\n\n- Vienna"
+        system_text = self._instruction_after(context)
         assert system_text.startswith(SYSTEM_PROMPT)
         assert CONTEXT_USAGE_INSTRUCTIONS.strip() in system_text
-        # Both context files present, in alphabetical order.
-        people_idx = system_text.find("people")
-        places_idx = system_text.find("places")
-        assert people_idx != -1 and places_idx != -1
-        assert people_idx < places_idx
-        # Content from the files is verbatim.
-        assert "Ritsya" in system_text
-        assert "Atlas" in system_text
-        assert "Vienna" in system_text
+        assert system_text.endswith(context)
 
-    def test_context_dir_missing_falls_back_to_system_prompt(
-        self, tmp_path: Path
-    ) -> None:
-        missing = tmp_path / "nope"
-        provider, client = self._make_provider(context_dir=missing)
-        mock_response = MagicMock()
-        mock_response.text = "extracted"
-        client.models.generate_content.return_value = mock_response
-        provider.extract(b"data", "image/png")
-
-        call_kwargs = client.models.generate_content.call_args.kwargs
-        assert call_kwargs["config"].system_instruction == SYSTEM_PROMPT
-
-    def test_context_dir_empty_falls_back_to_system_prompt(
-        self, tmp_path: Path
-    ) -> None:
-        empty = tmp_path / "empty"
-        empty.mkdir()
-        provider, client = self._make_provider(context_dir=empty)
-        mock_response = MagicMock()
-        mock_response.text = "extracted"
-        client.models.generate_content.return_value = mock_response
-        provider.extract(b"data", "image/png")
-
-        call_kwargs = client.models.generate_content.call_args.kwargs
-        assert call_kwargs["config"].system_instruction == SYSTEM_PROMPT
+    @pytest.mark.parametrize("context", ["", "  \n "])
+    def test_no_context_falls_back_to_system_prompt(self, context: str) -> None:
+        assert self._instruction_after(context) == SYSTEM_PROMPT
 
 
 class TestBuildOcrProvider:
@@ -968,7 +830,6 @@ class TestBuildOcrProvider:
             "google_api_key": "test-google-key",
             "ocr_model": "",
             "ocr_max_tokens": 4096,
-            "ocr_context_dir": None,
             "ocr_context_cache_ttl": "5m",
             "ocr_dual_pass": False,
         }
@@ -989,19 +850,6 @@ class TestBuildOcrProvider:
         config = self._make_config(ocr_provider="gemini")
         provider = build_ocr_provider(config)
         assert isinstance(provider, GeminiOCRProvider)
-
-    @patch("journal.providers.ocr.genai.Client")
-    def test_builds_gemini_with_context_dir(
-        self, _mock_genai: MagicMock, tmp_path: Path
-    ) -> None:
-        context = tmp_path / "context"
-        context.mkdir()
-        (context / "people.md").write_text("- Ritsya\n")
-        config = self._make_config(ocr_provider="gemini")
-        config.ocr_context_dir = context
-        provider = build_ocr_provider(config)
-        assert isinstance(provider, GeminiOCRProvider)
-        assert "Ritsya" in provider._system_text
 
     @patch("journal.providers.ocr.anthropic.Anthropic")
     def test_default_model_anthropic(self, _mock: MagicMock) -> None:
@@ -1254,10 +1102,15 @@ class TestDualPassOCRProvider:
         secondary.extract.return_value = OCRResult(text="Hello world", uncertain_spans=[])
 
         provider = DualPassOCRProvider(primary, secondary)
-        provider.extract(b"image", "image/jpeg")
+        provider.extract(b"image", "image/jpeg", context="- Ritsya")
 
-        primary.extract.assert_called_once_with(b"image", "image/jpeg", None)
-        secondary.extract.assert_called_once_with(b"image", "image/jpeg", None)
+        # Both passes read the same account's context files.
+        primary.extract.assert_called_once_with(
+            b"image", "image/jpeg", None, context="- Ritsya",
+        )
+        secondary.extract.assert_called_once_with(
+            b"image", "image/jpeg", None, context="- Ritsya",
+        )
 
     def test_returns_reconciled_result_confident_disagreement(self) -> None:
         """Confident disagreement → trust primary, no doubt."""
@@ -1315,11 +1168,11 @@ class TestDualPassOCRProvider:
         thread-local (which would miss these two fan-out threads)."""
         from journal.services import usage
 
-        def _primary_extract(image, media_type, page_role):  # noqa: ANN001, ARG001
+        def _primary_extract(image, media_type, page_role, context=""):  # noqa: ANN001, ARG001
             usage.record("primary-model", 500, 60)
             return OCRResult(text="Hello world", uncertain_spans=[])
 
-        def _secondary_extract(image, media_type, page_role):  # noqa: ANN001, ARG001
+        def _secondary_extract(image, media_type, page_role, context=""):  # noqa: ANN001, ARG001
             usage.record("secondary-model", 480, 55)
             return OCRResult(text="Hello world", uncertain_spans=[])
 

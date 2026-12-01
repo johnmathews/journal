@@ -77,7 +77,9 @@ class TestRetryingTranscriptionProvider:
             result = wrapper.transcribe(b"audio", "audio/mpeg")
 
         assert result.text == "done"
-        primary.transcribe.assert_called_once_with(b"audio", "audio/mpeg", "en")
+        primary.transcribe.assert_called_once_with(
+            b"audio", "audio/mpeg", "en", context="",
+        )
         fallback.transcribe.assert_not_called()
         mock_sleep.assert_not_called()
 
@@ -263,3 +265,19 @@ class TestRetryingTranscriptionProvider:
 
         assert primary.transcribe.call_count == 2
         fallback.transcribe.assert_called_once()
+
+
+def test_context_reaches_the_primary_but_never_the_fallback() -> None:
+    """The fallback was always built without a prompt (W8 keeps it so)."""
+    primary = MagicMock()
+    primary.transcribe.side_effect = _api_timeout()
+    fallback = MagicMock()
+    fallback.transcribe.return_value = _make_result("ok")
+    provider = RetryingTranscriptionProvider(
+        primary=primary, fallback=fallback, max_attempts=1, base_delay=0,
+    )
+    provider.transcribe(b"audio", "audio/mpeg", "en", context="- Grasmere")
+    primary.transcribe.assert_called_once_with(
+        b"audio", "audio/mpeg", "en", context="- Grasmere",
+    )
+    fallback.transcribe.assert_called_once_with(b"audio", "audio/mpeg", "en")
