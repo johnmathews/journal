@@ -24,6 +24,10 @@ See `docs/security.md` for the threat model and how auth fits in.
 | ----------------------- | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `REGISTRATION_ENABLED`  | `false`                  | When `true`, `/api/auth/register` accepts new users. Toggleable at runtime via `runtime_settings`. Set to `true` for first-time setup, then flip back to `false`.                      |
 | `SESSION_EXPIRY_DAYS`   | `7`                      | Session cookie lifetime. Sessions are stored hashed in `user_sessions`; expired rows are never accepted and are pruned at each login.                                                  |
+| `AUTH_RATE_LIMIT_ENABLED` | `true`                   | Per-client rate limit on the anonymous auth POSTs (login, register, forgot and reset password). See `docs/auth.md`. |
+| `AUTH_RATE_LIMIT_MAX_REQUESTS` | `10`                     | Requests allowed per window, per client and path. |
+| `AUTH_RATE_LIMIT_WINDOW_SECONDS` | `300`                    | Rate-limit window length in seconds. |
+| `TRUSTED_PROXY_CIDRS`   | `172.16.0.0/12`          | Peers whose `X-Real-IP` header names the client (the webapp's nginx on the compose network). Comma or space separated addresses or CIDRs; empty trusts none. Never include the LAN: MCP clients reach `:8400` directly. |
 | `APP_BASE_URL`          | `http://localhost:5173`  | Base URL used inside email-verification and password-reset links. Set to the public origin for prod (`https://journal.itsa-pizza.com`).                                              |
 | `SMTP_HOST`             | `smtp.gmail.com`         | SMTP server hostname. Email-verification and password-reset emails fail silently if `SMTP_USERNAME`/`SMTP_PASSWORD` are unset — required for the user-self-registration flow.          |
 | `SMTP_PORT`             | `465`                    | SMTP port (default is implicit-TLS / SSL).                                                                                                                                             |
