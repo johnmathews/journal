@@ -394,3 +394,56 @@ def test_normal_user_still_sets_any_preference(
     )
     assert resp.status_code == 200
     assert resp.json()["preferences"]["pushover_user_key"] == "mine"
+
+
+# ── Review fixes: timing, and admin + demo in the database ──────────
+
+
+@pytest.mark.parametrize("case", ["unknown", "locked", "disabled", "wrong_password"])
+def test_every_login_failure_pays_for_a_password_hash(
+    auth: AuthService,
+    user_repo: SQLiteUserRepository,
+    monkeypatch: pytest.MonkeyPatch,
+    case: str,
+) -> None:
+    """Failures must cost the same Argon2 work, or response time reveals which
+    emails exist even though the message is the same (F21)."""
+    uid, _ = _make_user(auth, user_repo, "owner@example.com")
+    if case == "locked":
+        for _ in range(5):
+            with pytest.raises(ValueError):
+                auth.authenticate("owner@example.com", "wrong")
+    if case == "disabled":
+        user_repo.update_user(uid, is_active=False)
+
+    calls: list[str] = []
+    real_verify = auth.verify_password
+
+    def counting_verify(stored: str, password: str) -> bool:
+        calls.append(password)
+        return real_verify(stored, password)
+
+    monkeypatch.setattr(auth, "verify_password", counting_verify)
+    email = "nobody@example.com" if case == "unknown" else "owner@example.com"
+    password = "wrong" if case == "wrong_password" else _PASSWORD
+    with pytest.raises(ValueError, match=_GENERIC):
+        auth.authenticate(email, password)
+    assert len(calls) == 1
+
+
+def test_database_refuses_an_admin_demo_account(
+    auth: AuthService, user_repo: SQLiteUserRepository
+) -> None:
+    """Enforced in SQLite, so two concurrent PATCHes cannot both pass a check."""
+    import sqlite3
+
+    uid, _ = _make_user(auth, user_repo, "pepys@demo.example", is_demo=True)
+    with pytest.raises(sqlite3.IntegrityError, match="admin_and_demo"):
+        user_repo.update_user(uid, is_admin=True)
+    user_repo.create_user("x@example.com", "X", is_admin=True)  # admin alone is fine
+    with pytest.raises(sqlite3.IntegrityError, match="admin_and_demo"):
+        user_repo.connection.execute(
+            "INSERT INTO users (email, display_name, is_admin, is_demo, created_at, updated_at)"
+            " VALUES ('y@example.com', 'Y', 1, 1, '', '')"
+        )
+    assert user_repo.get_user_by_id(uid).is_admin is False  # type: ignore[union-attr]

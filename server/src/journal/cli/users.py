@@ -7,6 +7,7 @@ demo login (``users.is_demo``), with the same rule as
 
 from __future__ import annotations
 
+import sqlite3
 import sys
 from typing import TYPE_CHECKING
 
@@ -59,7 +60,13 @@ def _set_demo(repo: SQLiteUserRepository, user_id: int, *, on: bool) -> None:
             file=sys.stderr,
         )
         sys.exit(1)
-    repo.update_user(user_id, is_demo=on)
+    try:
+        repo.update_user(user_id, is_demo=on)
+    except sqlite3.IntegrityError:
+        # The users triggers (migration 0039) refuse admin + demo, even if the
+        # account became an admin after the check above.
+        print(f"User {user_id} is now an admin; not changed.", file=sys.stderr)
+        sys.exit(1)
     if on:
         print(f"User {user_id} ({user.email}) is now a demo account.")
     else:

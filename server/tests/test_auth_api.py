@@ -1810,3 +1810,35 @@ class TestAdminReloadEntityCasing:
         expected = {"mcdonald": "McDonald", "iphone": "iPhone"}
         services["entity_store"].set_casing_exceptions.assert_called_once_with(expected)
         assert services["entity_casing_exceptions"] == expected
+
+
+def test_admin_patch_reports_the_database_refusal(
+    client: TestClient,
+    auth_service: AuthService,
+    user_repo: SQLiteUserRepository,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """If a concurrent PATCH made the account admin after the check, the
+    migration-0039 trigger refuses the write and the route answers 400."""
+    _admin, admin_session = _register_admin(auth_service, user_repo)
+    target = auth_service.register_user("pepys@demo.example", "securepassword", "Pepys")
+    real_get = user_repo.get_user_by_id
+
+    def stale_get(user_id: int):  # the check sees the row before the race
+        user = real_get(user_id)
+        if user is not None and user_id == target.id:
+            user_repo.connection.execute(
+                "UPDATE users SET is_admin = 1 WHERE id = ?", (target.id,)
+            )
+            user_repo.connection.commit()
+            user.is_admin = False
+        return user
+
+    monkeypatch.setattr(user_repo, "get_user_by_id", stale_get)
+    resp = client.patch(
+        f"/api/admin/users/{target.id}",
+        json={"is_demo": True},
+        cookies={"session_id": admin_session},
+    )
+    assert resp.status_code == 400
+    assert resp.json()["error"] == "invalid_field"

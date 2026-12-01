@@ -167,7 +167,7 @@ class AuthRateLimitMiddleware:
             await self.app(scope, receive, send)
             return
 
-        ip = self._client_ip(scope, self._trusted)
+        ip = _bucket_key(self._client_ip(scope, self._trusted))
         if not self._limiter.allow(ip, scope["path"]):
             log.warning(
                 "Rate limit exceeded for %s on %s", ip, scope["path"]
@@ -197,6 +197,25 @@ class AuthRateLimitMiddleware:
                 if _is_ip(forwarded):
                     return forwarded
         return peer
+
+
+def _bucket_key(ip: str) -> str:
+    """The rate-limit key for a client address.
+
+    An IPv6 visitor is keyed on their /64, the usual size of one home or
+    phone allocation, so rotating addresses inside it does not reset the
+    budget. An IPv4-mapped IPv6 address counts as its IPv4 address.
+    Anything that is not an address is used as is.
+    """
+    try:
+        addr = ipaddress.ip_address(ip)
+    except ValueError:
+        return ip
+    if isinstance(addr, ipaddress.IPv6Address):
+        if addr.ipv4_mapped is not None:
+            return str(addr.ipv4_mapped)
+        return str(ipaddress.ip_network(f"{addr}/64", strict=False))
+    return str(addr)
 
 
 def _is_ip(value: str) -> bool:

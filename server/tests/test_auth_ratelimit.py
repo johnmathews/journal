@@ -189,6 +189,23 @@ class TestAuthRateLimitMiddleware:
         )
         assert resp.status_code == 429
 
+    def test_ipv6_visitors_share_a_bucket_per_64(self) -> None:
+        """A home IPv6 allocation is a /64; rotating within it must not reset the budget."""
+        client = _client(FixedWindowRateLimiter(max_requests=1, window_seconds=300))
+        first = {"X-Real-IP": "2001:db8:1:2::1"}
+        rotated = {"X-Real-IP": "2001:db8:1:2:ffff:ffff:ffff:ffff"}
+        other_net = {"X-Real-IP": "2001:db8:1:3::1"}
+        assert client.post("/api/auth/login", json={}, headers=first).status_code == 200
+        assert client.post("/api/auth/login", json={}, headers=rotated).status_code == 429
+        assert client.post("/api/auth/login", json={}, headers=other_net).status_code == 200
+
+    def test_ipv4_mapped_ipv6_is_the_same_visitor_as_ipv4(self) -> None:
+        client = _client(FixedWindowRateLimiter(max_requests=1, window_seconds=300))
+        v4 = {"X-Real-IP": "203.0.113.7"}
+        mapped = {"X-Real-IP": "::ffff:203.0.113.7"}
+        assert client.post("/api/auth/login", json={}, headers=v4).status_code == 200
+        assert client.post("/api/auth/login", json={}, headers=mapped).status_code == 429
+
     def test_custom_trusted_proxies(self) -> None:
         limiter = FixedWindowRateLimiter(max_requests=1, window_seconds=300)
         app = AuthRateLimitMiddleware(

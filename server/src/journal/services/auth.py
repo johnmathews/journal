@@ -40,6 +40,7 @@ class AuthService:
         self._ph = PasswordHasher()
         self._serializer = URLSafeTimedSerializer(secret_key)
         self._session_expiry_days = session_expiry_days
+        self._dummy_hash: str | None = None
 
     # ── Password hashing ────────────────────────────────────────────────
 
@@ -53,6 +54,18 @@ class AuthService:
             return self._ph.verify(password_hash, password)
         except VerifyMismatchError:
             return False
+
+    def _equalise_timing(self, password: str) -> None:
+        """Spend one Argon2 verify on a throwaway hash.
+
+        Login failures that skip the real check (unknown email, locked,
+        disabled, no password) call this, so every failure takes about as
+        long as a wrong password and timing does not reveal which emails
+        exist (F21).
+        """
+        if self._dummy_hash is None:
+            self._dummy_hash = self.hash_password(secrets.token_urlsafe(16))
+        self.verify_password(self._dummy_hash, password)
 
     # ── User registration ───────────────────────────────────────────────
 
@@ -85,6 +98,7 @@ class AuthService:
         invalid = ValueError(_INVALID_CREDENTIALS)
         user = self._repo.get_user_by_email(email)
         if not user:
+            self._equalise_timing(password)
             raise invalid
 
         if not user.is_demo:
@@ -93,17 +107,20 @@ class AuthService:
                 now = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
                 if locked_until > now:
                     log.info("Login refused for user %d: locked until %s", user.id, locked_until)
+                    self._equalise_timing(password)
                     raise invalid
                 # Lock expired — reset counters
                 self._repo.reset_failed_logins(user.id)
 
         if not user.is_active:
             log.info("Login refused for user %d: account disabled", user.id)
+            self._equalise_timing(password)
             raise invalid
 
         # Fetch password hash separately (User model deliberately excludes it)
         stored_hash = self._repo.get_password_hash(user.id)
         if not stored_hash:
+            self._equalise_timing(password)
             raise invalid
 
         if not self.verify_password(stored_hash, password):

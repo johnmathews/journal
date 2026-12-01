@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import json
 import logging
+import sqlite3
 from typing import TYPE_CHECKING
 
 from starlette.responses import JSONResponse
@@ -164,7 +165,18 @@ def register_admin_routes(
                 status_code=400,
             )
 
-        updated_user = user_repo.update_user(target_user_id, **update_kwargs)
+        try:
+            updated_user = user_repo.update_user(target_user_id, **update_kwargs)
+        except sqlite3.IntegrityError:
+            # The users triggers (migration 0039) refuse admin + demo even
+            # when a concurrent PATCH slipped past the check above.
+            return JSONResponse(
+                {
+                    "error": "invalid_field",
+                    "message": "An account cannot be both admin and demo",
+                },
+                status_code=400,
+            )
         if updated_user is None:
             return JSONResponse(
                 {"error": "not_found", "message": "User not found"},
