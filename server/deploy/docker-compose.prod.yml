@@ -7,7 +7,11 @@
 # THREE JOURNAL SERVICES of that file verbatim so the journal stack is
 # reproducible from this repo alone.
 #
-# Last synced: 2026-06-10 (ssh media cat /srv/media/docker-compose.yml).
+# Last synced: 2026-12-02 (ssh media cat /srv/media/docker-compose.yml). The
+# live file is rendered by Ansible from the infra repo (proxmox-setup,
+# roles/media_vm/templates/docker-compose.yml.j2): change it there, never on
+# the VM. Left out here: the wud.* labels on journal-webapp and
+# journal-server (What's Up Docker auto-deploy).
 # Re-sync after any compose change on the VM:
 #   ssh media cat /srv/media/docker-compose.yml   # extract journal-* services
 #
@@ -17,8 +21,8 @@
 #   - STRAVE_ACCESS_TOKEN typo and vestigial STRAVA_REFRESH_TOKEN /
 #     GARMIN_USERNAME / GARMIN_PASSWORD injections (retired per the
 #     2026-06-04 vestigial audit; remove on the VM during the next ops pass)
-#   - journal-server publishes 8400 on all interfaces (security-roadmap
-#     item 2b recommends a loopback or LAN-restricted bind)
+#   - journal-server publishes 8400 on all interfaces on purpose: the
+#     owner's MCP clients reach it over the LAN (security-roadmap item 2b)
 services:
   journal-webapp:
     container_name: journal-webapp
@@ -69,6 +73,8 @@ services:
       - GARMIN_USERNAME=${GARMIN_USERNAME}
       - GARMIN_PASSWORD=${GARMIN_PASSWORD}
       - FITNESS_CREDENTIAL_KEY=${FITNESS_CREDENTIAL_KEY}
+      # Nightly reset and diary feed of the Pepys and Dorothy demo accounts (journal repo docs/demo-accounts.md).
+      - DEMO_FEED_ENABLED=true
     volumes:
       - /srv/media/config/journal/data:/data
       # Needed only for the one-time `journal context import`; not read at runtime.
@@ -89,7 +95,8 @@ services:
     volumes:
       - /srv/media/config/journal/chromadb:/data
     ports:
-      - "8401:8000"
+      # Loopback only: ChromaDB has no auth; journal-server reaches it over the compose network.
+      - "127.0.0.1:8401:8000"
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8000/api/v2/heartbeat"]
       interval: 30s

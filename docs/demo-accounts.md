@@ -100,6 +100,10 @@ All server commands run inside the container: `docker exec journal-server uv run
 Settings (`DEMO_*`): [`server/docs/configuration.md`](../server/docs/configuration.md#optional--demo-accounts).
 Snapshots live in `DEMO_SNAPSHOT_DIR`, by default `demo-snapshots/` beside the database.
 
+In production the accounts are users 4 (Pepys) and 5 (Dorothy), with emails on the reserved `.invalid` domain, so no
+mail reaches anyone. `DEMO_FEED_ENABLED` lives in the infra repo's compose template, not on the VM:
+[`server/docs/production-deployment.md`](../server/docs/production-deployment.md#demo-accounts-migration-0041).
+
 ## 5. Credentials
 
 The two logins are meant to be shared. Invitees still need a Cloudflare Access invitation to reach the instance.

@@ -193,11 +193,20 @@ only reads it. Run it again with `--dir` to replace files of the same name. See
 
 ### Demo accounts (migration 0041)
 
-Migration 0041 adds `demo_feed_ledger`. The demo maintenance thread stays off until `DEMO_FEED_ENABLED=true` is set in
-the compose `environment:` (the rollout, with the owner's go). Its snapshots default to `/data/demo-snapshots/`, on the
-data bind mount, so they survive the container recreates WUD does on every merge. Every restart interrupts a running
-cycle; the server resumes it at startup. The first backfill takes several hours per account, so merges during it
-are expected. Operating steps: [`../../docs/demo-accounts.md`](../../docs/demo-accounts.md) §4.
+Migration 0041 adds `demo_feed_ledger`. Production runs the demo feed since 2026-12-02: `DEMO_FEED_ENABLED=true` is
+set in the infra repo's compose template (`proxmox-setup`, `roles/media_vm/templates/docker-compose.yml.j2`), the
+accounts are users 4 (Samuel Pepys) and 5 (Dorothy Wordsworth), and the cycle runs nightly at 03:00 Amsterdam time.
+
+- **Turn it on or off:** change `DEMO_FEED_ENABLED` in that template, then `make media t=journal` from the infra
+  repo. Its handler recreates every container in `/srv/media`, not only the journal ones. Off leaves the accounts as
+  they are.
+- **Snapshots** default to `/data/demo-snapshots/`, on the data bind mount, so they survive the container recreates
+  WUD does on every merge.
+- **Restarts:** every restart interrupts a running cycle and the server resumes it at startup. The first backfill
+  takes several hours per account, so merges during it are expected.
+- **Watch it:** `ssh media 'docker logs journal-server 2>&1 | grep -E "journal.services.demo"'`.
+
+Operating steps: [`../../docs/demo-accounts.md`](../../docs/demo-accounts.md) §4.
 
 ### Post-deploy verification
 
