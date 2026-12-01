@@ -37,6 +37,7 @@ def _user_to_dict(user: User) -> contract.AuthUser:
         "email_verified": user.email_verified,
         "created_at": user.created_at,
         "updated_at": user.updated_at,
+        "is_demo": user.is_demo,
     }
 
 

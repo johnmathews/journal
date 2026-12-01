@@ -79,6 +79,9 @@
         "is_admin": {
           "$ref": "#/$defs/SqliteBool"
         },
+        "is_demo": {
+          "$ref": "#/$defs/SqliteBool"
+        },
         "job_count": {
           "type": "integer"
         },
@@ -103,6 +106,7 @@
         "is_admin",
         "is_active",
         "email_verified",
+        "is_demo",
         "created_at",
         "entry_count",
         "total_words",
@@ -397,6 +401,9 @@
         "is_admin": {
           "type": "boolean"
         },
+        "is_demo": {
+          "type": "boolean"
+        },
         "updated_at": {
           "type": "string"
         }
@@ -409,7 +416,8 @@
         "is_active",
         "email_verified",
         "created_at",
-        "updated_at"
+        "updated_at",
+        "is_demo"
       ],
       "title": "AuthUser",
       "type": "object"

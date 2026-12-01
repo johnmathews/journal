@@ -142,6 +142,7 @@ def test_cli_all_commands_registered(capsys):
         "extract-entities",
         "repair-entity-names",
         "bootstrap-storylines",
+        "users",
     ):
         assert cmd in captured.out, f"Command '{cmd}' not found in help output"
 

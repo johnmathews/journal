@@ -272,6 +272,7 @@ export interface AuthUser {
   id: number
   is_active: boolean
   is_admin: boolean
+  is_demo: boolean
   updated_at: string
 }
 /**
@@ -296,6 +297,7 @@ export interface AdminUserStats {
   id: number
   is_active: SqliteBool
   is_admin: SqliteBool
+  is_demo: SqliteBool
   job_count: number
   last_entry_at: string | null
   total_words: number

@@ -1470,6 +1470,8 @@ class AuthUser(TypedDict):
     email_verified: bool
     created_at: str
     updated_at: str
+    is_demo: bool
+    """A shared demo login: account settings are locked (`journal.demo_policy`)."""
 
 
 @with_config(CONTRACT_CONFIG)
@@ -1563,6 +1565,7 @@ class AdminUserStats(TypedDict):
     is_admin: SqliteBool
     is_active: SqliteBool
     email_verified: SqliteBool
+    is_demo: SqliteBool
     created_at: str
     entry_count: int
     total_words: int

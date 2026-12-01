@@ -337,6 +337,19 @@ class TestMe:
         assert resp.status_code == 200
         data = resp.json()
         assert data["user"]["email"] == "alice@example.com"
+        assert data["user"]["is_demo"] is False
+
+    def test_me_reports_a_demo_account(
+        self,
+        client: TestClient,
+        auth_service: AuthService,
+        user_repo: SQLiteUserRepository,
+    ) -> None:
+        user, session_id = _register_user(auth_service)
+        user_repo.update_user(user.id, is_demo=True)
+        resp = client.get("/api/auth/me", cookies={"session_id": session_id})
+        assert resp.status_code == 200
+        assert resp.json()["user"]["is_demo"] is True
 
     def test_me_returns_the_stored_timestamps(
         self,
@@ -1367,6 +1380,64 @@ class TestAdminUpdateUser:
         assert resp.status_code == 403
 
 
+    def test_admin_marks_a_user_as_demo(
+        self,
+        client: TestClient,
+        auth_service: AuthService,
+        user_repo: SQLiteUserRepository,
+    ) -> None:
+        _admin, admin_session = _register_admin(auth_service, user_repo)
+        target = auth_service.register_user("pepys@demo.example", "securepassword", "Pepys")
+
+        resp = client.patch(
+            f"/api/admin/users/{target.id}",
+            json={"is_demo": True},
+            cookies={"session_id": admin_session},
+        )
+        assert resp.status_code == 200
+        assert resp.json()["user"]["is_demo"] is True
+
+        listed = client.get("/api/admin/users", cookies={"session_id": admin_session})
+        row = next(u for u in listed.json()["items"] if u["id"] == target.id)
+        assert row["is_demo"] == 1
+
+    def test_admin_account_cannot_be_demo(
+        self,
+        client: TestClient,
+        auth_service: AuthService,
+        user_repo: SQLiteUserRepository,
+    ) -> None:
+        _admin, admin_session = _register_admin(auth_service, user_repo)
+        other, _ = _register_admin(auth_service, user_repo, email="other@example.com")
+
+        resp = client.patch(
+            f"/api/admin/users/{other.id}",
+            json={"is_demo": True},
+            cookies={"session_id": admin_session},
+        )
+        assert resp.status_code == 400
+        assert resp.json()["error"] == "invalid_field"
+        assert user_repo.get_user_by_id(other.id).is_demo is False  # type: ignore[union-attr]
+
+    def test_demo_account_cannot_be_made_admin(
+        self,
+        client: TestClient,
+        auth_service: AuthService,
+        user_repo: SQLiteUserRepository,
+    ) -> None:
+        _admin, admin_session = _register_admin(auth_service, user_repo)
+        target = auth_service.register_user("pepys@demo.example", "securepassword", "Pepys")
+        user_repo.update_user(target.id, is_demo=True)
+
+        resp = client.patch(
+            f"/api/admin/users/{target.id}",
+            json={"is_admin": True},
+            cookies={"session_id": admin_session},
+        )
+        assert resp.status_code == 400
+        assert user_repo.get_user_by_id(target.id).is_admin is False  # type: ignore[union-attr]
+
+
 # ---------------------------------------------------------------------------
 # Helper serialization tests
 # ---------------------------------------------------------------------------
@@ -1418,6 +1489,7 @@ class TestUserSerialization:
             "email_verified": False,
             "created_at": "2026-01-01T00:00:00Z",
             "updated_at": "2026-01-02T00:00:00Z",
+            "is_demo": False,
         }
 
     def test_api_key_info_to_dict(self) -> None:

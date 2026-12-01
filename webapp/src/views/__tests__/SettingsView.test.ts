@@ -188,6 +188,7 @@ describe('SettingsView', () => {
       email_verified: true,
       created_at: '2026-01-01T00:00:00Z',
       updated_at: '2026-01-01T00:00:00Z',
+      is_demo: false,
     }
     const wrapper = mount(SettingsView, {
       global: { plugins: [pinia, router] },
@@ -260,6 +261,7 @@ describe('SettingsView', () => {
         email_verified: true,
         created_at: '2026-01-01T00:00:00Z',
         updated_at: '2026-01-01T00:00:00Z',
+        is_demo: false,
       },
     })
     const wrapper = await mountView()
@@ -315,6 +317,7 @@ describe('SettingsView', () => {
         email_verified: true,
         created_at: '2026-01-01T00:00:00Z',
         updated_at: '2026-01-01T00:00:00Z',
+        is_demo: false,
       },
     })
     const wrapper = await mountView()
@@ -340,6 +343,7 @@ describe('SettingsView', () => {
         email_verified: true,
         created_at: '2026-01-01T00:00:00Z',
         updated_at: '2026-01-01T00:00:00Z',
+        is_demo: false,
       },
     })
     mockTriggerEntityExtraction.mockResolvedValueOnce({
@@ -593,6 +597,7 @@ describe('SettingsView', () => {
       email_verified: true,
       created_at: '2026-01-01T00:00:00Z',
       updated_at: '2026-01-01T00:00:00Z',
+      is_demo: false,
     }
     const wrapper = mount(SettingsView, {
       global: { plugins: [pinia, router] },

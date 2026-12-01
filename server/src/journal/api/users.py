@@ -4,7 +4,9 @@
 - ``PATCH /api/users/me/preferences`` — partial update, key/value JSON body.
 
 Admin-only preference keys (sourced from ``journal.services.notifications.TOPICS``)
-return 403 when set by a non-admin caller.
+return 403 when set by a non-admin caller. A demo account may set only the
+appearance keys in ``journal.demo_policy.DEMO_PREFERENCE_KEYS`` and never sees
+Pushover keys.
 """
 
 from __future__ import annotations
@@ -16,6 +18,11 @@ from starlette.responses import JSONResponse
 
 from journal.api._handler import JsonBody, handler
 from journal.auth import get_authenticated_user
+from journal.demo_policy import (
+    DEMO_HIDDEN_PREFERENCE_KEYS,
+    DEMO_LOCKED_BODY,
+    DEMO_PREFERENCE_KEYS,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -47,6 +54,8 @@ def register_users_routes(
         user = get_authenticated_user(request)
         user_repo = services["user_repo"]
         prefs = user_repo.get_preferences(user.user_id)
+        if user.is_demo:
+            prefs = {k: v for k, v in prefs.items() if k not in DEMO_HIDDEN_PREFERENCE_KEYS}
         return JSONResponse({"preferences": prefs})
 
     @mcp.custom_route(
@@ -69,6 +78,11 @@ def register_users_routes(
         # Admin-only notification topics cannot be set by non-admin users.
         from journal.services.notifications import TOPICS
         _admin_only_keys = {t["key"] for t in TOPICS if t["admin_only"]}
+
+        # A shared demo login may change appearance only. Check every key
+        # before writing any, so a rejected body changes nothing.
+        if user.is_demo and any(key not in DEMO_PREFERENCE_KEYS for key in body):
+            return JSONResponse(DEMO_LOCKED_BODY, status_code=403)
 
         for key, value in body.items():
             if not isinstance(key, str):

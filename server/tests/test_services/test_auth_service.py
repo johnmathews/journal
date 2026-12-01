@@ -90,7 +90,9 @@ class TestAuthentication:
     ) -> None:
         user = auth.register_user("disabled@example.com", "pw", "Disabled")
         user_repo.update_user(user.id, is_active=False)
-        with pytest.raises(ValueError, match="Account is disabled"):
+        # Same message as an unknown email, so login never reveals that the
+        # account exists (F21).
+        with pytest.raises(ValueError, match="^Invalid email or password$"):
             auth.authenticate("disabled@example.com", "pw")
 
     def test_authenticate_no_password_set(
@@ -108,9 +110,13 @@ class TestAuthentication:
         for _ in range(5):
             with pytest.raises(ValueError):
                 auth.authenticate("lock@example.com", "wrong")
-        # After 5 failures, account should be locked — even the correct password fails
-        with pytest.raises(ValueError, match="Account temporarily locked"):
+        # After 5 failures, account should be locked — even the correct password
+        # fails, with the generic message (F21).
+        with pytest.raises(ValueError, match="^Invalid email or password$"):
             auth.authenticate("lock@example.com", "correct")
+        assert db_conn.execute(
+            "SELECT locked_until FROM users WHERE email = 'lock@example.com'"
+        ).fetchone()[0] is not None
 
     def test_successful_login_resets_failures(
         self, auth: AuthService, db_conn: sqlite3.Connection

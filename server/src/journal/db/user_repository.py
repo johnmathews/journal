@@ -26,6 +26,7 @@ def _row_to_user(row: sqlite3.Row) -> User:
         email_verified=bool(row["email_verified"]),
         created_at=row["created_at"],
         updated_at=row["updated_at"],
+        is_demo=bool(row["is_demo"]),
     )
 
 
@@ -188,6 +189,7 @@ class SQLiteUserRepository:
             "is_admin",
             "is_active",
             "email_verified",
+            "is_demo",
         }
         invalid = set(fields) - allowed
         if invalid:
@@ -295,7 +297,7 @@ class SQLiteUserRepository:
         conn = self._conn()
         row = conn.execute(
             "SELECT s.*, u.email, u.display_name, u.is_admin, u.is_active, "
-            "u.email_verified "
+            "u.email_verified, u.is_demo "
             "FROM user_sessions s "
             "JOIN users u ON u.id = s.user_id "
             "WHERE s.id = ? AND datetime(s.expires_at) > datetime('now')",
@@ -370,7 +372,8 @@ class SQLiteUserRepository:
         row = conn.execute(
             "SELECT k.id AS key_id, k.user_id, k.key_prefix, k.name, "
             "k.created_at, k.expires_at, k.last_used_at, k.revoked_at, "
-            "u.email, u.display_name, u.is_admin, u.is_active, u.email_verified "
+            "u.email, u.display_name, u.is_admin, u.is_active, u.email_verified, "
+            "u.is_demo "
             "FROM api_keys k "
             "JOIN users u ON u.id = k.user_id "
             "WHERE k.key_hash = ? "
@@ -433,7 +436,7 @@ class SQLiteUserRepository:
         conn = self._conn()
         rows = conn.execute(
             "SELECT u.id, u.email, u.display_name, u.is_admin, u.is_active, "
-            "u.email_verified, u.created_at, "
+            "u.email_verified, u.is_demo, u.created_at, "
             "COALESCE(es.entry_count, 0) AS entry_count, "
             "COALESCE(es.total_words, 0) AS total_words, "
             "es.last_entry_at, "
