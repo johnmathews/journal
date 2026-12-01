@@ -51,6 +51,8 @@ htmlcov/
 *.sqlite3
 chroma-data/
 data/
+# The demo diaries are public-domain package data, not personal content.
+!src/journal/demo/data/
 
 # Journal source files (images, audio) — personal content
 journal-images/
