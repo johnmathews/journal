@@ -33,6 +33,10 @@ Successful auth attaches an `AuthenticatedUser` to `request.user` and exposes `u
 - `403 forbidden` (`"Account is disabled"`) when `is_active` is false.
 - `403 forbidden` (`"Please verify your email"`) when `email_verified` is false and the path is not in
   `VERIFICATION_EXEMPT_PATHS` (`/api/auth/me`, `/api/auth/logout`, `/api/auth/resend-verification`).
+- `403 demo_locked` (`{"error": "demo_locked", "message": "Locked in the demo account."}`) when the user is a demo
+  account (`is_demo`) and the method and path match a deny rule in `src/journal/demo_policy.py`: API key create and
+  revoke, `PATCH /api/auth/me`, resend-verification, notification validate and test, every Garmin and Strava route,
+  fitness sync and backfill, every `/api/admin` route, settings writes, and `/mcp`. See `docs/auth.md`.
 - `401 unauthorized` (`{"error": "unauthorized", ...}`) for everything else without valid credentials.
 
 ### Public paths
@@ -62,7 +66,7 @@ Most modern endpoints (auth, search, dashboard, ingestion, settings, users) retu
 ```
 
 with HTTP status `400` (validation), `401` (auth required / invalid credentials), `403` (forbidden / verification
-required), `404` (not found), `409` (conflict — entry has active jobs, alias collides, mood reload disabled), `413`
+required, demo account locked), `404` (not found), `409` (conflict — entry has active jobs, alias collides, mood reload disabled), `413`
 (payload too large), or `503` (server still booting / dependency unavailable). Older endpoints — `/api/stats`, the
 entity CRUD/aliases routes, and a handful of admin reload routes — emit a single-key `{"error": "..."}` body with no
 `message` field and no machine code; treat both shapes as possible.
@@ -1657,12 +1661,17 @@ server stores a hashed copy.
   "is_active": true,
   "email_verified": true,
   "created_at": "2026-04-01T10:00:00+00:00",
-  "updated_at": "2026-04-01T10:00:00+00:00"
+  "updated_at": "2026-04-01T10:00:00+00:00",
+  "is_demo": false
  }
 }
 ```
 
-**Errors:** `400 invalid_body`, `400 missing_fields`, `401 invalid_credentials`, `503 server_not_ready`.
+`is_demo` marks a shared demo login, whose account settings are locked (see the middleware section above).
+
+**Errors:** `400 invalid_body`, `400 missing_fields`, `401 invalid_credentials`, `503 server_not_ready`. Every `401`
+says "Invalid email or password", including for a locked or disabled account, so login never reveals which emails
+exist. Demo accounts are never locked.
 
 ---
 
@@ -1686,7 +1695,7 @@ Return the currently authenticated user.
 **Response (200):**
 
 ```json
-{ "user": { "id": 1, "email": "alice@example.com", "display_name": "Alice", "is_admin": false, "is_active": true, "email_verified": true, "created_at": "2026-05-03T21:52:44Z", "updated_at": "2026-05-03T21:52:44Z" } }
+{ "user": { "id": 1, "email": "alice@example.com", "display_name": "Alice", "is_admin": false, "is_active": true, "email_verified": true, "created_at": "2026-05-03T21:52:44Z", "updated_at": "2026-05-03T21:52:44Z", "is_demo": false } }
 ```
 
 The body comes from the stored user row, so `created_at` and `updated_at` are the row's real timestamps. It has the
@@ -1743,12 +1752,16 @@ runtime `registration_enabled` flag — when disabled, returns `403 registration
 { "email": "alice@example.com", "password": "long-enough", "display_name": "Alice" }
 ```
 
-`password` must be 8–1024 characters.
+`password` must pass the password policy (`services/password_policy.py`); otherwise `400 weak_password` with one of:
+"Password must be between 8 and 1024 characters", "Choose a less common password." (a bundled list of common
+passwords), or "Choose a password that does not contain your email or name." (the email's local part, or a part of
+the display name of four letters or more).
 
 **Response (201):** Same `{"user": ...}` shape as `/login`, plus a `session_id` cookie. The user starts with
 `email_verified: false`; verification email dispatch is best-effort and never fails the request.
 
-**Errors:** `400 invalid_body`, `400 missing_fields`, `400 weak_password`, `400 duplicate_email`,
+**Errors:** `400 invalid_body`, `400 missing_fields`, `400 weak_password`, `400 registration_failed` (any refusal by the service, a taken email included, with one
+message so register never reveals which emails exist),
 `403 registration_disabled`.
 
 ---
@@ -1798,7 +1811,8 @@ sent only if the address matches a real user and the email service is configured
 { "token": "...", "password": "new-password" }
 ```
 
-`password` must be 8–1024 characters.
+`password` must pass the same policy as registration, checked against the email and display name of the account the
+token names. The token is checked first, so a bad token gives `400 invalid_token` whatever the password.
 
 **Response (200):**
 
@@ -1806,7 +1820,8 @@ sent only if the address matches a real user and the email service is configured
 { "message": "Password has been reset successfully" }
 ```
 
-**Errors:** `400 invalid_body`, `400 missing_fields`, `400 weak_password`, `400 invalid_token`.
+**Errors:** `400 invalid_body`, `400 missing_fields`, `400 invalid_token`, `400 weak_password` (same three messages as
+registration).
 
 ---
 
@@ -1952,6 +1967,7 @@ List all users with stats (entry counts, last activity, etc.). The exact stat fi
    "is_admin": false,
    "is_active": true,
    "email_verified": true,
+   "is_demo": 0,
    "entry_count": 42,
    "last_entry_at": "2026-04-12"
   }
@@ -1963,7 +1979,9 @@ List all users with stats (entry counts, last activity, etc.). The exact stat fi
 
 ### PATCH /api/admin/users/{user_id}
 
-Update a user's role or active flag. Only `is_admin` and `is_active` are accepted; both must be booleans.
+Update a user's flags. Only `is_admin`, `is_active` and `is_demo` are accepted; each must be a boolean. An account is
+never both admin and demo: a body that would leave it so returns `400 invalid_field` ("An account cannot be both admin
+and demo"). The CLI equivalent for the demo flag is `uv run journal users set-demo --user-id N [--off]`.
 
 **Request body:**
 
@@ -1973,7 +1991,8 @@ Update a user's role or active flag. Only `is_admin` and `is_active` are accepte
 
 **Response (200):** `{"user": { ... }}` with the updated record.
 
-**Errors:** `400 invalid_body`, `400 invalid_field`, `400 missing_fields`, `404 not_found`.
+**Errors:** `400 invalid_body`, `400 invalid_field` (a non-boolean flag, or admin and demo together),
+`400 missing_fields` (none of the three flags), `404 not_found`.
 
 ---
 
@@ -2107,6 +2126,8 @@ Return all per-user preference key/value pairs for the authenticated user.
 { "preferences": { "pushover_user_key": "...", "notif_job_success_ingest_images": true } }
 ```
 
+A demo account never sees `pushover_user_key` or `pushover_app_token`.
+
 ---
 
 ### PATCH /api/users/me/preferences
@@ -2127,6 +2148,8 @@ values are any JSON-serialisable scalars/objects.
 - `400` — invalid JSON, body not an object, or a non-string key.
 - `403` — the body sets a preference key that is in the admin-only set (currently the admin-only notification
   topics defined by `journal.services.notifications.TOPICS`).
+- `403 demo_locked` — a demo account sent a key other than the appearance keys (`accent`, `dashboard_layout`,
+  `fitness_layout`, `entry_list_columns`, `job_list_columns`). Nothing in the body is written.
 
 ---
 

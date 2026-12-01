@@ -22,7 +22,8 @@ Each user has:
 - `is_admin` — admin flag (can manage other users)
 - `is_active` — account enabled/disabled by admin
 - `email_verified` — must be true before the user can access the app
-- `is_demo` — a shared demo login; see [Demo accounts](#demo-accounts). Never set together with `is_admin`.
+- `is_demo` — a shared demo login; see [Demo accounts](#demo-accounts). Never set together with `is_admin`: two
+  triggers on `users` (migration 0039) refuse the combination.
 
 ## Registration Flow
 
@@ -82,8 +83,9 @@ resets on successful login. Constants live in `src/journal/services/auth.py`
 the login, so a lockout would let one of them shut out the rest.
 
 Every failed login answers 401 with "Invalid email or password": unknown email, wrong password,
-locked account and disabled account alike. Login never reveals which emails exist; the real reason
-goes to the server log.
+locked account and disabled account alike. Every failure also spends one Argon2 verify, against a
+throwaway hash when there is no real one to check, so response time does not give the answer away
+either. Login never reveals which emails exist; the real reason goes to the server log.
 
 ## Rate Limiting
 
@@ -95,7 +97,9 @@ The client is the TCP peer, unless the peer is in `TRUSTED_PROXY_CIDRS` (default
 Docker's range, where the webapp's nginx lives): then it is the `X-Real-IP` header nginx sets. nginx
 takes the visitor's address from Cloudflare's `CF-Connecting-IP`, trusted only from the cloudflared
 host (`webapp/nginx.conf`). So each visitor behind the tunnel gets their own budget, and a LAN client
-calling `:8400` directly cannot choose its bucket by setting `X-Real-IP`.
+calling `:8400` directly cannot choose its bucket by setting `X-Real-IP`. An IPv6 client is keyed on
+its /64, so rotating addresses within one allocation does not reset the budget; an IPv4-mapped IPv6
+address counts as its IPv4 address.
 
 ## Demo Accounts
 
