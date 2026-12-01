@@ -45,4 +45,20 @@ describe('demo refresh store', () => {
     expect(store.refreshing).toBe(true)
     expect(store.checking).toBe(false)
   })
+
+  it('runs one check at a time', async () => {
+    let answer!: (v: unknown) => void
+    vi.mocked(apiFetch).mockImplementation(
+      () => new Promise((r) => (answer = r)),
+    )
+    const store = useDemoRefreshStore()
+
+    const first = store.check()
+    const second = store.check()
+    answer({ preferences: {} })
+    await Promise.all([first, second])
+
+    expect(apiFetch).toHaveBeenCalledTimes(1)
+    expect(reloadPage).toHaveBeenCalledTimes(1)
+  })
 })

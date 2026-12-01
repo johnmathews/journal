@@ -41,6 +41,16 @@ mockups, folded in from `d107088`. Tracking issue #65; run `manual-20261130T2235
   Each 401 reloaded the page, which repeated the calls: an endless reload loop (Playwright saw
   hundreds of `/api/jobs` 401s in 1.5 s). Fix: `expireSession()` reloads only when a user was
   signed in; otherwise the router goes to `/login?expired=1`, as before.
+- **From the code review (confirmed by red tests, then fixed):**
+  - a pronoun pick could end on the wrong value when an older save failed after a newer one
+    succeeded, and a slow first load could undo a pick (latest pick now wins);
+  - text typed while a context file was saving was thrown away;
+  - a failed starter button showed no error (the message went to the closed dialog);
+  - a failed load had no retry;
+  - the minute timer and Try again could run two probes and reload twice.
+- **Not changed from the review:** a reload cycle if W16 opened routes one at a time (the W16
+  contract closes all of a demo account's data routes together), and the delete button's
+  `bg-red-500` (the design system's Danger recipe, which has no token yet).
 - The login rate limiter (Stage B, W5) answered 429 after about five scripted sign-ins in a few
   minutes. That is the limiter working. Local screenshot runs need `AUTH_RATE_LIMIT_ENABLED=false`.
 
@@ -64,8 +74,6 @@ mockups, folded in from `d107088`. Tracking issue #65; run `manual-20261130T2235
 
 - **The server's 503 itself** is W16 (Stage E). Until then the refreshing page shows only when a
   test injects the 503.
-- **API Keys' empty-state text** still says "Generate one to get started" in a demo account, under
-  the lock line.
 
 ## 6. Verification
 
@@ -78,8 +86,9 @@ mockups, folded in from `d107088`. Tracking issue #65; run `manual-20261130T2235
   - SettingsView tabs and locks, 7;
   - sidebar and API Keys locks, 2;
   - banner, client 503, refresh store, refreshing page, App and layout, 10;
-  - the reload loop, 2.
-- Webapp: 2192 passed, branches 86.28% (`npm run test:coverage`). Lint, format, contract, icon,
+  - the reload loop, 2;
+  - the review fixes, 6, and the demo API Keys empty state, 1.
+- Webapp: 2199 passed, branches 86.29% (`npm run test:coverage`). Lint, format, contract, icon,
   token checks and the build pass. Design-system gate `--complete` passes.
 - **Seen running locally** (Playwright at 1280 and 390 px, light and dark):
   - a local demo account showed the strip, the locks and the read-only files;

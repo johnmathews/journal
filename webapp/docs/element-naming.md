@@ -67,6 +67,7 @@ expired keys in a closed section below). The form fields keep plain `id`s (`key-
 | `api-key-expired-<id>`      | "Expired <date>" in the Ended column                      |
 | `api-keys-generate`         | The Generate New Key button                               |
 | `api-keys-locked`           | The lock line, in a demo account                          |
+| `api-keys-empty`            | "No API keys" line, when the account has none             |
 
 ## 1.4 Sidebar brand and Settings → Appearance — key names
 
@@ -101,6 +102,8 @@ Added 2026-12-01 (Stage D of the demo-accounts run, W13 and W14):
 | `context-files-locked`           | The lock line, in a demo account                               |
 | `context-files-loading`          | The loading line                                               |
 | `context-files-load-error`       | The load failure                                               |
+| `context-files-retry`            | Try again after a load failure                                 |
+| `context-files-create-error`     | Why a starter file could not be added                          |
 | `context-file-row`               | One file's row                                                 |
 | `context-file-toggle`            | The row's header button, which opens and closes it             |
 | `context-file-editor`            | The open file's text box                                       |

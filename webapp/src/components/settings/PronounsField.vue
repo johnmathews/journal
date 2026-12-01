@@ -18,6 +18,9 @@ const saved = ref<Pronouns>('they')
 const picked = ref<Pronouns>('they')
 const justSaved = ref(false)
 const error = ref<string | null>(null)
+// Picks can overlap (arrow keys fire a change per press): only the latest
+// pick's answer counts, and the first load never undoes a pick.
+let latestPick = 0
 
 function asPronouns(value: unknown): Pronouns {
   return CHOICES.includes(value as Pronouns) ? (value as Pronouns) : 'they'
@@ -26,6 +29,7 @@ function asPronouns(value: unknown): Pronouns {
 onMounted(async () => {
   try {
     const { preferences } = await fetchPreferences()
+    if (latestPick > 0) return
     saved.value = asPronouns(preferences.author_pronouns)
     picked.value = saved.value
   } catch {
@@ -44,14 +48,17 @@ const sample = computed(
 )
 
 async function pick(value: Pronouns): Promise<void> {
+  const mine = ++latestPick
   picked.value = value
   justSaved.value = false
   error.value = null
   try {
     await updatePreferences({ author_pronouns: value })
+    if (mine !== latestPick) return
     saved.value = value
     justSaved.value = true
   } catch {
+    if (mine !== latestPick) return
     picked.value = saved.value
     error.value = 'Could not save your pronouns. Try again.'
   }

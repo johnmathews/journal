@@ -745,5 +745,29 @@ describe('ApiKeysView', () => {
         wrapper.find('[data-testid="api-key-revoke-1"]').attributes('disabled'),
       ).toBeDefined()
     })
+
+    it('does not tell a demo visitor to generate a key', async () => {
+      mockApiFetch.mockResolvedValueOnce({ items: [] })
+      const pinia = createPinia()
+      setActivePinia(pinia)
+      useAuthStore().user = {
+        id: 2,
+        email: 'pepys@demo.invalid',
+        display_name: 'Samuel Pepys',
+        is_admin: false,
+        is_active: true,
+        email_verified: true,
+        created_at: '2026-01-01T00:00:00Z',
+        updated_at: '2026-01-01T00:00:00Z',
+        is_demo: true,
+      }
+      const wrapper = mount(ApiKeysView, {
+        global: { plugins: [pinia, router] },
+      })
+      await flushPromises()
+
+      const empty = wrapper.find('[data-testid="api-keys-empty"]')
+      expect(empty.text()).toBe('No API keys.')
+    })
   })
 })

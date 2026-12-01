@@ -8,7 +8,9 @@ Vue 3 frontend for the Journal Analysis Tool. Displays journal entries, enables 
 src/
   api/                  — API client layer (fetch wrappers, typed endpoints)
   assets/               — Tailwind entry (main.css) and component classes (utility-patterns.css)
-  components/layout/    — Mosaic-derived shell: Sidebar, Header, ThemeToggle
+  components/           — Shared components (BaseModal, LockIcon, LockLine, …)
+  components/layout/    — Mosaic-derived shell: Sidebar, Header, ThemeToggle, DemoBanner
+  components/settings/  — The Settings tabs' panels (context files, pronouns, appearance, fitness)
   composables/          — Composition functions (useEntryEditor, etc.)
   layouts/              — DefaultLayout wraps Sidebar + Header + <slot/>
   router/               — Vue Router configuration

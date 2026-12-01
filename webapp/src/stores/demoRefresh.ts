@@ -22,6 +22,8 @@ export const useDemoRefreshStore = defineStore('demoRefresh', () => {
   }
 
   async function check(): Promise<void> {
+    // The minute timer and Try again can overlap: one probe, one reload.
+    if (checking.value) return
     checking.value = true
     try {
       await apiFetch(PROBE_PATH)

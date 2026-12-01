@@ -266,4 +266,44 @@ describe('ContextFilesSettings', () => {
       expect($(w, 'context-file-delete').attributes('disabled')).toBeDefined()
     })
   })
+
+  it('keeps text typed while a save is in flight', async () => {
+    mockList.mockResolvedValue(listing([file('people', 'a')]))
+    let finish!: (v: unknown) => void
+    mockSave.mockImplementation(() => new Promise((r) => (finish = r)))
+    const w = await mountIt()
+
+    await $(w, 'context-file-editor').setValue('ab')
+    await $(w, 'context-file-save').trigger('click')
+    await $(w, 'context-file-editor').setValue('abc')
+    finish(file('people', 'ab'))
+    await flushPromises()
+
+    expect(
+      ($(w, 'context-file-editor').element as HTMLTextAreaElement).value,
+    ).toBe('abc')
+    expect($(w, 'context-file-save').attributes('disabled')).toBeUndefined()
+  })
+
+  it('says why a starter file could not be added', async () => {
+    mockList.mockResolvedValue(listing([]))
+    mockSave.mockRejectedValue(new Error('Network down'))
+    const w = await mountIt()
+
+    await $(w, 'context-files-starter-places').trigger('click')
+    await flushPromises()
+
+    expect($(w, 'context-files-create-error').text()).toContain('Network down')
+  })
+
+  it('loads again from Try again after a failure', async () => {
+    mockList.mockRejectedValueOnce(new Error('Network down'))
+    mockList.mockResolvedValueOnce(listing([file('people', 'a')]))
+    const w = await mountIt()
+
+    await $(w, 'context-files-retry').trigger('click')
+    await flushPromises()
+
+    expect(w.findAll('[data-testid="context-file-row"]')).toHaveLength(1)
+  })
 })

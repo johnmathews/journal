@@ -58,7 +58,8 @@ There is no `src/api/auth.ts` module — auth-related endpoints are called via
   (the server returns them too) sit in a closed "Revoked and expired (N)" section whose "Ended" column shows
   "Revoked <date>" or "Expired <date>". After a revoke the page re-reads the list, so the key moves there. The page is
   `max-w-6xl` with a one-line explanation under the heading; with no working key the main table reads "No working
-  keys. Generate one to connect a client." Element names: [element-naming.md §1.3](element-naming.md).
+  keys. Generate one to connect a client." In a demo account Generate and Revoke are disabled under a lock line
+  ([Demo accounts](#demo-accounts)). Element names: [element-naming.md §1.3](element-naming.md).
 
 ### Conditional Layout (`src/App.vue`)
 

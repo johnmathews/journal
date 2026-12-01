@@ -355,8 +355,15 @@ function formatDate(dateStr: string | null): string {
       </div>
 
       <div v-else-if="keys.length === 0" class="p-8 text-center">
-        <p class="text-sm text-gray-600 dark:text-gray-300">
-          No API keys yet. Generate one to get started.
+        <p
+          class="text-sm text-gray-600 dark:text-gray-300"
+          data-testid="api-keys-empty"
+        >
+          {{
+            isDemo
+              ? 'No API keys.'
+              : 'No API keys yet. Generate one to get started.'
+          }}
         </p>
       </div>
 

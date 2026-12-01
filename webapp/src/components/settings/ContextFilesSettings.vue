@@ -100,9 +100,11 @@ function messageOf(e: unknown): string {
 async function saveFile(name: string): Promise<void> {
   if (locked.value || isOver(name) || !isChanged(name)) return
   saving.value = true
+  const sent = draftOf(name)
   try {
-    await store.save(name, draftOf(name))
-    delete drafts[name]
+    await store.save(name, sent)
+    // Keep anything typed while the save was in flight.
+    if (drafts[name] === sent) delete drafts[name]
     savedName.value = name
   } catch (e) {
     errors[name] = messageOf(e)
@@ -116,6 +118,8 @@ async function saveFile(name: string): Promise<void> {
 const addOpen = ref(false)
 const newName = ref('')
 const nameError = ref<string | null>(null)
+// A starter button's failure: shown on the empty state, not the dialog.
+const createError = ref<string | null>(null)
 const adding = ref(false)
 
 function openAdd(): void {
@@ -126,16 +130,27 @@ function openAdd(): void {
 
 async function create(name: string): Promise<boolean> {
   adding.value = true
+  createError.value = null
   try {
     await store.save(name, '')
     openName.value = name
     return true
   } catch (e) {
     nameError.value = messageOf(e)
+    createError.value = messageOf(e)
     return false
   } finally {
     adding.value = false
   }
+}
+
+async function addStarter(name: string): Promise<void> {
+  await create(name)
+}
+
+async function reload(): Promise<void> {
+  await store.load()
+  openName.value = files.value[0]?.name ?? null
 }
 
 async function confirmAdd(): Promise<void> {
@@ -189,13 +204,20 @@ async function confirmDelete(): Promise<void> {
 
 <template>
   <div data-testid="context-files-settings">
-    <p
-      v-if="store.loadError"
-      class="text-sm text-error-ink"
-      data-testid="context-files-load-error"
-    >
-      Could not load your context files: {{ store.loadError }}
-    </p>
+    <div v-if="store.loadError" class="space-y-2">
+      <p class="text-sm text-error-ink" data-testid="context-files-load-error">
+        Could not load your context files: {{ store.loadError }}
+      </p>
+      <button
+        type="button"
+        :class="BTN_SECONDARY"
+        :disabled="store.loading"
+        data-testid="context-files-retry"
+        @click="reload"
+      >
+        Try again
+      </button>
+    </div>
 
     <p
       v-else-if="!store.loaded"
@@ -242,11 +264,19 @@ async function confirmDelete(): Promise<void> {
             :class="BTN_SECONDARY"
             :disabled="locked || adding"
             :data-testid="`context-files-starter-${starter}`"
-            @click="create(starter)"
+            @click="addStarter(starter)"
           >
             {{ starter }}
           </button>
         </div>
+        <p
+          v-if="createError"
+          class="text-sm text-error-ink"
+          role="alert"
+          data-testid="context-files-create-error"
+        >
+          {{ createError }}
+        </p>
         <p class="text-xs">
           Plain text or Markdown, up to {{ formatKb(maxFileBytes) }} a file and
           {{ formatKb(maxAccountBytes) }} in all.

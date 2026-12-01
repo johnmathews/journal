@@ -97,4 +97,39 @@ describe('PronounsField', () => {
     }
     expect(radio(w, 'he').element.checked).toBe(true)
   })
+
+  it('lets the latest pick win when an older save fails late', async () => {
+    let failFirst!: (e: Error) => void
+    mockUpdate
+      .mockImplementationOnce(
+        () => new Promise((_, reject) => (failFirst = reject)),
+      )
+      .mockResolvedValueOnce({ preferences: { author_pronouns: 'he' } })
+    const w = await mountIt({ author_pronouns: 'they' })
+
+    await radio(w, 'she').setValue(true)
+    await radio(w, 'he').setValue(true)
+    await flushPromises()
+    failFirst(new Error('offline'))
+    await flushPromises()
+
+    expect(radio(w, 'he').element.checked).toBe(true)
+    expect(w.find('[data-testid="pronouns-error"]').exists()).toBe(false)
+  })
+
+  it('does not let a slow first load undo a pick', async () => {
+    let answer!: (v: unknown) => void
+    mockFetch.mockImplementation(() => new Promise((r) => (answer = r)))
+    mockUpdate.mockResolvedValue({ preferences: { author_pronouns: 'he' } })
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const w = mount(PronounsField, { global: { plugins: [pinia] } })
+
+    await radio(w, 'he').setValue(true)
+    await flushPromises()
+    answer({ preferences: { author_pronouns: 'she' } })
+    await flushPromises()
+
+    expect(radio(w, 'he').element.checked).toBe(true)
+  })
 })
