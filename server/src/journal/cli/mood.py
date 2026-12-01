@@ -41,6 +41,8 @@ def cmd_backfill_mood(args: argparse.Namespace, config: Config) -> None:
     - ``--dry-run``: count what would change without making any
       network or DB writes.
     - ``--start-date`` / ``--end-date``: ISO-8601 window (inclusive).
+    - ``--user-id``: only that user's entries. Required with
+      ``--prune-retired`` (facets are per user; finding F7).
 
     The CLI prints an estimated cost using public Sonnet-4.5 pricing
     so the user can decide whether to proceed on a large corpus.
@@ -77,15 +79,20 @@ def cmd_backfill_mood(args: argparse.Namespace, config: Config) -> None:
     if args.dry_run:
         print("Dry run: no scoring or writes will occur.")
 
-    result = backfill_mood_scores(
-        repository=repo,
-        mood_scoring=service,
-        mode=mode,
-        start_date=args.start_date,
-        end_date=args.end_date,
-        prune_retired=args.prune_retired,
-        dry_run=args.dry_run,
-    )
+    try:
+        result = backfill_mood_scores(
+            repository=repo,
+            mood_scoring=service,
+            mode=mode,
+            start_date=args.start_date,
+            end_date=args.end_date,
+            prune_retired=args.prune_retired,
+            dry_run=args.dry_run,
+            user_id=args.user_id,
+        )
+    except ValueError as e:
+        print(f"Error: {e}", file=sys.stderr)
+        sys.exit(1)
 
     prefix = "[dry-run] " if result.dry_run else ""
     print(f"{prefix}Scored:          {result.scored}")

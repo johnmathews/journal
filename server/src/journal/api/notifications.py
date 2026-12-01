@@ -15,6 +15,7 @@ from starlette.responses import JSONResponse
 
 from journal.api._handler import JsonBody, handler
 from journal.auth import get_authenticated_user
+from journal.services.notifications import NO_CREDENTIALS_ERROR
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -121,7 +122,7 @@ def register_notifications_routes(
             return JSONResponse({"error": "Notification service not configured"}, status_code=503)
 
         result = notif.send_test_notification(user.user_id)
-        if not result.sent and result.error == "No Pushover credentials configured":
+        if not result.sent and result.error == NO_CREDENTIALS_ERROR:
             return JSONResponse(
                 {"sent": False, "error": result.error}, status_code=400,
             )

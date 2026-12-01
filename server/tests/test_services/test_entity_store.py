@@ -68,7 +68,8 @@ class TestEntityCreation:
         self, store: SQLiteEntityStore
     ) -> None:
         entity = store.create_entity(
-            "person", "Atlas", "a dog", "2026-03-22"
+            "person", "Atlas", "a dog", "2026-03-22",
+            user_id=1,
         )
         assert entity.id > 0
         assert entity.canonical_name == "Atlas"
@@ -83,7 +84,7 @@ class TestEntityCreation:
     def test_get_entity_by_name_case_insensitive(
         self, store: SQLiteEntityStore
     ) -> None:
-        entity = store.create_entity("person", "Atlas", "", "2026-01-01")
+        entity = store.create_entity("person", "Atlas", "", "2026-01-01", user_id=1)
         assert store.get_entity_by_name("atlas", "person") is not None
         assert store.get_entity_by_name("ATLAS", "person") is not None
         assert store.get_entity_by_name("Atlas", "person") is not None
@@ -94,15 +95,15 @@ class TestEntityCreation:
     def test_unique_by_type_and_name(
         self, store: SQLiteEntityStore
     ) -> None:
-        store.create_entity("person", "Atlas", "", "2026-01-01")
+        store.create_entity("person", "Atlas", "", "2026-01-01", user_id=1)
         with pytest.raises(sqlite3.IntegrityError):
-            store.create_entity("person", "Atlas", "", "2026-01-02")
+            store.create_entity("person", "Atlas", "", "2026-01-02", user_id=1)
 
     def test_same_name_different_types_allowed(
         self, store: SQLiteEntityStore
     ) -> None:
-        p = store.create_entity("person", "Atlas", "", "2026-01-01")
-        t = store.create_entity("topic", "Atlas", "", "2026-01-01")
+        p = store.create_entity("person", "Atlas", "", "2026-01-01", user_id=1)
+        t = store.create_entity("topic", "Atlas", "", "2026-01-01", user_id=1)
         assert p.id != t.id
 
 
@@ -111,7 +112,8 @@ class TestAliases:
         self, store: SQLiteEntityStore
     ) -> None:
         entity = store.create_entity(
-            "person", "Atlas Wong", "", "2026-01-01"
+            "person", "Atlas Wong", "", "2026-01-01",
+            user_id=1,
         )
         store.add_alias(entity.id, "Atlas")
         store.add_alias(entity.id, "A. Wong")
@@ -124,7 +126,7 @@ class TestAliases:
     def test_add_alias_is_idempotent(
         self, store: SQLiteEntityStore
     ) -> None:
-        entity = store.create_entity("person", "Atlas", "", "2026-01-01")
+        entity = store.create_entity("person", "Atlas", "", "2026-01-01", user_id=1)
         store.add_alias(entity.id, "atlas")
         store.add_alias(entity.id, "Atlas")  # normalises to same
         refetched = store.get_entity(entity.id)
@@ -134,8 +136,8 @@ class TestAliases:
     def test_find_by_alias_respects_type(
         self, store: SQLiteEntityStore
     ) -> None:
-        person = store.create_entity("person", "Atlas Wong", "", "2026-01-01")
-        topic = store.create_entity("topic", "Atlas", "", "2026-01-01")
+        person = store.create_entity("person", "Atlas Wong", "", "2026-01-01", user_id=1)
+        topic = store.create_entity("topic", "Atlas", "", "2026-01-01", user_id=1)
         store.add_alias(person.id, "Atlas")
 
         assert (
@@ -149,7 +151,7 @@ class TestAliases:
     def test_remove_alias_removes_existing(
         self, store: SQLiteEntityStore
     ) -> None:
-        entity = store.create_entity("person", "Atlas", "", "2026-01-01")
+        entity = store.create_entity("person", "Atlas", "", "2026-01-01", user_id=1)
         store.add_alias(entity.id, "Atlas")
         store.add_alias(entity.id, "Wong")
 
@@ -162,7 +164,7 @@ class TestAliases:
     def test_remove_alias_is_case_insensitive(
         self, store: SQLiteEntityStore
     ) -> None:
-        entity = store.create_entity("person", "Atlas", "", "2026-01-01")
+        entity = store.create_entity("person", "Atlas", "", "2026-01-01", user_id=1)
         store.add_alias(entity.id, "Atlas")
         # Stored normalised as "atlas"; remove with different casing.
         assert store.remove_alias(entity.id, "ATLAS") is True
@@ -170,13 +172,13 @@ class TestAliases:
     def test_remove_alias_missing_returns_false(
         self, store: SQLiteEntityStore
     ) -> None:
-        entity = store.create_entity("person", "Atlas", "", "2026-01-01")
+        entity = store.create_entity("person", "Atlas", "", "2026-01-01", user_id=1)
         assert store.remove_alias(entity.id, "nonexistent") is False
 
     def test_remove_alias_empty_returns_false(
         self, store: SQLiteEntityStore
     ) -> None:
-        entity = store.create_entity("person", "Atlas", "", "2026-01-01")
+        entity = store.create_entity("person", "Atlas", "", "2026-01-01", user_id=1)
         assert store.remove_alias(entity.id, "   ") is False
 
     def test_find_entity_by_alias_for_user_returns_match(
@@ -231,7 +233,7 @@ class TestAliases:
     def test_find_entity_by_alias_for_user_empty_returns_none(
         self, store: SQLiteEntityStore
     ) -> None:
-        store.create_entity("person", "Atlas", "", "2026-01-01")
+        store.create_entity("person", "Atlas", "", "2026-01-01", user_id=1)
         assert store.find_entity_by_alias_for_user("   ", user_id=1) is None
 
 
@@ -239,13 +241,13 @@ class TestEmbeddings:
     def test_embedding_initially_none(
         self, store: SQLiteEntityStore
     ) -> None:
-        entity = store.create_entity("person", "Atlas", "", "2026-01-01")
+        entity = store.create_entity("person", "Atlas", "", "2026-01-01", user_id=1)
         assert store.get_entity_embedding(entity.id) is None
 
     def test_set_get_embedding_round_trip(
         self, store: SQLiteEntityStore
     ) -> None:
-        entity = store.create_entity("person", "Atlas", "", "2026-01-01")
+        entity = store.create_entity("person", "Atlas", "", "2026-01-01", user_id=1)
         vec = [0.1, 0.2, -0.3, 0.4]
         store.set_entity_embedding(entity.id, vec)
         fetched = store.get_entity_embedding(entity.id)
@@ -257,9 +259,9 @@ class TestEmbeddings:
     def test_list_entities_of_type_with_embeddings(
         self, store: SQLiteEntityStore
     ) -> None:
-        atlas = store.create_entity("person", "Atlas", "", "2026-01-01")
-        store.create_entity("person", "Without embedding", "", "2026-01-01")
-        vienna = store.create_entity("place", "Vienna", "", "2026-01-01")
+        atlas = store.create_entity("person", "Atlas", "", "2026-01-01", user_id=1)
+        store.create_entity("person", "Without embedding", "", "2026-01-01", user_id=1)
+        vienna = store.create_entity("place", "Vienna", "", "2026-01-01", user_id=1)
         store.set_entity_embedding(atlas.id, [0.1, 0.2, 0.3])
         store.set_entity_embedding(vienna.id, [0.9, 0.1, 0.0])
 
@@ -273,9 +275,9 @@ class TestListing:
     def test_list_entities_all_types(
         self, store: SQLiteEntityStore
     ) -> None:
-        store.create_entity("person", "Atlas", "", "2026-01-01")
-        store.create_entity("place", "Vienna", "", "2026-01-01")
-        store.create_entity("topic", "Work", "", "2026-01-01")
+        store.create_entity("person", "Atlas", "", "2026-01-01", user_id=1)
+        store.create_entity("place", "Vienna", "", "2026-01-01", user_id=1)
+        store.create_entity("topic", "Work", "", "2026-01-01", user_id=1)
 
         all_entities = store.list_entities(limit=50)
         assert len(all_entities) == 3
@@ -287,8 +289,8 @@ class TestListing:
     def test_list_entities_filter_by_type(
         self, store: SQLiteEntityStore
     ) -> None:
-        store.create_entity("person", "Atlas", "", "2026-01-01")
-        store.create_entity("place", "Vienna", "", "2026-01-01")
+        store.create_entity("person", "Atlas", "", "2026-01-01", user_id=1)
+        store.create_entity("place", "Vienna", "", "2026-01-01", user_id=1)
         persons = store.list_entities(entity_type="person")
         assert len(persons) == 1
         assert persons[0].canonical_name == "Atlas"
@@ -297,7 +299,7 @@ class TestListing:
         self, store: SQLiteEntityStore
     ) -> None:
         for i in range(5):
-            store.create_entity("person", f"Person{i}", "", "2026-01-01")
+            store.create_entity("person", f"Person{i}", "", "2026-01-01", user_id=1)
         first = store.list_entities(limit=2, offset=0)
         second = store.list_entities(limit=2, offset=2)
         assert len(first) == 2
@@ -309,8 +311,8 @@ class TestListing:
         store: SQLiteEntityStore,
         sample_entry_id: int,
     ) -> None:
-        atlas = store.create_entity("person", "Atlas", "", "2026-03-22")
-        vienna = store.create_entity("place", "Vienna", "", "2026-03-22")
+        atlas = store.create_entity("person", "Atlas", "", "2026-03-22", user_id=1)
+        vienna = store.create_entity("place", "Vienna", "", "2026-03-22", user_id=1)
         store.create_mention(atlas.id, sample_entry_id, "Atlas", 0.9, "run1")
         store.create_mention(atlas.id, sample_entry_id, "Atlas", 0.8, "run1")
         store.create_mention(vienna.id, sample_entry_id, "Vienna", 0.9, "run1")
@@ -324,8 +326,8 @@ class TestListing:
         self, store: SQLiteEntityStore
     ) -> None:
         assert store.count_entities() == 0
-        store.create_entity("person", "Atlas", "", "2026-01-01")
-        store.create_entity("place", "Vienna", "", "2026-01-01")
+        store.create_entity("person", "Atlas", "", "2026-01-01", user_id=1)
+        store.create_entity("place", "Vienna", "", "2026-01-01", user_id=1)
         assert store.count_entities() == 2
         assert store.count_entities("person") == 1
 
@@ -336,7 +338,7 @@ class TestMentions:
         store: SQLiteEntityStore,
         sample_entry_id: int,
     ) -> None:
-        atlas = store.create_entity("person", "Atlas", "", "2026-03-22")
+        atlas = store.create_entity("person", "Atlas", "", "2026-03-22", user_id=1)
         m = store.create_mention(
             atlas.id, sample_entry_id, "Atlas and I", 0.95, "run-1"
         )
@@ -353,7 +355,7 @@ class TestMentions:
         store: SQLiteEntityStore,
         sample_entry_id: int,
     ) -> None:
-        entity = store.create_entity("person", "Atlas", "", "2026-03-22")
+        entity = store.create_entity("person", "Atlas", "", "2026-03-22", user_id=1)
         mention = store.create_mention(
             entity_id=entity.id,
             entry_id=sample_entry_id,
@@ -373,7 +375,7 @@ class TestMentions:
         store: SQLiteEntityStore,
         sample_entry_id: int,
     ) -> None:
-        entity = store.create_entity("person", "Atlas", "", "2026-03-22")
+        entity = store.create_entity("person", "Atlas", "", "2026-03-22", user_id=1)
         mention = store.create_mention(
             entity_id=entity.id,
             entry_id=sample_entry_id,
@@ -390,7 +392,7 @@ class TestMentions:
     ) -> None:
         e1 = repo.create_entry("2026-03-22", "photo", "first", 1).id
         e2 = repo.create_entry("2026-03-23", "photo", "second", 1).id
-        atlas = store.create_entity("person", "Atlas", "", "2026-03-22")
+        atlas = store.create_entity("person", "Atlas", "", "2026-03-22", user_id=1)
         store.create_mention(atlas.id, e1, "Atlas", 0.9, "run1")
         store.create_mention(atlas.id, e2, "Atlas", 0.9, "run1")
 
@@ -407,8 +409,8 @@ class TestRelationships:
         store: SQLiteEntityStore,
         sample_entry_id: int,
     ) -> None:
-        atlas = store.create_entity("person", "Atlas", "", "2026-03-22")
-        vienna = store.create_entity("place", "Vienna", "", "2026-03-22")
+        atlas = store.create_entity("person", "Atlas", "", "2026-03-22", user_id=1)
+        vienna = store.create_entity("place", "Vienna", "", "2026-03-22", user_id=1)
         store.create_relationship(
             subject_id=atlas.id,
             predicate="visited",
@@ -432,8 +434,8 @@ class TestRelationships:
         store: SQLiteEntityStore,
         sample_entry_id: int,
     ) -> None:
-        a = store.create_entity("person", "Atlas", "", "2026-03-22")
-        v = store.create_entity("place", "Vienna", "", "2026-03-22")
+        a = store.create_entity("person", "Atlas", "", "2026-03-22", user_id=1)
+        v = store.create_entity("place", "Vienna", "", "2026-03-22", user_id=1)
         store.create_relationship(
             subject_id=a.id,
             predicate="visited",
@@ -491,8 +493,8 @@ class TestGetEntitiesForEntry:
         store: SQLiteEntityStore,
         sample_entry_id: int,
     ) -> None:
-        a = store.create_entity("person", "Atlas", "", "2026-03-22")
-        v = store.create_entity("place", "Vienna", "", "2026-03-22")
+        a = store.create_entity("person", "Atlas", "", "2026-03-22", user_id=1)
+        v = store.create_entity("place", "Vienna", "", "2026-03-22", user_id=1)
         store.create_mention(a.id, sample_entry_id, "Atlas", 0.9, "r1")
         store.create_mention(a.id, sample_entry_id, "Atlas again", 0.8, "r1")
         store.create_mention(v.id, sample_entry_id, "Vienna", 0.9, "r1")
@@ -503,7 +505,7 @@ class TestGetEntitiesForEntry:
 
 class TestUpdateEntity:
     def test_update_canonical_name(self, store: SQLiteEntityStore) -> None:
-        entity = store.create_entity("person", "Lizzie", "", "2026-01-01")
+        entity = store.create_entity("person", "Lizzie", "", "2026-01-01", user_id=1)
         updated = store.update_entity(entity.id, canonical_name="Lizzie Extance")
         assert updated.canonical_name == "Lizzie Extance"
         assert updated.entity_type == "person"
@@ -512,17 +514,17 @@ class TestUpdateEntity:
         assert fetched.canonical_name == "Lizzie Extance"
 
     def test_update_entity_type(self, store: SQLiteEntityStore) -> None:
-        entity = store.create_entity("other", "Monday", "", "2026-01-01")
+        entity = store.create_entity("other", "Monday", "", "2026-01-01", user_id=1)
         updated = store.update_entity(entity.id, entity_type="activity")
         assert updated.entity_type == "activity"
 
     def test_update_description(self, store: SQLiteEntityStore) -> None:
-        entity = store.create_entity("person", "Atlas", "", "2026-01-01")
+        entity = store.create_entity("person", "Atlas", "", "2026-01-01", user_id=1)
         updated = store.update_entity(entity.id, description="a beloved dog")
         assert updated.description == "a beloved dog"
 
     def test_update_multiple_fields(self, store: SQLiteEntityStore) -> None:
-        entity = store.create_entity("other", "Gym", "", "2026-01-01")
+        entity = store.create_entity("other", "Gym", "", "2026-01-01", user_id=1)
         updated = store.update_entity(
             entity.id, canonical_name="Gym session", entity_type="activity"
         )
@@ -534,7 +536,7 @@ class TestUpdateEntity:
     def test_update_no_fields_returns_unchanged(
         self, store: SQLiteEntityStore
     ) -> None:
-        entity = store.create_entity("person", "Atlas", "", "2026-01-01")
+        entity = store.create_entity("person", "Atlas", "", "2026-01-01", user_id=1)
         result = store.update_entity(entity.id)
         assert result.canonical_name == "Atlas"
 
@@ -543,7 +545,7 @@ class TestUpdateEntity:
             store.update_entity(9999, canonical_name="Ghost")
 
     def test_update_sets_updated_at(self, store: SQLiteEntityStore) -> None:
-        entity = store.create_entity("person", "Atlas", "", "2026-01-01")
+        entity = store.create_entity("person", "Atlas", "", "2026-01-01", user_id=1)
         original_updated_at = entity.updated_at
         updated = store.update_entity(entity.id, description="new desc")
         assert updated.updated_at >= original_updated_at
@@ -554,7 +556,7 @@ class TestUpdateEntity:
         """Manual edits via the admin UI must not be able to reintroduce
         the same casing drift the backfill cleaned up. ``update_entity``
         runs ``smart_title_case`` on the new name just like ``create_entity``."""
-        entity = store.create_entity("activity", "Running", "", "2026-01-01")
+        entity = store.create_entity("activity", "Running", "", "2026-01-01", user_id=1)
         updated = store.update_entity(entity.id, canonical_name="running")
         assert updated.canonical_name == "Running"
 
@@ -564,6 +566,7 @@ class TestUpdateEntity:
         """Exceptions table is consulted on update too."""
         entity = store_with_exceptions.create_entity(
             "topic", "Kubernetes", "", "2026-01-01",
+            user_id=1,
         )
         updated = store_with_exceptions.update_entity(
             entity.id, canonical_name="github",
@@ -573,7 +576,7 @@ class TestUpdateEntity:
 
 class TestDeleteEntity:
     def test_delete_entity(self, store: SQLiteEntityStore) -> None:
-        entity = store.create_entity("person", "Noise", "", "2026-01-01")
+        entity = store.create_entity("person", "Noise", "", "2026-01-01", user_id=1)
         store.delete_entity(entity.id)
         assert store.get_entity(entity.id) is None
         assert store.count_entities() == 0
@@ -581,7 +584,7 @@ class TestDeleteEntity:
     def test_delete_cascades_mentions(
         self, store: SQLiteEntityStore, sample_entry_id: int
     ) -> None:
-        entity = store.create_entity("person", "Noise", "", "2026-01-01")
+        entity = store.create_entity("person", "Noise", "", "2026-01-01", user_id=1)
         store.create_mention(entity.id, sample_entry_id, "noise", 0.5, "r1")
         store.delete_entity(entity.id)
         assert store.get_mentions_for_entry(sample_entry_id) == []
@@ -589,8 +592,8 @@ class TestDeleteEntity:
     def test_delete_cascades_relationships(
         self, store: SQLiteEntityStore, sample_entry_id: int
     ) -> None:
-        a = store.create_entity("person", "A", "", "2026-01-01")
-        b = store.create_entity("person", "B", "", "2026-01-01")
+        a = store.create_entity("person", "A", "", "2026-01-01", user_id=1)
+        b = store.create_entity("person", "B", "", "2026-01-01", user_id=1)
         store.create_relationship(a.id, "knows", b.id, "q", sample_entry_id, 0.9, "r1")
         store.delete_entity(a.id)
         assert store.get_relationships_for_entry(sample_entry_id) == []
@@ -598,7 +601,7 @@ class TestDeleteEntity:
     def test_delete_cascades_aliases(
         self, store: SQLiteEntityStore, db_conn: sqlite3.Connection
     ) -> None:
-        entity = store.create_entity("person", "Liz", "", "2026-01-01")
+        entity = store.create_entity("person", "Liz", "", "2026-01-01", user_id=1)
         store.add_alias(entity.id, "lizzie")
         store.delete_entity(entity.id)
         row = db_conn.execute(
@@ -616,7 +619,7 @@ class TestDeleteOrphanedEntities:
     def test_deletes_entity_with_no_mentions(
         self, store: SQLiteEntityStore
     ) -> None:
-        entity = store.create_entity("person", "Ghost", "", "2026-01-01")
+        entity = store.create_entity("person", "Ghost", "", "2026-01-01", user_id=1)
         deleted = store.delete_orphaned_entities([entity.id])
         assert deleted == 1
         assert store.get_entity(entity.id) is None
@@ -624,7 +627,7 @@ class TestDeleteOrphanedEntities:
     def test_keeps_entity_with_mentions(
         self, store: SQLiteEntityStore, sample_entry_id: int
     ) -> None:
-        entity = store.create_entity("person", "Atlas", "", "2026-01-01")
+        entity = store.create_entity("person", "Atlas", "", "2026-01-01", user_id=1)
         store.create_mention(entity.id, sample_entry_id, "Atlas", 0.9, "r1")
         deleted = store.delete_orphaned_entities([entity.id])
         assert deleted == 0
@@ -633,8 +636,8 @@ class TestDeleteOrphanedEntities:
     def test_mixed_orphans_and_mentioned(
         self, store: SQLiteEntityStore, sample_entry_id: int
     ) -> None:
-        orphan = store.create_entity("person", "Ghost", "", "2026-01-01")
-        alive = store.create_entity("place", "Vienna", "", "2026-01-01")
+        orphan = store.create_entity("person", "Ghost", "", "2026-01-01", user_id=1)
+        alive = store.create_entity("place", "Vienna", "", "2026-01-01", user_id=1)
         store.create_mention(alive.id, sample_entry_id, "Vienna", 0.9, "r1")
         deleted = store.delete_orphaned_entities([orphan.id, alive.id])
         assert deleted == 1
@@ -649,8 +652,8 @@ class TestDeleteOrphanedEntities:
         self, store: SQLiteEntityStore, sample_entry_id: int,
         db_conn: sqlite3.Connection,
     ) -> None:
-        orphan = store.create_entity("person", "Ghost", "", "2026-01-01")
-        other = store.create_entity("place", "Nowhere", "", "2026-01-01")
+        orphan = store.create_entity("person", "Ghost", "", "2026-01-01", user_id=1)
+        other = store.create_entity("place", "Nowhere", "", "2026-01-01", user_id=1)
         store.add_alias(orphan.id, "phantom")
         store.create_mention(other.id, sample_entry_id, "Nowhere", 0.9, "r1")
         store.create_relationship(
@@ -670,8 +673,8 @@ class TestMergeEntities:
     def test_basic_merge(
         self, store: SQLiteEntityStore, sample_entry_id: int
     ) -> None:
-        a = store.create_entity("person", "Vienna's aunt", "", "2026-01-01")
-        b = store.create_entity("person", "Lizzie Extance", "", "2026-01-01")
+        a = store.create_entity("person", "Vienna's aunt", "", "2026-01-01", user_id=1)
+        b = store.create_entity("person", "Lizzie Extance", "", "2026-01-01", user_id=1)
         store.create_mention(a.id, sample_entry_id, "Vienna's aunt", 0.9, "r1")
         store.create_mention(b.id, sample_entry_id, "Lizzie", 0.9, "r1")
 
@@ -693,9 +696,9 @@ class TestMergeEntities:
     def test_merge_reassigns_relationships(
         self, store: SQLiteEntityStore, sample_entry_id: int
     ) -> None:
-        a = store.create_entity("person", "A", "", "2026-01-01")
-        b = store.create_entity("person", "B", "", "2026-01-01")
-        c = store.create_entity("place", "Park", "", "2026-01-01")
+        a = store.create_entity("person", "A", "", "2026-01-01", user_id=1)
+        b = store.create_entity("person", "B", "", "2026-01-01", user_id=1)
+        c = store.create_entity("place", "Park", "", "2026-01-01", user_id=1)
         # A -> Park, Park -> A
         store.create_relationship(a.id, "visited", c.id, "q", sample_entry_id, 0.9, "r1")
         store.create_relationship(c.id, "near", a.id, "q", sample_entry_id, 0.8, "r1")
@@ -712,9 +715,9 @@ class TestMergeEntities:
     def test_merge_multiple_absorbed(
         self, store: SQLiteEntityStore, sample_entry_id: int
     ) -> None:
-        survivor = store.create_entity("person", "Lizzie Extance", "", "2026-01-01")
-        a = store.create_entity("person", "Vienna's aunt", "", "2026-01-01")
-        b = store.create_entity("person", "My sister", "", "2026-01-01")
+        survivor = store.create_entity("person", "Lizzie Extance", "", "2026-01-01", user_id=1)
+        a = store.create_entity("person", "Vienna's aunt", "", "2026-01-01", user_id=1)
+        b = store.create_entity("person", "My sister", "", "2026-01-01", user_id=1)
         store.create_mention(a.id, sample_entry_id, "aunt", 0.9, "r1")
         store.create_mention(b.id, sample_entry_id, "sister", 0.9, "r1")
 
@@ -728,9 +731,9 @@ class TestMergeEntities:
     def test_merge_preserves_merge_history(
         self, store: SQLiteEntityStore, sample_entry_id: int
     ) -> None:
-        a = store.create_entity("person", "Old Name", "old desc", "2026-01-01")
+        a = store.create_entity("person", "Old Name", "old desc", "2026-01-01", user_id=1)
         store.add_alias(a.id, "alias1")
-        b = store.create_entity("person", "New Name", "", "2026-01-01")
+        b = store.create_entity("person", "New Name", "", "2026-01-01", user_id=1)
         store.merge_entities(b.id, [a.id])
 
         history = store.get_merge_history(b.id)
@@ -750,9 +753,9 @@ class TestMergeEntities:
     ) -> None:
         # Quarantine is preserved through merge so the audit trail of *why*
         # an entity was quarantined survives the row deletion.
-        a = store.create_entity("person", "Hallucinated", "", "2026-01-01")
+        a = store.create_entity("person", "Hallucinated", "", "2026-01-01", user_id=1)
         store.quarantine_entity(a.id, reason="canonical not in any quote")
-        survivor = store.create_entity("person", "Clean", "", "2026-01-01")
+        survivor = store.create_entity("person", "Clean", "", "2026-01-01", user_id=1)
         store.merge_entities(survivor.id, [a.id])
 
         history = store.get_merge_history(survivor.id)
@@ -765,7 +768,7 @@ class TestMergeEntities:
         assert history[0]["absorbed_quarantined_at"] != ""
 
     def test_merge_into_self_raises(self, store: SQLiteEntityStore) -> None:
-        a = store.create_entity("person", "A", "", "2026-01-01")
+        a = store.create_entity("person", "A", "", "2026-01-01", user_id=1)
         with pytest.raises(ValueError, match="Cannot merge entity into itself"):
             store.merge_entities(a.id, [a.id])
 
@@ -778,7 +781,7 @@ class TestMergeEntities:
     def test_merge_nonexistent_absorbed_raises(
         self, store: SQLiteEntityStore
     ) -> None:
-        a = store.create_entity("person", "A", "", "2026-01-01")
+        a = store.create_entity("person", "A", "", "2026-01-01", user_id=1)
         with pytest.raises(ValueError, match="Absorbed entity"):
             store.merge_entities(a.id, [9999])
 
@@ -787,8 +790,8 @@ class TestMergeCandidates:
     def test_create_and_list_candidates(
         self, store: SQLiteEntityStore
     ) -> None:
-        a = store.create_entity("person", "A", "", "2026-01-01")
-        b = store.create_entity("person", "B", "", "2026-01-01")
+        a = store.create_entity("person", "A", "", "2026-01-01", user_id=1)
+        b = store.create_entity("person", "B", "", "2026-01-01", user_id=1)
         store.create_merge_candidate(a.id, b.id, 0.82, "run-1")
 
         candidates = store.list_merge_candidates(status="pending")
@@ -800,8 +803,8 @@ class TestMergeCandidates:
     def test_resolve_candidate_dismissed(
         self, store: SQLiteEntityStore
     ) -> None:
-        a = store.create_entity("person", "A", "", "2026-01-01")
-        b = store.create_entity("person", "B", "", "2026-01-01")
+        a = store.create_entity("person", "A", "", "2026-01-01", user_id=1)
+        b = store.create_entity("person", "B", "", "2026-01-01", user_id=1)
         store.create_merge_candidate(a.id, b.id, 0.82, "run-1")
 
         candidates = store.list_merge_candidates()
@@ -814,8 +817,8 @@ class TestMergeCandidates:
     def test_resolve_candidate_accepted(
         self, store: SQLiteEntityStore
     ) -> None:
-        a = store.create_entity("person", "A", "", "2026-01-01")
-        b = store.create_entity("person", "B", "", "2026-01-01")
+        a = store.create_entity("person", "A", "", "2026-01-01", user_id=1)
+        b = store.create_entity("person", "B", "", "2026-01-01", user_id=1)
         store.create_merge_candidate(a.id, b.id, 0.82, "run-1")
 
         candidates = store.list_merge_candidates()
@@ -831,8 +834,8 @@ class TestMergeCandidates:
 
     def test_normalised_order(self, store: SQLiteEntityStore) -> None:
         """(a,b) and (b,a) should be the same candidate."""
-        a = store.create_entity("person", "A", "", "2026-01-01")
-        b = store.create_entity("person", "B", "", "2026-01-01")
+        a = store.create_entity("person", "A", "", "2026-01-01", user_id=1)
+        b = store.create_entity("person", "B", "", "2026-01-01", user_id=1)
         store.create_merge_candidate(b.id, a.id, 0.82, "run-1")
 
         candidates = store.list_merge_candidates()
@@ -842,8 +845,8 @@ class TestMergeCandidates:
     def test_merge_auto_resolves_candidates(
         self, store: SQLiteEntityStore, sample_entry_id: int
     ) -> None:
-        a = store.create_entity("person", "A", "", "2026-01-01")
-        b = store.create_entity("person", "B", "", "2026-01-01")
+        a = store.create_entity("person", "A", "", "2026-01-01", user_id=1)
+        b = store.create_entity("person", "B", "", "2026-01-01", user_id=1)
         store.create_merge_candidate(a.id, b.id, 0.85, "run-1")
         store.create_mention(a.id, sample_entry_id, "A", 0.9, "r1")
 
@@ -860,8 +863,8 @@ class TestMergeCandidateUpsert:
     def test_repeated_create_keeps_one_row_at_max_score(
         self, store: SQLiteEntityStore,
     ) -> None:
-        a = store.create_entity("person", "A", "", "2026-01-01")
-        b = store.create_entity("person", "B", "", "2026-01-01")
+        a = store.create_entity("person", "A", "", "2026-01-01", user_id=1)
+        b = store.create_entity("person", "B", "", "2026-01-01", user_id=1)
 
         store.create_merge_candidate(a.id, b.id, 0.80, "run-1")
         store.create_merge_candidate(a.id, b.id, 0.95, "run-2")
@@ -876,8 +879,8 @@ class TestMergeCandidateUpsert:
     def test_dismissed_candidate_not_resurrected(
         self, store: SQLiteEntityStore,
     ) -> None:
-        a = store.create_entity("person", "A", "", "2026-01-01")
-        b = store.create_entity("person", "B", "", "2026-01-01")
+        a = store.create_entity("person", "A", "", "2026-01-01", user_id=1)
+        b = store.create_entity("person", "B", "", "2026-01-01", user_id=1)
         store.create_merge_candidate(a.id, b.id, 0.80, "run-1")
         candidates = store.list_merge_candidates()
         store.resolve_merge_candidate(candidates[0].id, "dismissed")
@@ -895,8 +898,8 @@ class TestMergeCandidateUpsert:
         store: SQLiteEntityStore,
         db_conn: sqlite3.Connection,
     ) -> None:
-        a = store.create_entity("person", "A", "", "2026-01-01")
-        b = store.create_entity("person", "B", "", "2026-01-01")
+        a = store.create_entity("person", "A", "", "2026-01-01", user_id=1)
+        b = store.create_entity("person", "B", "", "2026-01-01", user_id=1)
         for i in range(5):
             store.create_merge_candidate(a.id, b.id, 0.80 + 0.01 * i, f"run-{i}")
         row = db_conn.execute(
@@ -913,38 +916,39 @@ class TestSmartTitleCaseAtWriteTime:
     def test_lowercase_input_is_title_cased(
         self, store: SQLiteEntityStore
     ) -> None:
-        e = store.create_entity("activity", "running", "", "2026-01-01")
+        e = store.create_entity("activity", "running", "", "2026-01-01", user_id=1)
         assert e.canonical_name == "Running"
 
     def test_midword_uppercase_preserved(self, factory) -> None:
         # Even without exceptions, mixed-case input must pass through.
         store = SQLiteEntityStore(factory)
-        e = store.create_entity("topic", "iOS", "", "2026-01-01")
+        e = store.create_entity("topic", "iOS", "", "2026-01-01", user_id=1)
         assert e.canonical_name == "iOS"
 
     def test_exception_table_is_applied(self, factory) -> None:
         store = SQLiteEntityStore(
             factory, casing_exceptions={"ios": "iOS", "nasa": "NASA"}
         )
-        e1 = store.create_entity("topic", "ios", "", "2026-01-01")
-        e2 = store.create_entity("topic", "nasa", "", "2026-01-01")
+        e1 = store.create_entity("topic", "ios", "", "2026-01-01", user_id=1)
+        e2 = store.create_entity("topic", "nasa", "", "2026-01-01", user_id=1)
         assert e1.canonical_name == "iOS"
         assert e2.canonical_name == "NASA"
 
     def test_set_casing_exceptions_swaps_table(self, factory) -> None:
         store = SQLiteEntityStore(factory)
         # First write — no exceptions, plain title case.
-        e1 = store.create_entity("organization", "ikea", "", "2026-01-01")
+        e1 = store.create_entity("organization", "ikea", "", "2026-01-01", user_id=1)
         assert e1.canonical_name == "Ikea"
 
         # Operator adds an exception and reloads.
         store.set_casing_exceptions({"hp": "HP"})
-        e2 = store.create_entity("organization", "hp", "", "2026-01-01")
+        e2 = store.create_entity("organization", "hp", "", "2026-01-01", user_id=1)
         assert e2.canonical_name == "HP"
 
     def test_whitespace_collapsed(self, store: SQLiteEntityStore) -> None:
         e = store.create_entity(
-            "activity", "  morning   prayer  ", "", "2026-01-01"
+            "activity", "  morning   prayer  ", "", "2026-01-01",
+            user_id=1,
         )
         assert e.canonical_name == "Morning Prayer"
 
@@ -953,7 +957,7 @@ class TestEntityQuarantine:
     def test_quarantine_sets_flag_reason_and_timestamp(
         self, store: SQLiteEntityStore
     ) -> None:
-        entity = store.create_entity("person", "Atlas", "a friend", "2026-01-01")
+        entity = store.create_entity("person", "Atlas", "a friend", "2026-01-01", user_id=1)
         store.quarantine_entity(entity.id, "duplicate of Atlas Wong")
         fetched = store.get_entity(entity.id)
         assert fetched is not None
@@ -973,7 +977,7 @@ class TestEntityQuarantine:
     def test_quarantine_idempotent_refreshes_reason(
         self, store: SQLiteEntityStore
     ) -> None:
-        entity = store.create_entity("person", "Atlas", "", "2026-01-01")
+        entity = store.create_entity("person", "Atlas", "", "2026-01-01", user_id=1)
         store.quarantine_entity(entity.id, "first reason")
         store.quarantine_entity(entity.id, "second reason")
         fetched = store.get_entity(entity.id)
@@ -984,7 +988,7 @@ class TestEntityQuarantine:
     def test_release_quarantine_clears_flag_reason_and_timestamp(
         self, store: SQLiteEntityStore
     ) -> None:
-        entity = store.create_entity("person", "Atlas", "", "2026-01-01")
+        entity = store.create_entity("person", "Atlas", "", "2026-01-01", user_id=1)
         store.quarantine_entity(entity.id, "noise")
         store.release_quarantine(entity.id)
         fetched = store.get_entity(entity.id)
@@ -1002,8 +1006,8 @@ class TestEntityQuarantine:
     def test_list_entities_excludes_quarantined_by_default(
         self, store: SQLiteEntityStore
     ) -> None:
-        active = store.create_entity("person", "Atlas", "", "2026-01-01")
-        hidden = store.create_entity("person", "Hallucinated", "", "2026-01-02")
+        active = store.create_entity("person", "Atlas", "", "2026-01-01", user_id=1)
+        hidden = store.create_entity("person", "Hallucinated", "", "2026-01-02", user_id=1)
         store.quarantine_entity(hidden.id, "hallucination")
         ids = {e.id for e in store.list_entities(user_id=1)}
         assert active.id in ids
@@ -1012,8 +1016,8 @@ class TestEntityQuarantine:
     def test_list_entities_include_quarantined(
         self, store: SQLiteEntityStore
     ) -> None:
-        active = store.create_entity("person", "Atlas", "", "2026-01-01")
-        hidden = store.create_entity("person", "Hallucinated", "", "2026-01-02")
+        active = store.create_entity("person", "Atlas", "", "2026-01-01", user_id=1)
+        hidden = store.create_entity("person", "Hallucinated", "", "2026-01-02", user_id=1)
         store.quarantine_entity(hidden.id, "hallucination")
         ids = {e.id for e in store.list_entities(user_id=1, include_quarantined=True)}
         assert {active.id, hidden.id} <= ids
@@ -1024,8 +1028,8 @@ class TestEntityQuarantine:
         repo: SQLiteEntryRepository,
     ) -> None:
         entry = repo.create_entry("2026-01-01", "photo", "text", 1)
-        active = store.create_entity("person", "Atlas", "", "2026-01-01")
-        hidden = store.create_entity("person", "Hallucinated", "", "2026-01-01")
+        active = store.create_entity("person", "Atlas", "", "2026-01-01", user_id=1)
+        hidden = store.create_entity("person", "Hallucinated", "", "2026-01-01", user_id=1)
         store.create_mention(active.id, entry.id, "Atlas", 0.9, "r1")
         store.create_mention(hidden.id, entry.id, "Halluc", 0.3, "r1")
         store.quarantine_entity(hidden.id, "spurious")
@@ -1044,9 +1048,9 @@ class TestEntityQuarantine:
     def test_list_quarantined_entities_returns_only_user_quarantined(
         self, store: SQLiteEntityStore
     ) -> None:
-        active = store.create_entity("person", "Atlas", "", "2026-01-01")
-        hidden_a = store.create_entity("person", "BadA", "", "2026-01-02")
-        hidden_b = store.create_entity("topic", "BadB", "", "2026-01-02")
+        active = store.create_entity("person", "Atlas", "", "2026-01-01", user_id=1)
+        hidden_a = store.create_entity("person", "BadA", "", "2026-01-02", user_id=1)
+        hidden_b = store.create_entity("topic", "BadB", "", "2026-01-02", user_id=1)
         store.quarantine_entity(hidden_a.id, "noise")
         store.quarantine_entity(hidden_b.id, "noise")
 
@@ -1067,8 +1071,8 @@ class TestEntityQuarantine:
         still absorb other entities. The flag survives the merge — operator
         decides whether to release after consolidating."""
         entry = repo.create_entry("2026-01-01", "photo", "text", 1)
-        survivor = store.create_entity("person", "Atlas", "", "2026-01-01")
-        absorbed = store.create_entity("person", "Atlas Wong", "", "2026-01-01")
+        survivor = store.create_entity("person", "Atlas", "", "2026-01-01", user_id=1)
+        absorbed = store.create_entity("person", "Atlas Wong", "", "2026-01-01", user_id=1)
         store.create_mention(absorbed.id, entry.id, "Atlas Wong", 0.9, "r1")
         store.quarantine_entity(survivor.id, "looks broken")
 
@@ -1102,6 +1106,7 @@ class TestFactoryPathSemantics:
         )
         entity = store_via_factory.create_entity(
             "person", "Atlas", "a person", "2026-05-01",
+            user_id=1,
         )
         store_via_factory.add_alias(entity.id, "atlas")
         store_via_factory.create_mention(entity.id, entry.id, "Atlas", 0.9, "r1")
@@ -1149,6 +1154,7 @@ class TestFactoryPathSemantics:
                     )
                     entity = store_via_factory.create_entity(
                         "person", f"{prefix}-{i}", "", "2026-05-02",
+                        user_id=1,
                     )
                     store_via_factory.create_mention(
                         entity.id, entry.id, f"{prefix}-{i}", 0.9, "run",
@@ -1179,9 +1185,11 @@ class TestFactoryPathSemantics:
         entry = repo_via_factory.create_entry("2026-05-03", "photo", "x", 1)
         survivor = store_via_factory.create_entity(
             "person", "Atlas", "", "2026-05-03",
+            user_id=1,
         )
         absorbed = store_via_factory.create_entity(
             "person", "Atlas W", "", "2026-05-03",
+            user_id=1,
         )
         store_via_factory.create_mention(absorbed.id, entry.id, "Atlas W", 0.9, "r")
 

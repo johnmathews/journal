@@ -610,7 +610,7 @@ class TestMoodScoresCRUD:
                 ("retired_one", 0.1, None, None),
             ],
         )
-        pruned = repo.prune_retired_mood_scores(["joy_sadness", "agency"])
+        pruned = repo.prune_retired_mood_scores(["joy_sadness", "agency"], user_id=1)
         assert pruned == 1
         scores = repo.get_mood_scores(e.id)
         assert {s.dimension for s in scores} == {"joy_sadness", "agency"}
@@ -622,7 +622,7 @@ class TestMoodScoresCRUD:
         repo.replace_mood_scores(
             e.id, [("joy_sadness", 0.5, None, None), ("agency", 0.3, None, None)]
         )
-        pruned = repo.prune_retired_mood_scores([])
+        pruned = repo.prune_retired_mood_scores([], user_id=1)
         assert pruned == 2
         assert repo.get_mood_scores(e.id) == []
 
@@ -631,7 +631,7 @@ class TestMoodScoresCRUD:
         repo.replace_mood_scores(
             e.id, [("joy_sadness", 0.5, None, None)]
         )
-        assert repo.prune_retired_mood_scores(["joy_sadness"]) == 0
+        assert repo.prune_retired_mood_scores(["joy_sadness"], user_id=1) == 0
 
 
 class TestMoodTrendsCanonicalDates:

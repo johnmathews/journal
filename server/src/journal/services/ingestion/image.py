@@ -12,6 +12,8 @@ import hashlib
 import logging
 from typing import TYPE_CHECKING
 
+from journal.services.ingestion.ownership import require_user_id
+
 if TYPE_CHECKING:
     from collections.abc import Callable
 
@@ -64,7 +66,7 @@ class _ImageIngestMixin:
         date: str,
         *,
         skip_mood: bool = False,
-        user_id: int = 1,
+        user_id: int,
     ) -> Entry:
         """OCR a single page image into one entry (see _ingest_pages)."""
         return self._ingest_pages(
@@ -79,7 +81,7 @@ class _ImageIngestMixin:
         *,
         skip_mood: bool = False,
         on_progress: Callable[[int, int], None] | None = None,
-        user_id: int = 1,
+        user_id: int,
     ) -> Entry:
         """OCR multiple page images into one entry (see _ingest_pages)."""
         return self._ingest_pages(
@@ -94,7 +96,7 @@ class _ImageIngestMixin:
         *,
         skip_mood: bool = False,
         on_progress: Callable[[int, int], None] | None = None,
-        user_id: int = 1,
+        user_id: int,
     ) -> Entry:
         from journal.services.date_extraction import extract_date_from_text
         from journal.services.ingestion.boundaries import (
@@ -102,6 +104,7 @@ class _ImageIngestMixin:
             extract_content_window,
         )
 
+        user_id = require_user_id(user_id, "ingest the images")
         if not images:
             raise ValueError("At least one image is required")
         roles = assign_roles(len(images))
@@ -111,7 +114,7 @@ class _ImageIngestMixin:
         page_media_types: list[str] = []
         for i, (image_data, media_type) in enumerate(images):
             file_hash = hashlib.sha256(image_data).hexdigest()
-            if self._is_duplicate(file_hash):  # type: ignore[attr-defined]
+            if self._is_duplicate(file_hash, user_id):  # type: ignore[attr-defined]
                 raise ValueError(
                     f"Page {i + 1} has already been uploaded in another entry. "
                     f"Delete the existing entry first if you want to re-upload."

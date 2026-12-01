@@ -338,9 +338,15 @@ class _StatsMixin:
             ).fetchall():
                 by_source[row["source_type"]] = row["cnt"]
 
-        total_chunks_row = conn.execute(
-            "SELECT COALESCE(SUM(chunk_count), 0) AS total FROM entries"
-        ).fetchone()
+        if user_id is not None:
+            total_chunks_row = conn.execute(
+                "SELECT COALESCE(SUM(chunk_count), 0) AS total FROM entries WHERE user_id = ?",
+                (user_id,),
+            ).fetchone()
+        else:
+            total_chunks_row = conn.execute(
+                "SELECT COALESCE(SUM(chunk_count), 0) AS total FROM entries"
+            ).fetchone()
         total_chunks = int(total_chunks_row["total"] or 0)
 
         row_counts: dict[str, int] = {}

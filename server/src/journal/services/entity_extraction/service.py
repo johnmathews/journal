@@ -29,6 +29,7 @@ from journal.services.entity_extraction.matching import (
 )
 from journal.services.entity_extraction.sanity import run_sanity_sweep
 from journal.services.entity_extraction.signature import find_signature_matches
+from journal.services.ingestion.ownership import require_user_id
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -224,7 +225,9 @@ class EntityExtractionService:
         if entry is None:
             raise ValueError(f"Entry {entry_id} not found")
 
-        user_id = entry.user_id or None
+        user_id = require_user_id(
+            entry.user_id or None, f"extract entities from entry {entry_id}",
+        )
         author_name = self._get_author_name(user_id)
         run_id = str(uuid.uuid4())
         log.info(
@@ -348,9 +351,7 @@ class EntityExtractionService:
             if warning:
                 warnings.append(warning)
             # Skip candidate creation for any pair the user has already
-            # rejected. A user_id of None means single-tenant / unset
-            # context; default to user 1 to match create_entity below.
-            rejection_user_id = user_id if user_id is not None else 1
+            # rejected.
             # ``near_miss`` is always None — the embedding near-miss
             # candidate path was removed in WU4 (it produced 0 useful
             # suggestions vs ~21 false positives in prod). The signature
@@ -360,7 +361,7 @@ class EntityExtractionService:
                 if candidate_id == entity_id:
                     continue
                 if self._store.is_pair_rejected(
-                    rejection_user_id, candidate_id, entity_id,
+                    user_id, candidate_id, entity_id,
                 ):
                     continue
                 with contextlib.suppress(Exception):
@@ -630,7 +631,8 @@ class EntityExtractionService:
         description: str,
         aliases: list[str],
         first_seen: str,
-        user_id: int | None = None,
+        *,
+        user_id: int,
         matches_known_id: int | None = None,
         match_justification: str | None = None,
         candidate_ids: set[int] | None = None,
@@ -662,7 +664,10 @@ class EntityExtractionService:
 
         ``signature_matches`` is a list of ``(candidate_id, score)`` pairs
         produced by the relaxed string-signature heuristic.
+
+        ``user_id`` scopes every lookup and owns any entity created here.
         """
+        user_id = require_user_id(user_id, f"save the entity {canonical!r}")
         # Run the relaxed signature heuristic against every same-type
         # entity (regardless of whether the current extraction matches
         # one of them via stage a/b or proceeds to stage c). This is the
@@ -743,7 +748,7 @@ class EntityExtractionService:
             canonical_name=canonical,
             description=description,
             first_seen=first_seen,
-            user_id=user_id or 1,
+            user_id=user_id,
         )
         self._store.set_entity_embedding(entity.id, new_embedding)
 
@@ -760,7 +765,8 @@ class EntityExtractionService:
         entry_date: str,
         author_entity_id: int | None,
         author_name: str | None = None,
-        user_id: int | None = None,
+        *,
+        user_id: int,
     ) -> tuple[int | None, str | None]:
         """Look up a subject/object name for a relationship row.
 
@@ -789,7 +795,7 @@ class EntityExtractionService:
                 canonical_name=effective_author,
                 description="Journal author",
                 first_seen=entry_date,
-                user_id=user_id or 1,
+                user_id=require_user_id(user_id, "save the journal author"),
             )
             return author.id, None
 

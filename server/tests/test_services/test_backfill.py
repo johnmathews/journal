@@ -439,6 +439,7 @@ class TestBackfillMoodScores:
             mood_scoring=svc,
             mode="stale-only",
             prune_retired=True,
+            user_id=1,
         )
         assert result.pruned == 1
         names = {s.dimension for s in repo.get_mood_scores(e.id)}
@@ -461,6 +462,7 @@ class TestBackfillMoodScores:
             mode="stale-only",
             prune_retired=True,
             dry_run=True,
+            user_id=1,
         )
         assert result.pruned == 1
         # Still present.

@@ -487,3 +487,328 @@ class TestUserIdPersistence:
         j2 = jobs_repo.create("test_type", {}, user_id=USER_2)
         assert j1.user_id == USER_1
         assert j2.user_id == USER_2
+
+
+# ---- W2: cross-user queries and side channels (F7, F11, F12, F13, F22) ------
+
+
+def _add_scored_entry(
+    repo: SQLiteEntryRepository, user_id: int, dimension: str,
+) -> int:
+    entry = repo.create_entry("2026-04-01", "photo", "Some text", 2, user_id=user_id)
+    repo.add_mood_score(entry.id, dimension, 0.5)
+    return entry.id
+
+
+def _dimensions_by_user(conn: sqlite3.Connection) -> set[tuple[int, str]]:
+    rows = conn.execute(
+        "SELECT e.user_id, m.dimension FROM mood_scores m"
+        " JOIN entries e ON e.id = m.entry_id"
+    ).fetchall()
+    return {(r["user_id"], r["dimension"]) for r in rows}
+
+
+class _NamedDimension:
+    def __init__(self, name: str) -> None:
+        self.name = name
+
+
+class TestMoodPruneIsolation:
+    """F7: pruning retired facets touches only the named user's scores."""
+
+    def test_prune_spares_other_users_scores(
+        self, repo: SQLiteEntryRepository, conn: sqlite3.Connection,
+    ) -> None:
+        _add_scored_entry(repo, USER_1, "joy_sadness")
+        _add_scored_entry(repo, USER_1, "retired_facet")
+        _add_scored_entry(repo, USER_2, "piety")
+
+        pruned = repo.prune_retired_mood_scores(["joy_sadness"], user_id=USER_1)
+
+        assert pruned == 1
+        assert _dimensions_by_user(conn) == {(USER_1, "joy_sadness"), (USER_2, "piety")}
+
+    def test_backfill_prune_dry_run_counts_only_that_user(
+        self, repo: SQLiteEntryRepository, conn: sqlite3.Connection,
+    ) -> None:
+        from journal.services.backfill import backfill_mood_scores
+
+        _add_scored_entry(repo, USER_1, "joy_sadness")
+        _add_scored_entry(repo, USER_1, "retired_facet")
+        _add_scored_entry(repo, USER_2, "piety")
+        scoring = type("S", (), {"dimensions": [_NamedDimension("joy_sadness")]})()
+
+        result = backfill_mood_scores(
+            repository=repo, mood_scoring=scoring,  # type: ignore[arg-type]
+            prune_retired=True, dry_run=True, user_id=USER_1,
+        )
+
+        assert result.pruned == 1
+        assert len(_dimensions_by_user(conn)) == 3  # dry run deletes nothing
+
+    def test_backfill_prune_without_user_is_refused(
+        self, repo: SQLiteEntryRepository, conn: sqlite3.Connection,
+    ) -> None:
+        """An unscoped prune would delete every other user's facets."""
+        from journal.services.backfill import backfill_mood_scores
+
+        _add_scored_entry(repo, USER_2, "piety")
+        scoring = type("S", (), {"dimensions": [_NamedDimension("joy_sadness")]})()
+
+        with pytest.raises(ValueError, match="Couldn't prune retired mood scores"):
+            backfill_mood_scores(
+                repository=repo, mood_scoring=scoring,  # type: ignore[arg-type]
+                prune_retired=True,
+            )
+        assert _dimensions_by_user(conn) == {(USER_2, "piety")}
+
+
+def _ingestion(
+    repo: SQLiteEntryRepository, *, slack_bot_token: str = "",
+):  # noqa: ANN202 — test helper
+    from unittest.mock import MagicMock
+
+    from journal.models import TranscriptionResult
+    from journal.services.chunking import FixedTokenChunker
+    from journal.services.ingestion import IngestionService
+    from journal.vectorstore.store import InMemoryVectorStore
+
+    transcription = MagicMock()
+    transcription.transcribe.return_value = TranscriptionResult(text="A spoken day.")
+    embeddings = MagicMock()
+    embeddings.embed_texts.side_effect = lambda texts: [[0.1, 0.2] for _ in texts]
+    return IngestionService(
+        repository=repo,
+        vector_store=InMemoryVectorStore(),
+        ocr_provider=MagicMock(),
+        transcription_provider=transcription,
+        embeddings_provider=embeddings,
+        chunker=FixedTokenChunker(max_tokens=150, overlap_tokens=40),
+        slack_bot_token=slack_bot_token,
+        preprocess_images=False,
+    )
+
+
+class TestUploadDedupIsolation:
+    """F12: the duplicate-upload check looks only at the uploader's entries."""
+
+    def test_user_2_can_upload_a_file_user_1_holds(
+        self, repo: SQLiteEntryRepository,
+    ) -> None:
+        ingestion = _ingestion(repo)
+        ingestion.ingest_voice(b"same bytes", "audio/webm", "2026-04-01", user_id=USER_1)
+
+        entry = ingestion.ingest_voice(
+            b"same bytes", "audio/webm", "2026-04-01", user_id=USER_2,
+        )
+
+        assert entry.user_id == USER_2
+
+    def test_same_user_reupload_still_refused(
+        self, repo: SQLiteEntryRepository,
+    ) -> None:
+        """Pin: a user re-uploading their own file is still refused."""
+        ingestion = _ingestion(repo)
+        ingestion.ingest_voice(b"same bytes", "audio/webm", "2026-04-01", user_id=USER_2)
+
+        with pytest.raises(ValueError, match="already been uploaded"):
+            ingestion.ingest_voice(
+                b"same bytes", "audio/webm", "2026-04-01", user_id=USER_2,
+            )
+
+
+class TestSlackTokenIsolation:
+    """F13: the owner's Slack bot token goes only on an admin's download."""
+
+    _SLACK_URL = "https://files.slack.com/files-pri/T0X-F0X/page.jpg"
+
+    def _download_headers(self, repo: SQLiteEntryRepository, user_id: int):  # noqa: ANN202
+        from unittest.mock import MagicMock, patch
+
+        from journal.providers.ocr import OCRResult
+
+        ingestion = _ingestion(repo, slack_bot_token="xoxb-owner-token")
+        ingestion._ocr.extract.return_value = OCRResult(  # noqa: SLF001
+            text="A page of text.", uncertain_spans=[],
+        )
+        response = MagicMock()
+        response.read.return_value = b"image bytes"
+        response.headers = {"Content-Type": "image/jpeg"}
+        response.__enter__ = lambda s: s
+        response.__exit__ = MagicMock(return_value=False)
+        with (
+            patch("journal.services.ingestion.url_sources._validate_public_url"),
+            patch(
+                "journal.services.ingestion.url_sources.urlopen",
+                return_value=response,
+            ) as mock_url,
+        ):
+            ingestion.ingest_image_from_url(self._SLACK_URL, "2026-04-01", user_id=user_id)
+        return mock_url.call_args[0][0]
+
+    def test_non_admin_url_ingest_carries_no_slack_header(
+        self, repo: SQLiteEntryRepository,
+    ) -> None:
+        req = self._download_headers(repo, USER_2)
+        assert req.get_header("Authorization") is None
+
+    def test_admin_url_ingest_keeps_slack_header(
+        self, repo: SQLiteEntryRepository,
+    ) -> None:
+        """Pin: the owner (admin) still downloads private Slack files."""
+        req = self._download_headers(repo, USER_1)
+        assert req.get_header("Authorization") == "Bearer xoxb-owner-token"
+
+
+def _api_client(
+    isolation_factory: ConnectionFactory, *, user_id: int, is_admin: bool,
+):  # noqa: ANN202 — yields a ContractTestClient
+    from mcp.server.fastmcp import FastMCP
+
+    from journal.api import register_api_routes
+    from journal.auth import AuthenticatedUser, _current_user_id
+    from journal.config import Config
+    from journal.services.query import QueryService
+    from journal.services.runtime_settings import RuntimeSettings
+    from journal.services.stats import InMemoryStatsCollector
+    from journal.vectorstore.store import InMemoryVectorStore
+    from tests.contract_check import ContractTestClient
+
+    repo = SQLiteEntryRepository(isolation_factory)
+    stats = InMemoryStatsCollector()
+    stats.record_query("search", 12.0)
+    config = Config(
+        anthropic_api_key="a" * 40, openai_api_key="o" * 40,
+        journal_author_name="Owner Name",
+    )
+    services = {
+        "query": QueryService(
+            repository=repo, vector_store=InMemoryVectorStore(),
+            embeddings_provider=None, stats=stats,  # type: ignore[arg-type]
+        ),
+        "config": config,
+        "stats": stats,
+        "runtime_settings": RuntimeSettings(isolation_factory, config),
+        "db_factory": isolation_factory,
+    }
+
+    class _As:
+        def __init__(self, app):  # type: ignore[no-untyped-def]
+            self.app = app
+
+        async def __call__(self, scope, receive, send):  # type: ignore[no-untyped-def]
+            if scope["type"] == "http":
+                scope["user"] = AuthenticatedUser(
+                    user_id=user_id, email=f"u{user_id}@test.com",
+                    display_name=f"User {user_id}", is_admin=is_admin,
+                    is_active=True, email_verified=True,
+                )
+                token = _current_user_id.set(user_id)
+                try:
+                    await self.app(scope, receive, send)
+                finally:
+                    _current_user_id.reset(token)
+            else:
+                await self.app(scope, receive, send)
+
+    mcp = FastMCP("test-isolation")
+    register_api_routes(mcp, lambda: services)
+    return ContractTestClient(_As(mcp.streamable_http_app()), raise_server_exceptions=False)
+
+
+class TestHealthStatsIsolation:
+    """F11: `/api/health` shows a user their own corpus, never everyone's."""
+
+    def test_health_ingestion_stats_exclude_other_users(
+        self, isolation_factory: ConnectionFactory, repo: SQLiteEntryRepository,
+    ) -> None:
+        for _ in range(3):
+            repo.create_entry("2026-04-01", "photo", "Owner text", 2, user_id=USER_1)
+        repo.create_entry("2026-04-01", "voice", "User two text", 3, user_id=USER_2)
+
+        with _api_client(isolation_factory, user_id=USER_2, is_admin=False) as client:
+            body = client.get("/api/health").json()
+
+        assert body["ingestion"]["total_entries"] == 1
+        assert body["ingestion"]["by_source_type"] == {"voice": 1}
+        assert body["ingestion"]["row_counts"] == {}
+
+    def test_health_total_chunks_exclude_other_users(
+        self, isolation_factory: ConnectionFactory, repo: SQLiteEntryRepository,
+    ) -> None:
+        owner = repo.create_entry("2026-04-01", "photo", "Owner text", 2, user_id=USER_1)
+        mine = repo.create_entry("2026-04-01", "voice", "User two text", 3, user_id=USER_2)
+        repo.update_chunk_count(owner.id, 40)
+        repo.update_chunk_count(mine.id, 2)
+
+        with _api_client(isolation_factory, user_id=USER_2, is_admin=False) as client:
+            body = client.get("/api/health").json()
+
+        assert body["ingestion"]["total_chunks"] == 2
+
+    def test_admin_health_ingestion_stats_are_server_wide(
+        self, isolation_factory: ConnectionFactory, repo: SQLiteEntryRepository,
+    ) -> None:
+        """The admin overview is a server-wide page: its tiles count every user."""
+        for _ in range(3):
+            repo.create_entry("2026-04-01", "photo", "Owner text", 2, user_id=USER_1)
+        repo.create_entry("2026-04-01", "voice", "User two text", 3, user_id=USER_2)
+
+        with _api_client(isolation_factory, user_id=USER_1, is_admin=True) as client:
+            body = client.get("/api/health").json()
+
+        assert body["ingestion"]["total_entries"] == 4
+        assert body["ingestion"]["row_counts"]["entries"] == 4
+
+    def test_health_query_stats_are_admin_only(
+        self, isolation_factory: ConnectionFactory,
+    ) -> None:
+        with _api_client(isolation_factory, user_id=USER_2, is_admin=False) as client:
+            queries = client.get("/api/health").json()["queries"]
+        assert queries == {
+            "total_queries": 0, "uptime_seconds": 0.0,
+            "started_at": None, "by_type": {},
+        }
+
+    def test_admin_health_keeps_query_stats(
+        self, isolation_factory: ConnectionFactory,
+    ) -> None:
+        """Pin: the owner's admin overview still sees query latency."""
+        with _api_client(isolation_factory, user_id=USER_1, is_admin=True) as client:
+            body = client.get("/api/health").json()
+        assert body["queries"]["total_queries"] == 1
+        assert body["ingestion"]["row_counts"]["entries"] == 0
+
+
+class TestSettingsIsolation:
+    """F22: runtime settings and the author name are for admins only."""
+
+    def test_non_admin_settings_omit_runtime_and_author(
+        self, isolation_factory: ConnectionFactory,
+    ) -> None:
+        with _api_client(isolation_factory, user_id=USER_2, is_admin=False) as client:
+            resp = client.get("/api/settings")
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["runtime"] == []
+        assert "journal_author_name" not in body["features"]
+        assert "Owner Name" not in resp.text
+        # Feature flags the webapp reads for every user stay.
+        assert set(body["features"]) >= {"mood_scoring", "strava_enabled"}
+
+    def test_admin_settings_include_runtime_and_author(
+        self, isolation_factory: ConnectionFactory,
+    ) -> None:
+        """Pin: the admin pages still get everything."""
+        with _api_client(isolation_factory, user_id=USER_1, is_admin=True) as client:
+            body = client.get("/api/settings").json()
+        assert body["runtime"]
+        assert body["features"]["journal_author_name"] == "Owner Name"
+
+    def test_non_admin_cannot_read_runtime_settings_route(
+        self, isolation_factory: ConnectionFactory,
+    ) -> None:
+        with _api_client(isolation_factory, user_id=USER_2, is_admin=False) as client:
+            resp = client.get("/api/settings/runtime")
+        assert resp.status_code == 403
+        assert resp.json() == {"error": "Admin access required"}

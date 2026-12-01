@@ -95,7 +95,7 @@ class TestMoodEntityCorrelation:
         entity_store: SQLiteEntityStore = services["entity_store"]
         entry = repo.create_entry("2026-03-02", "photo", "Atlas again", 2)
         repo.add_mood_score(entry.id, "joy_sadness", 0.5)
-        atlas = entity_store.create_entity("person", "Atlas", "", "2026-03-02")
+        atlas = entity_store.create_entity("person", "Atlas", "", "2026-03-02", user_id=1)
         entity_store.create_mention(atlas.id, entry.id, "Atlas", 0.9, "run-1")
 
         resp = client.get("/api/dashboard/mood-entity-correlation?dimension=joy_sadness")
@@ -128,7 +128,7 @@ class TestEntityTrendsEcho:
     ) -> None:
         entity_store: SQLiteEntityStore = services["entity_store"]
         entry = repo.create_entry("2026-03-15", "photo", "Atlas", 1)
-        atlas = entity_store.create_entity("person", "Atlas", "", "2026-03-15")
+        atlas = entity_store.create_entity("person", "Atlas", "", "2026-03-15", user_id=1)
         entity_store.create_mention(atlas.id, entry.id, "Atlas", 0.9, "run-1")
 
         resp = client.get("/api/dashboard/entity-trends")

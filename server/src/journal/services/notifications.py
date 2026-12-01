@@ -30,6 +30,9 @@ _PUSHOVER_MESSAGES_URL = "https://api.pushover.net/1/messages.json"
 _PUSHOVER_VALIDATE_URL = "https://api.pushover.net/1/users/validate.json"
 _REQUEST_TIMEOUT = 7  # seconds
 
+# Shown to the user (POST /api/notifications/test) when they have no keys.
+NO_CREDENTIALS_ERROR = "Add your Pushover keys to send a test notification."
+
 # Priority levels
 PRIORITY_LOW = -1
 PRIORITY_NORMAL = 0
@@ -93,6 +96,23 @@ TOPICS: list[dict[str, Any]] = [
         "group": "success",
         "admin_only": False,
         "default": False,
+    },
+    # Per-entry follow-up jobs. On by default: these pushes were sent
+    # unconditionally before they had a topic, so "on" keeps existing
+    # users' behaviour; the topic lets a user turn them off.
+    {
+        "key": "notif_job_success_entity_extraction",
+        "label": "Entity extraction succeeded",
+        "group": "success",
+        "admin_only": False,
+        "default": True,
+    },
+    {
+        "key": "notif_job_success_mood_score",
+        "label": "Mood scoring succeeded",
+        "group": "success",
+        "admin_only": False,
+        "default": True,
     },
     {
         "key": "notif_admin_job_failed",
@@ -164,6 +184,10 @@ _SUCCESS_TOPIC_MAP: dict[str, str] = {
     "ingest_audio": "notif_job_success_ingest_audio",
     "save_entry_pipeline": "notif_job_success_save_entry",
     "entity_reembed": "notif_job_success_entity_reembed",
+    # Per-entry follow-up jobs: without these entries the pushes ignored
+    # the user's topic settings (always notify).
+    "entity_extraction": "notif_job_success_entity_extraction",
+    "mood_score_entry": "notif_job_success_mood_score",
     # Fitness sync — both sources route to the same opt-in success topic.
     # Without these entries, notify_job_success would fall through to
     # "always notify" and ignore the user's preference (the topic
@@ -291,16 +315,19 @@ def resolve_credentials(
 ) -> tuple[str, str]:
     """Resolve Pushover credentials for a user.
 
-    Per-user preferences override server-wide defaults. Module-level
-    so tests can drive it without constructing the full service.
+    A user's own keys win. The server-wide defaults belong to the
+    owner, so they apply only to admin users; a non-admin (or unknown)
+    user with no keys of their own gets no credentials and no push.
+    Module-level so tests can drive it without constructing the full
+    service.
     """
-    user_key = (
-        user_repo.get_preference(user_id, "pushover_user_key")
-        or default_user_key
+    user = user_repo.get_user_by_id(user_id)
+    may_use_defaults = bool(user is not None and user.is_admin)
+    user_key = user_repo.get_preference(user_id, "pushover_user_key") or (
+        default_user_key if may_use_defaults else ""
     )
-    app_token = (
-        user_repo.get_preference(user_id, "pushover_app_token")
-        or default_app_token
+    app_token = user_repo.get_preference(user_id, "pushover_app_token") or (
+        default_app_token if may_use_defaults else ""
     )
     return (
         str(user_key) if user_key else "",
@@ -429,8 +456,8 @@ class NotificationResult:
 class PushoverNotificationService:
     """Send Pushover notifications scoped to individual users.
 
-    Credentials are resolved per-user: preferences override server
-    defaults. All public ``notify_*`` methods are fire-and-forget —
+    Credentials are resolved per-user: a user's own keys are used; the
+    server defaults apply to admin users only. All public ``notify_*`` methods are fire-and-forget —
     exceptions are caught and logged internally.
     """
 
@@ -867,7 +894,7 @@ class PushoverNotificationService:
         user_key, app_token = self._resolve_credentials(user_id)
         if not user_key or not app_token:
             return NotificationResult(
-                sent=False, error="No Pushover credentials configured",
+                sent=False, error=NO_CREDENTIALS_ERROR,
             )
         return self.send_notification(
             user_key, app_token,

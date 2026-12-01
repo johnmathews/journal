@@ -851,7 +851,7 @@ class TestDeleteEntry:
         entity_store: SQLiteEntityStore = services["entity_store"]
 
         entry = repo.create_entry("2026-03-22", "photo", "Met Alice at park", 1)
-        alice = entity_store.create_entity("person", "Alice", "", "2026-03-22")
+        alice = entity_store.create_entity("person", "Alice", "", "2026-03-22", user_id=1)
         entity_store.create_mention(alice.id, entry.id, "Alice", 0.9, "run-1")
 
         # Alice exists and has a mention
@@ -874,7 +874,7 @@ class TestDeleteEntry:
 
         entry1 = repo.create_entry("2026-03-22", "photo", "Met Alice", 1)
         entry2 = repo.create_entry("2026-03-23", "photo", "Alice again", 1)
-        alice = entity_store.create_entity("person", "Alice", "", "2026-03-22")
+        alice = entity_store.create_entity("person", "Alice", "", "2026-03-22", user_id=1)
         entity_store.create_mention(alice.id, entry1.id, "Alice", 0.9, "run-1")
         entity_store.create_mention(alice.id, entry2.id, "Alice", 0.9, "run-2")
 
@@ -2318,7 +2318,7 @@ class TestEntryEntities:
     ) -> None:
         entry = repo.create_entry("2026-04-01", "photo", "I met Alice at the park.", 5)
         entity_store: SQLiteEntityStore = services["entity_store"]
-        entity = entity_store.create_entity("person", "Alice", "A friend", "2026-04-01")
+        entity = entity_store.create_entity("person", "Alice", "A friend", "2026-04-01", user_id=1)
         entity_store.create_mention(
             entity_id=entity.id,
             entry_id=entry.id,
@@ -2350,7 +2350,7 @@ class TestEntryEntities:
     ) -> None:
         entry = repo.create_entry("2026-04-01", "photo", "Alice Alice", 2)
         entity_store: SQLiteEntityStore = services["entity_store"]
-        entity = entity_store.create_entity("person", "Alice", "", "2026-04-01")
+        entity = entity_store.create_entity("person", "Alice", "", "2026-04-01", user_id=1)
         entity_store.create_mention(
             entity_id=entity.id,
             entry_id=entry.id,
@@ -2375,7 +2375,7 @@ class TestUpdateEntity:
         self, client: TestClient, services: dict
     ) -> None:
         entity_store: SQLiteEntityStore = services["entity_store"]
-        entity = entity_store.create_entity("person", "Lizzie", "", "2026-01-01")
+        entity = entity_store.create_entity("person", "Lizzie", "", "2026-01-01", user_id=1)
         resp = client.patch(
             f"/api/entities/{entity.id}",
             json={"canonical_name": "Lizzie Extance"},
@@ -2389,7 +2389,7 @@ class TestUpdateEntity:
         self, client: TestClient, services: dict
     ) -> None:
         entity_store: SQLiteEntityStore = services["entity_store"]
-        entity = entity_store.create_entity("other", "Monday", "", "2026-01-01")
+        entity = entity_store.create_entity("other", "Monday", "", "2026-01-01", user_id=1)
         resp = client.patch(
             f"/api/entities/{entity.id}",
             json={"entity_type": "activity"},
@@ -2407,7 +2407,7 @@ class TestUpdateEntity:
         self, client: TestClient, services: dict
     ) -> None:
         entity_store: SQLiteEntityStore = services["entity_store"]
-        entity = entity_store.create_entity("person", "A", "", "2026-01-01")
+        entity = entity_store.create_entity("person", "A", "", "2026-01-01", user_id=1)
         resp = client.patch(
             f"/api/entities/{entity.id}",
             json={"entity_type": "invalid"},
@@ -2418,7 +2418,7 @@ class TestUpdateEntity:
         self, client: TestClient, services: dict
     ) -> None:
         entity_store: SQLiteEntityStore = services["entity_store"]
-        entity = entity_store.create_entity("person", "A", "", "2026-01-01")
+        entity = entity_store.create_entity("person", "A", "", "2026-01-01", user_id=1)
         resp = client.patch(
             f"/api/entities/{entity.id}",
             json={"canonical_name": "  "},
@@ -2434,6 +2434,7 @@ class TestUpdateEntity:
         entity_store: SQLiteEntityStore = services["entity_store"]
         entity = entity_store.create_entity(
             "person", "Sarah", "old", "2026-01-01",
+            user_id=1,
         )
         mock_job = MagicMock()
         mock_job.id = "reembed-job-id"
@@ -2459,6 +2460,7 @@ class TestUpdateEntity:
         entity_store: SQLiteEntityStore = services["entity_store"]
         entity = entity_store.create_entity(
             "person", "Sarah", "my mother", "2026-01-01",
+            user_id=1,
         )
         mock_runner = MagicMock()
         services["job_runner"] = mock_runner
@@ -2483,6 +2485,7 @@ class TestUpdateEntity:
         entity_store: SQLiteEntityStore = services["entity_store"]
         entity = entity_store.create_entity(
             "person", "Sarah", "my mother", "2026-01-01",
+            user_id=1,
         )
         mock_runner = MagicMock()
         services["job_runner"] = mock_runner
@@ -2502,6 +2505,7 @@ class TestUpdateEntity:
         entity_store: SQLiteEntityStore = services["entity_store"]
         entity = entity_store.create_entity(
             "person", "Sarah", "old", "2026-01-01",
+            user_id=1,
         )
         # Confirm the fixture services dict has no job_runner.
         services.pop("job_runner", None)
@@ -2519,7 +2523,7 @@ class TestEntityAliasEndpoints:
         self, client: TestClient, services: dict
     ) -> None:
         entity_store: SQLiteEntityStore = services["entity_store"]
-        entity = entity_store.create_entity("person", "Sarah", "my mother", "2026-01-01")
+        entity = entity_store.create_entity("person", "Sarah", "my mother", "2026-01-01", user_id=1)
         resp = client.post(
             f"/api/entities/{entity.id}/aliases",
             json={"alias": "Mum"},
@@ -2533,7 +2537,7 @@ class TestEntityAliasEndpoints:
         self, client: TestClient, services: dict
     ) -> None:
         entity_store: SQLiteEntityStore = services["entity_store"]
-        entity = entity_store.create_entity("person", "Sarah", "", "2026-01-01")
+        entity = entity_store.create_entity("person", "Sarah", "", "2026-01-01", user_id=1)
         entity_store.add_alias(entity.id, "Mum")
         resp = client.post(
             f"/api/entities/{entity.id}/aliases",
@@ -2549,9 +2553,9 @@ class TestEntityAliasEndpoints:
         self, client: TestClient, services: dict
     ) -> None:
         entity_store: SQLiteEntityStore = services["entity_store"]
-        sarah = entity_store.create_entity("person", "Sarah", "", "2026-01-01")
+        sarah = entity_store.create_entity("person", "Sarah", "", "2026-01-01", user_id=1)
         entity_store.add_alias(sarah.id, "Mum")
-        other = entity_store.create_entity("person", "Other Person", "", "2026-01-01")
+        other = entity_store.create_entity("person", "Other Person", "", "2026-01-01", user_id=1)
 
         resp = client.post(
             f"/api/entities/{other.id}/aliases",
@@ -2568,7 +2572,7 @@ class TestEntityAliasEndpoints:
         self, client: TestClient, services: dict
     ) -> None:
         entity_store: SQLiteEntityStore = services["entity_store"]
-        entity = entity_store.create_entity("person", "Sarah", "", "2026-01-01")
+        entity = entity_store.create_entity("person", "Sarah", "", "2026-01-01", user_id=1)
         resp = client.post(f"/api/entities/{entity.id}/aliases", json={})
         assert resp.status_code == 400
 
@@ -2576,7 +2580,7 @@ class TestEntityAliasEndpoints:
         self, client: TestClient, services: dict
     ) -> None:
         entity_store: SQLiteEntityStore = services["entity_store"]
-        entity = entity_store.create_entity("person", "Sarah", "", "2026-01-01")
+        entity = entity_store.create_entity("person", "Sarah", "", "2026-01-01", user_id=1)
         resp = client.post(
             f"/api/entities/{entity.id}/aliases", json={"alias": "  "}
         )
@@ -2592,7 +2596,7 @@ class TestEntityAliasEndpoints:
         self, client: TestClient, services: dict
     ) -> None:
         entity_store: SQLiteEntityStore = services["entity_store"]
-        entity = entity_store.create_entity("person", "Sarah", "", "2026-01-01")
+        entity = entity_store.create_entity("person", "Sarah", "", "2026-01-01", user_id=1)
         entity_store.add_alias(entity.id, "Mum")
         entity_store.add_alias(entity.id, "Mother")
 
@@ -2606,7 +2610,7 @@ class TestEntityAliasEndpoints:
         self, client: TestClient, services: dict
     ) -> None:
         entity_store: SQLiteEntityStore = services["entity_store"]
-        entity = entity_store.create_entity("person", "Sarah", "", "2026-01-01")
+        entity = entity_store.create_entity("person", "Sarah", "", "2026-01-01", user_id=1)
         resp = client.delete(f"/api/entities/{entity.id}/aliases/nonexistent")
         assert resp.status_code == 404
 
@@ -2620,7 +2624,7 @@ class TestEntityAliasEndpoints:
         self, client: TestClient, services: dict
     ) -> None:
         entity_store: SQLiteEntityStore = services["entity_store"]
-        entity = entity_store.create_entity("person", "Sarah", "", "2026-01-01")
+        entity = entity_store.create_entity("person", "Sarah", "", "2026-01-01", user_id=1)
         entity_store.add_alias(entity.id, "Mum")
 
         resp = client.get("/api/entities/aliases/lookup", params={"alias": "Mum"})
@@ -2643,7 +2647,7 @@ class TestEntityAliasEndpoints:
         self, client: TestClient, services: dict
     ) -> None:
         entity_store: SQLiteEntityStore = services["entity_store"]
-        entity = entity_store.create_entity("person", "Sarah", "", "2026-01-01")
+        entity = entity_store.create_entity("person", "Sarah", "", "2026-01-01", user_id=1)
         entity_store.add_alias(entity.id, "Mum")
 
         resp = client.get("/api/entities/aliases/lookup", params={"alias": "MUM"})
@@ -2662,7 +2666,7 @@ class TestDeleteEntity:
         self, client: TestClient, services: dict
     ) -> None:
         entity_store: SQLiteEntityStore = services["entity_store"]
-        entity = entity_store.create_entity("person", "Noise", "", "2026-01-01")
+        entity = entity_store.create_entity("person", "Noise", "", "2026-01-01", user_id=1)
         resp = client.delete(f"/api/entities/{entity.id}")
         assert resp.status_code == 200
         data = resp.json()
@@ -2686,8 +2690,8 @@ class TestMergeEntities:
     ) -> None:
         entity_store: SQLiteEntityStore = services["entity_store"]
         entry = repo.create_entry("2026-01-01", "photo", "text", 1)
-        a = entity_store.create_entity("person", "Vienna's aunt", "", "2026-01-01")
-        b = entity_store.create_entity("person", "Lizzie Extance", "", "2026-01-01")
+        a = entity_store.create_entity("person", "Vienna's aunt", "", "2026-01-01", user_id=1)
+        b = entity_store.create_entity("person", "Lizzie Extance", "", "2026-01-01", user_id=1)
         entity_store.create_mention(a.id, entry.id, "aunt", 0.9, "r1")
 
         resp = client.post(
@@ -2710,7 +2714,7 @@ class TestMergeEntities:
         self, client: TestClient, services: dict
     ) -> None:
         entity_store: SQLiteEntityStore = services["entity_store"]
-        a = entity_store.create_entity("person", "A", "", "2026-01-01")
+        a = entity_store.create_entity("person", "A", "", "2026-01-01", user_id=1)
         resp = client.post(
             "/api/entities/merge",
             json={"survivor_id": a.id, "absorbed_ids": [9999]},
@@ -2724,8 +2728,8 @@ class TestMergeCandidates:
         self, client: TestClient, services: dict
     ) -> None:
         entity_store: SQLiteEntityStore = services["entity_store"]
-        a = entity_store.create_entity("person", "A", "", "2026-01-01")
-        b = entity_store.create_entity("person", "B", "", "2026-01-01")
+        a = entity_store.create_entity("person", "A", "", "2026-01-01", user_id=1)
+        b = entity_store.create_entity("person", "B", "", "2026-01-01", user_id=1)
         entity_store.create_merge_candidate(a.id, b.id, 0.82, "run-1")
 
         resp = client.get("/api/entities/merge-candidates")
@@ -2738,8 +2742,8 @@ class TestMergeCandidates:
         self, client: TestClient, services: dict
     ) -> None:
         entity_store: SQLiteEntityStore = services["entity_store"]
-        a = entity_store.create_entity("person", "A", "", "2026-01-01")
-        b = entity_store.create_entity("person", "B", "", "2026-01-01")
+        a = entity_store.create_entity("person", "A", "", "2026-01-01", user_id=1)
+        b = entity_store.create_entity("person", "B", "", "2026-01-01", user_id=1)
         entity_store.create_merge_candidate(a.id, b.id, 0.82, "run-1")
 
         candidates = entity_store.list_merge_candidates()
@@ -2766,8 +2770,8 @@ class TestMergeCandidates:
         # entity_pair_decisions, and the pair-decisions endpoint
         # surfaces it.
         entity_store: SQLiteEntityStore = services["entity_store"]
-        a = entity_store.create_entity("person", "A", "", "2026-01-01")
-        b = entity_store.create_entity("person", "B", "", "2026-01-01")
+        a = entity_store.create_entity("person", "A", "", "2026-01-01", user_id=1)
+        b = entity_store.create_entity("person", "B", "", "2026-01-01", user_id=1)
         entity_store.create_merge_candidate(a.id, b.id, 0.82, "run-1")
         candidates = entity_store.list_merge_candidates()
         client.patch(
@@ -2789,8 +2793,8 @@ class TestMergeCandidates:
         self, client: TestClient, services: dict
     ) -> None:
         entity_store: SQLiteEntityStore = services["entity_store"]
-        a = entity_store.create_entity("person", "A", "", "2026-01-01")
-        b = entity_store.create_entity("person", "B", "", "2026-01-01")
+        a = entity_store.create_entity("person", "A", "", "2026-01-01", user_id=1)
+        b = entity_store.create_entity("person", "B", "", "2026-01-01", user_id=1)
         entity_store.record_pair_rejection(1, a.id, b.id)
 
         listed = client.get("/api/entities/pair-decisions").json()
@@ -2822,8 +2826,8 @@ class TestMergeHistory:
     ) -> None:
         entity_store: SQLiteEntityStore = services["entity_store"]
         entry = repo.create_entry("2026-01-01", "photo", "text", 1)
-        a = entity_store.create_entity("person", "Old Name", "desc", "2026-01-01")
-        b = entity_store.create_entity("person", "New Name", "", "2026-01-01")
+        a = entity_store.create_entity("person", "Old Name", "desc", "2026-01-01", user_id=1)
+        b = entity_store.create_entity("person", "New Name", "", "2026-01-01", user_id=1)
         entity_store.create_mention(a.id, entry.id, "old", 0.9, "r1")
         entity_store.merge_entities(b.id, [a.id])
 
@@ -2841,8 +2845,8 @@ class TestEntityQuarantineApi:
         self, client: TestClient, services: dict
     ) -> None:
         entity_store: SQLiteEntityStore = services["entity_store"]
-        active = entity_store.create_entity("person", "Atlas", "", "2026-01-01")
-        hidden = entity_store.create_entity("person", "Hallucinated", "", "2026-01-02")
+        active = entity_store.create_entity("person", "Atlas", "", "2026-01-01", user_id=1)
+        hidden = entity_store.create_entity("person", "Hallucinated", "", "2026-01-02", user_id=1)
         entity_store.quarantine_entity(hidden.id, "noise")
 
         resp = client.get("/api/entities/quarantined")
@@ -2867,7 +2871,7 @@ class TestEntityQuarantineApi:
         entity_store: SQLiteEntityStore = services["entity_store"]
         early = repo.create_entry("2026-01-05", "photo", "one", 1)
         late = repo.create_entry("2026-02-10", "photo", "two", 1)
-        hidden = entity_store.create_entity("person", "Hallucinated", "", "2026-01-05")
+        hidden = entity_store.create_entity("person", "Hallucinated", "", "2026-01-05", user_id=1)
         entity_store.create_mention(hidden.id, early.id, "h", 0.9, "r1")
         entity_store.create_mention(hidden.id, late.id, "h", 0.9, "r1")
         entity_store.quarantine_entity(hidden.id, "noise")
@@ -2892,7 +2896,7 @@ class TestEntityQuarantineApi:
         route used to answer 200 with a bare `{"id": N}`, which is not an
         entity record."""
         entity_store: SQLiteEntityStore = services["entity_store"]
-        entity = entity_store.create_entity("person", "Atlas", "", "2026-01-01")
+        entity = entity_store.create_entity("person", "Atlas", "", "2026-01-01", user_id=1)
         real_get = entity_store.get_entity
         updated = {"done": False}
 
@@ -2919,7 +2923,7 @@ class TestEntityQuarantineApi:
         self, client: TestClient, services: dict
     ) -> None:
         entity_store: SQLiteEntityStore = services["entity_store"]
-        entity = entity_store.create_entity("person", "Atlas", "", "2026-01-01")
+        entity = entity_store.create_entity("person", "Atlas", "", "2026-01-01", user_id=1)
 
         resp = client.post(
             f"/api/entities/{entity.id}/quarantine",
@@ -2947,7 +2951,7 @@ class TestEntityQuarantineApi:
         self, client: TestClient, services: dict
     ) -> None:
         entity_store: SQLiteEntityStore = services["entity_store"]
-        entity = entity_store.create_entity("person", "Atlas", "", "2026-01-01")
+        entity = entity_store.create_entity("person", "Atlas", "", "2026-01-01", user_id=1)
         resp = client.post(
             f"/api/entities/{entity.id}/quarantine",
             json={"reason": 123},
@@ -2958,7 +2962,7 @@ class TestEntityQuarantineApi:
         self, client: TestClient, services: dict
     ) -> None:
         entity_store: SQLiteEntityStore = services["entity_store"]
-        entity = entity_store.create_entity("person", "Atlas", "", "2026-01-01")
+        entity = entity_store.create_entity("person", "Atlas", "", "2026-01-01", user_id=1)
         entity_store.quarantine_entity(entity.id, "noise")
 
         resp = client.post(f"/api/entities/{entity.id}/release-quarantine")
@@ -2978,8 +2982,8 @@ class TestEntityQuarantineApi:
         self, client: TestClient, services: dict
     ) -> None:
         entity_store: SQLiteEntityStore = services["entity_store"]
-        active = entity_store.create_entity("person", "Atlas", "", "2026-01-01")
-        hidden = entity_store.create_entity("person", "Hallucinated", "", "2026-01-02")
+        active = entity_store.create_entity("person", "Atlas", "", "2026-01-01", user_id=1)
+        hidden = entity_store.create_entity("person", "Hallucinated", "", "2026-01-02", user_id=1)
         entity_store.quarantine_entity(hidden.id, "noise")
 
         resp = client.get("/api/entities")
@@ -2998,8 +3002,8 @@ class TestEntityQuarantineApi:
     ) -> None:
         entity_store: SQLiteEntityStore = services["entity_store"]
         entry = repo.create_entry("2026-03-15", "photo", "text", 1)
-        atlas = entity_store.create_entity("person", "Atlas", "", "2026-03-15")
-        ghost = entity_store.create_entity("person", "Ghost", "", "2026-03-15")
+        atlas = entity_store.create_entity("person", "Atlas", "", "2026-03-15", user_id=1)
+        ghost = entity_store.create_entity("person", "Ghost", "", "2026-03-15", user_id=1)
         entity_store.create_mention(atlas.id, entry.id, "Atlas", 0.9, "run-1")
         entity_store.create_mention(ghost.id, entry.id, "Ghost", 0.9, "run-1")
 
@@ -3024,8 +3028,8 @@ class TestEntityQuarantineApi:
     ) -> None:
         entity_store: SQLiteEntityStore = services["entity_store"]
         entry = repo.create_entry("2026-03-15", "photo", "text", 1)
-        atlas = entity_store.create_entity("person", "Atlas", "", "2026-03-15")
-        ghost = entity_store.create_entity("person", "Ghost", "", "2026-03-15")
+        atlas = entity_store.create_entity("person", "Atlas", "", "2026-03-15", user_id=1)
+        ghost = entity_store.create_entity("person", "Ghost", "", "2026-03-15", user_id=1)
         entity_store.create_mention(atlas.id, entry.id, "Atlas", 0.9, "run-1")
         entity_store.create_mention(ghost.id, entry.id, "Ghost", 0.9, "run-1")
         entity_store.quarantine_entity(ghost.id, "spurious")
@@ -3044,8 +3048,8 @@ class TestEntitySearchFilter:
         self, client: TestClient, services: dict
     ) -> None:
         entity_store: SQLiteEntityStore = services["entity_store"]
-        entity_store.create_entity("person", "Atlas", "", "2026-01-01")
-        entity_store.create_entity("person", "Ritsya", "", "2026-01-01")
+        entity_store.create_entity("person", "Atlas", "", "2026-01-01", user_id=1)
+        entity_store.create_entity("person", "Ritsya", "", "2026-01-01", user_id=1)
 
         resp = client.get("/api/entities?search=atlas")
         assert resp.status_code == 200
@@ -3163,8 +3167,8 @@ class TestDashboardEntityDistribution:
     ) -> None:
         entity_store: SQLiteEntityStore = services["entity_store"]
         entry = repo.create_entry("2026-03-15", "photo", "Met Alice in Vienna", 4)
-        alice = entity_store.create_entity("person", "Alice", "", "2026-03-15")
-        vienna = entity_store.create_entity("place", "Vienna", "", "2026-03-15")
+        alice = entity_store.create_entity("person", "Alice", "", "2026-03-15", user_id=1)
+        vienna = entity_store.create_entity("place", "Vienna", "", "2026-03-15", user_id=1)
         entity_store.create_mention(alice.id, entry.id, "Alice", 0.9, "run-1")
         entity_store.create_mention(alice.id, entry.id, "Alice again", 0.8, "run-1")
         entity_store.create_mention(vienna.id, entry.id, "Vienna", 0.95, "run-1")
@@ -3201,7 +3205,7 @@ class TestDashboardEntityDistribution:
         """When no limit is specified, the endpoint defaults to 50."""
         entity_store: SQLiteEntityStore = services["entity_store"]
         entry = repo.create_entry("2026-03-15", "photo", "text", 1)
-        entity = entity_store.create_entity("person", "Someone", "", "2026-03-15")
+        entity = entity_store.create_entity("person", "Someone", "", "2026-03-15", user_id=1)
         entity_store.create_mention(entity.id, entry.id, "Someone", 0.9, "run-1")
 
         resp = client.get("/api/dashboard/entity-distribution")
@@ -3378,7 +3382,7 @@ class TestNonAdminGating:
     preference keys, and per-user job scoping."""
 
     def test_patch_runtime_requires_admin(
-        self, non_admin_client: TestClient,
+        self, non_admin_client: TestClient, services: dict,
     ) -> None:
         resp = non_admin_client.patch(
             "/api/settings/runtime",
@@ -3386,11 +3390,9 @@ class TestNonAdminGating:
         )
         assert resp.status_code == 403
         assert resp.json() == {"error": "Admin access required"}
-        # Value must be unchanged (defaults to False).
-        get_resp = non_admin_client.get("/api/settings/runtime")
-        assert get_resp.status_code == 200
-        by_key = {s["key"]: s for s in get_resp.json()["settings"]}
-        assert by_key["ocr_dual_pass"]["value"] is False
+        # Value must be unchanged (defaults to False). Read it on the
+        # server side: GET /api/settings/runtime is admin-only too (F22).
+        assert services["runtime_settings"].get("ocr_dual_pass") is False
 
     def test_patch_preferences_admin_only_key_forbidden(
         self, non_admin_client: TestClient,

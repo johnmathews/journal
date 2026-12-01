@@ -205,7 +205,8 @@ class TestDedupAliasMatch:
     ) -> None:
         # Pre-seed an entity with an alias.
         existing = entity_store.create_entity(
-            "person", "Atlas Wong", "", "2026-03-01"
+            "person", "Atlas Wong", "", "2026-03-01",
+            user_id=1,
         )
         entity_store.add_alias(existing.id, "Atty")
 
@@ -229,7 +230,8 @@ class TestDedupEmbeddingSimilarity:
         # Pre-seed an entity WITH an embedding so the fallback has
         # something to compare against.
         existing = entity_store.create_entity(
-            "person", "Dr Atlas Wong", "", "2026-03-01"
+            "person", "Dr Atlas Wong", "", "2026-03-01",
+            user_id=1,
         )
         entity_store.set_entity_embedding(existing.id, [1.0, 0.0, 0.0])
 
@@ -256,7 +258,8 @@ class TestDedupEmbeddingSimilarity:
         entity_store: SQLiteEntityStore,
     ) -> None:
         existing = entity_store.create_entity(
-            "person", "Somebody Else", "", "2026-03-01"
+            "person", "Somebody Else", "", "2026-03-01",
+            user_id=1,
         )
         entity_store.set_entity_embedding(existing.id, [1.0, 0.0, 0.0])
 
@@ -889,7 +892,8 @@ class TestSignatureMergeCandidatesDuringExtraction:
         # NOT close to whatever the new extraction produces, so that the
         # embedding-distance path will not flag the pair.
         existing = entity_store.create_entity(
-            "place", "Zijkanaal C Weg", "", "2026-03-01"
+            "place", "Zijkanaal C Weg", "", "2026-03-01",
+            user_id=1,
         )
         entity_store.set_entity_embedding(existing.id, [1.0, 0.0, 0.0])
 
@@ -921,7 +925,8 @@ class TestSignatureMergeCandidatesDuringExtraction:
         entity_store: SQLiteEntityStore,
     ) -> None:
         existing = entity_store.create_entity(
-            "place", "Zij Kanaal C Weg", "", "2026-03-01"
+            "place", "Zij Kanaal C Weg", "", "2026-03-01",
+            user_id=1,
         )
         entity_store.set_entity_embedding(existing.id, [1.0, 0.0, 0.0])
 
@@ -954,7 +959,8 @@ class TestSignatureMergeCandidatesDuringExtraction:
         # we keep embeddings orthogonal so the embedding-distance path
         # cannot accidentally flag them either.
         existing = entity_store.create_entity(
-            "place", "Amsterdam", "", "2026-03-01"
+            "place", "Amsterdam", "", "2026-03-01",
+            user_id=1,
         )
         entity_store.set_entity_embedding(existing.id, [1.0, 0.0, 0.0])
 
@@ -981,7 +987,8 @@ class TestSignatureMergeCandidatesDuringExtraction:
         # A "Football" activity and a "Football" organization should not
         # be flagged — they're different types, so they can't be merged.
         existing = entity_store.create_entity(
-            "activity", "Football", "", "2026-03-01"
+            "activity", "Football", "", "2026-03-01",
+            user_id=1,
         )
         entity_store.set_entity_embedding(existing.id, [1.0, 0.0, 0.0])
 
@@ -1016,6 +1023,7 @@ class TestNoEmbeddingNearMissCandidates:
         # WU4 it is silently dropped.
         existing = entity_store.create_entity(
             "person", "Sarah", "", "2026-03-01",
+            user_id=1,
         )
         # Two near-parallel unit vectors give cosine ≈ 0.80.
         entity_store.set_entity_embedding(existing.id, [1.0, 0.0, 0.0])
@@ -1050,14 +1058,16 @@ class TestSignatureCandidateSkipsWhenRejected:
         entity_store: SQLiteEntityStore,
     ) -> None:
         existing = entity_store.create_entity(
-            "place", "Zij Kanaal C Weg", "", "2026-03-01"
+            "place", "Zij Kanaal C Weg", "", "2026-03-01",
+            user_id=1,
         )
         entity_store.set_entity_embedding(existing.id, [1.0, 0.0, 0.0])
         # Stand-in for the (yet-to-exist) sibling entity. Pre-create it
         # so we can record a rejection between the two ids before the
         # extraction runs.
         sibling = entity_store.create_entity(
-            "place", "Zij Kanaal C Zuid", "", "2026-03-01"
+            "place", "Zij Kanaal C Zuid", "", "2026-03-01",
+            user_id=1,
         )
         entity_store.set_entity_embedding(sibling.id, [0.0, 1.0, 0.0])
         # Reject the pair as the user would have via the dismiss flow.
@@ -1157,7 +1167,8 @@ class TestPostExtractionSanitySweep:
         # rename the canonical away from 'Atlantis'). To exercise the
         # SWEEP path specifically, pre-seed the entity directly.
         existing = entity_store.create_entity(
-            "place", "Atlantis", "", "2026-03-01"
+            "place", "Atlantis", "", "2026-03-01",
+            user_id=1,
         )
         # And give it a mention with a quote that *also* doesn't contain
         # the canonical name.
@@ -1219,7 +1230,8 @@ class TestPostExtractionSanitySweep:
             10,
         )
         original_entity = entity_store.create_entity(
-            "place", "Zij Kanaal C Zuid", "", "2026-03-01"
+            "place", "Zij Kanaal C Zuid", "", "2026-03-01",
+            user_id=1,
         )
         entity_store.create_mention(
             entity_id=original_entity.id,
@@ -1303,7 +1315,8 @@ class TestPostExtractionSanitySweep:
     ) -> None:
         """Orthogonal sanity check — soft-quarantine is reversible."""
         e = entity_store.create_entity(
-            "place", "Atlantis", "", "2026-03-01"
+            "place", "Atlantis", "", "2026-03-01",
+            user_id=1,
         )
         entity_store.quarantine_entity(e.id, "test reason")
         refreshed = entity_store.get_entity(e.id)
@@ -1328,6 +1341,7 @@ class TestReembedDescription:
     ) -> None:
         entity = entity_store.create_entity(
             "person", "Sarah", "my mother", "2026-01-01",
+            user_id=1,
         )
         extractor = MagicMock()
         embeddings = MagicMock()
@@ -1352,6 +1366,7 @@ class TestReembedDescription:
     ) -> None:
         entity = entity_store.create_entity(
             "person", "Sarah", "old description", "2026-01-01",
+            user_id=1,
         )
         # Simulate the user editing the description.
         entity_store.update_entity(entity.id, description="my mother, lives in Edinburgh")
@@ -1373,6 +1388,7 @@ class TestReembedDescription:
     ) -> None:
         entity = entity_store.create_entity(
             "person", "Sarah", "", "2026-01-01",
+            user_id=1,
         )
         extractor = MagicMock()
         embeddings = MagicMock()
@@ -1393,6 +1409,7 @@ class TestReembedDescription:
     ) -> None:
         entity = entity_store.create_entity(
             "person", "Sarah", "   \n  ", "2026-01-01",
+            user_id=1,
         )
         extractor = MagicMock()
         embeddings = MagicMock()
@@ -1451,14 +1468,17 @@ class TestBuildKnownEntityCandidates:
         # one; results should be sorted by descending similarity.
         sarah = entity_store.create_entity(
             "person", "Sarah", "my mother", "2026-01-01",
+            user_id=1,
         )
         entity_store.set_entity_embedding(sarah.id, [1.0, 0.0, 0.0])
         atlas = entity_store.create_entity(
             "person", "Atlas", "the dog", "2026-01-01",
+            user_id=1,
         )
         entity_store.set_entity_embedding(atlas.id, [0.7, 0.7, 0.0])
         far = entity_store.create_entity(
             "place", "Antarctica", "cold", "2026-01-01",
+            user_id=1,
         )
         entity_store.set_entity_embedding(far.id, [0.0, 0.0, 1.0])
 
@@ -1485,6 +1505,7 @@ class TestBuildKnownEntityCandidates:
         for i in range(5):
             e = entity_store.create_entity(
                 "person", f"Person {i}", f"desc {i}", "2026-01-01",
+                user_id=1,
             )
             entity_store.set_entity_embedding(e.id, [1.0, 0.0])
 
@@ -1506,7 +1527,7 @@ class TestBuildKnownEntityCandidates:
         entity_store: SQLiteEntityStore,
     ) -> None:
         # Entity exists but no embedding set yet.
-        entity_store.create_entity("person", "Sarah", "", "2026-01-01")
+        entity_store.create_entity("person", "Sarah", "", "2026-01-01", user_id=1)
         embeddings = MagicMock()
         embeddings.embed_query = MagicMock(return_value=[1.0, 0.0])
         service = _make_service(
@@ -1544,6 +1565,7 @@ class TestBuildKnownEntityCandidates:
     ) -> None:
         sarah = entity_store.create_entity(
             "person", "Sarah", "my mother", "2026-01-01",
+            user_id=1,
         )
         entity_store.add_alias(sarah.id, "Mum")
         entity_store.set_entity_embedding(sarah.id, [1.0, 0.0])

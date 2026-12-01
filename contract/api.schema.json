@@ -2288,7 +2288,6 @@
       "required": [
         "mood_scoring",
         "mood_scorer_model",
-        "journal_author_name",
         "strava_enabled"
       ],
       "title": "FeatureSettings",
@@ -3101,7 +3100,7 @@
     },
     "IngestionStats": {
       "additionalProperties": false,
-      "description": "Corpus statistics: `asdict(journal.models.IngestionStats)`.",
+      "description": "Corpus statistics: `asdict(journal.models.IngestionStats)`.\n\nThe entry counts, averages and `last_ingestion_at` cover only the\nsigned-in user's entries.",
       "properties": {
         "avg_chunks_per_entry": {
           "type": "number"
@@ -4489,7 +4488,7 @@
     },
     "QueryStats": {
       "additionalProperties": false,
-      "description": "Query counters since server start (`journal.services.stats`).",
+      "description": "Query counters since server start (`journal.services.stats`), across\nevery user. Admins only: other users get zero counts, `started_at`\nnull and an empty `by_type`.",
       "properties": {
         "by_type": {
           "additionalProperties": {
@@ -4627,7 +4626,7 @@
     },
     "RuntimeSettingsListResponse": {
       "additionalProperties": false,
-      "description": "Body of `GET /api/settings/runtime`.",
+      "description": "Body of `GET /api/settings/runtime` (admins only; others get 403).",
       "properties": {
         "settings": {
           "items": {

@@ -531,6 +531,25 @@ class TestIngestTextTool:
         )
         assert "hiking" in result
 
+    def test_update_entry_text_tool_updates_the_users_entry(self, ingest_ctx):
+        """The tool passes the signed-in user to
+        ``IngestionService.update_entry_text``. Before W1 that method took
+        no ``user_id``, so every call raised TypeError (only the tool's
+        existence was tested)."""
+        from journal.mcp_server import journal_ingest_text, journal_update_entry_text
+
+        created = journal_ingest_text(
+            text="Wnet hiking today", date="2026-04-15", ctx=ingest_ctx,
+        )
+        entry_id = int(created.split("ID: ")[1].split()[0].rstrip(")"))
+
+        result = journal_update_entry_text(
+            entry_id=entry_id, final_text="Went hiking today", ctx=ingest_ctx,
+        )
+
+        assert f"Entry {entry_id} updated successfully" in result
+        assert "Went hiking" in result
+
 
 class _FakeOCR:
     """OCR fake returning a real OCRResult (MagicMock would not survive

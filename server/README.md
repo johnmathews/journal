@@ -42,7 +42,7 @@ uv run pytest
 docker run -d --name chromadb -p 8000:8000 -v ./chroma-data:/data chromadb/chroma:1.5.5
 
 # Use the CLI
-uv run journal ingest page.jpg --date 2026-03-22
+uv run journal ingest page.jpg --date 2026-03-22 --user-id 1
 uv run journal search "meetings with Atlas"
 uv run journal stats
 ```

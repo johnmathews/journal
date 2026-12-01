@@ -102,6 +102,12 @@ All user-generated data is scoped by `user_id`:
 
 A user can never see another user's data through any API endpoint or MCP tool.
 
+Every write names its owner. The ingest methods (`IngestionService.ingest_*`, re-embed and rechunk),
+`SQLiteEntityStore.create_entity` and entity extraction take a required `user_id`; there is no fallback to
+user 1. A background ingest or re-embed job with no user fails with "Couldn't ingest the images: no user was
+given, …" in the job history instead of writing into the owner's journal (`services/ingestion/ownership.py`).
+The CLI ingest commands take a required `--user-id`.
+
 ## Environment Variables
 
 | Variable | Default | Description |

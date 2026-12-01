@@ -12,6 +12,8 @@ import hashlib
 import logging
 from typing import TYPE_CHECKING
 
+from journal.services.ingestion.ownership import require_user_id
+
 if TYPE_CHECKING:
     from collections.abc import Callable
 
@@ -32,16 +34,17 @@ class _VoiceIngestMixin:
         *,
         source_type: str = "voice",
         skip_mood: bool = False,
-        user_id: int = 1,
+        user_id: int,
     ) -> Entry:
         """Ingest a voice note: transcribe -> chunk -> embed -> store."""
+        user_id = require_user_id(user_id, "ingest the recording")
         log.info(
             "Ingesting voice note for date %s (%s, %d bytes)",
             date, media_type, len(audio_data),
         )
 
         file_hash = hashlib.sha256(audio_data).hexdigest()
-        if self._is_duplicate(file_hash):  # type: ignore[attr-defined]
+        if self._is_duplicate(file_hash, user_id):  # type: ignore[attr-defined]
             raise ValueError(
                 "This audio file has already been uploaded in another entry. "
                 "Delete the existing entry first if you want to re-upload."
@@ -132,7 +135,7 @@ class _VoiceIngestMixin:
         source_type: str = "voice",
         skip_mood: bool = False,
         on_progress: Callable[[int, int], None] | None = None,
-        user_id: int = 1,
+        user_id: int,
     ) -> Entry:
         """Ingest multiple voice recordings as a single journal entry.
 
@@ -147,6 +150,7 @@ class _VoiceIngestMixin:
             on_progress: Optional callback ``(current, total)`` called
                 after each recording is transcribed.
         """
+        user_id = require_user_id(user_id, "ingest the recordings")
         if not recordings:
             raise ValueError("At least one audio recording is required")
 
@@ -168,7 +172,7 @@ class _VoiceIngestMixin:
         file_media_types: list[str] = []
         for i, (audio_data, media_type) in enumerate(recordings):
             file_hash = hashlib.sha256(audio_data).hexdigest()
-            if self._is_duplicate(file_hash):  # type: ignore[attr-defined]
+            if self._is_duplicate(file_hash, user_id):  # type: ignore[attr-defined]
                 raise ValueError(
                     f"Recording {i + 1} has already been uploaded in "
                     f"another entry. Delete the existing entry first if "

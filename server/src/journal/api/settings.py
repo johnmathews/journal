@@ -2,7 +2,8 @@
 
 - ``GET  /api/settings`` — non-secret config snapshot (provider/model selection,
   chunking parameters, hybrid-search knobs, runtime feature flags, pricing).
-- ``GET  /api/settings/runtime`` — runtime-editable settings with metadata.
+  The runtime settings and the author name are included for admins only.
+- ``GET  /api/settings/runtime`` — admin-only list of runtime-editable settings.
 - ``PATCH /api/settings/runtime`` — admin-only update of runtime settings.
 - ``GET  /api/settings/pricing`` — current API model pricing entries.
 - ``PATCH /api/settings/pricing`` — admin-only pricing update; 207 multi-status
@@ -13,7 +14,7 @@ from __future__ import annotations
 
 import json
 import logging
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from starlette.responses import JSONResponse
 
@@ -47,7 +48,12 @@ def register_settings_routes(
         """Return current server configuration (non-secret values only).
 
         Secrets (API keys, bearer tokens, Slack bot token) are redacted.
+        The runtime settings and the owner's author name are for admins
+        only (F22): a non-admin gets an empty ``runtime`` list and no
+        ``features.journal_author_name``.
         """
+        user = get_authenticated_user(request)
+        is_admin = bool(user and user.is_admin)
         config = services.get("config")
         if config is None:
             return JSONResponse({"error": "Config not available"}, status_code=503)
@@ -56,6 +62,19 @@ def register_settings_routes(
         ocr_model = config.ocr_model or _DEFAULT_MODELS.get(config.ocr_provider, "")
         db_factory = services.get("db_factory")
         pricing_entries = get_all_pricing(db_factory.get()) if db_factory else []
+        features: dict[str, object] = {
+            "mood_scoring": _runtime_get(services, "enable_mood_scoring"),
+            "mood_scorer_model": config.mood_scorer_model,
+            # W1 strava-mothball: straight from the frozen config
+            # (not a runtime setting) — the webapp uses it to hide
+            # the Strava UI.
+            "strava_enabled": config.strava_enabled,
+        }
+        runtime_settings: list[dict[str, Any]] = []
+        if is_admin:
+            features["journal_author_name"] = config.journal_author_name
+            if (runtime := services.get("runtime_settings")) is not None:
+                runtime_settings = runtime.get_all()
         return JSONResponse(
             {
                 "ocr": {
@@ -112,20 +131,8 @@ def register_settings_routes(
                     "fusion_top_m": config.hybrid_fusion_top_m,
                     "rrf_k": config.hybrid_rrf_k,
                 },
-                "features": {
-                    "mood_scoring": _runtime_get(services, "enable_mood_scoring"),
-                    "mood_scorer_model": config.mood_scorer_model,
-                    "journal_author_name": config.journal_author_name,
-                    # W1 strava-mothball: straight from the frozen config
-                    # (not a runtime setting) — the webapp uses it to hide
-                    # the Strava UI.
-                    "strava_enabled": config.strava_enabled,
-                },
-                "runtime": (
-                    runtime.get_all()
-                    if (runtime := services.get("runtime_settings"))
-                    else []
-                ),
+                "features": features,
+                "runtime": runtime_settings,
                 "pricing": [_pricing_to_dict(e) for e in pricing_entries],
             }
         )
@@ -137,7 +144,11 @@ def register_settings_routes(
     def get_runtime_settings(
         request: Request, services: ServicesDict, body: None
     ) -> JSONResponse:
-        """Return all runtime-editable settings with metadata."""
+        """Return all runtime-editable settings with metadata. Admin-only
+        (F22): the settings describe the whole server."""
+        user = get_authenticated_user(request)
+        if not user or not user.is_admin:
+            return JSONResponse({"error": "Admin access required"}, status_code=403)
         runtime = services.get("runtime_settings")
         if runtime is None:
             return JSONResponse({"error": "Runtime settings not available"}, status_code=503)

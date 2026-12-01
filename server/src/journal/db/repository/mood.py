@@ -154,37 +154,44 @@ class _MoodMixin:
         return [int(r["id"]) for r in rows]
 
     def prune_retired_mood_scores(
-        self, current_names: list[str]
+        self, current_names: list[str], *, user_id: int,
     ) -> int:
-        """Delete `mood_scores` rows whose dimension is NOT in
-        `current_names` — used by the backfill CLI's
+        """Delete ``user_id``'s `mood_scores` rows whose dimension is
+        NOT in `current_names` — used by the backfill CLI's
         `--prune-retired` flag. Returns the number of rows deleted.
 
+        Only that user's scores are touched: facet names are per user,
+        so another user's scores on a facet this user never had must
+        survive (finding F7).
+
         An empty `current_names` list is treated as "prune
-        everything" (every stored dimension is, by definition,
-        not in an empty current set). Callers should only pass
-        an empty list if they really want to wipe `mood_scores`
-        entirely.
+        everything" for the user (every stored dimension is, by
+        definition, not in an empty current set). Callers should only
+        pass an empty list if they really want to wipe the user's
+        `mood_scores` entirely.
         """
         conn = self._conn()
+        owned = "entry_id IN (SELECT id FROM entries WHERE user_id = ?)"
         if not current_names:
             with conn:
-                cursor = conn.execute("DELETE FROM mood_scores")
+                cursor = conn.execute(
+                    f"DELETE FROM mood_scores WHERE {owned}", (user_id,),
+                )
             log.info(
-                "Pruned ALL %d mood_scores rows (empty current set)",
-                cursor.rowcount,
+                "Pruned ALL %d mood_scores rows of user %d (empty current set)",
+                cursor.rowcount, user_id,
             )
             return cursor.rowcount
         placeholders = ",".join("?" for _ in current_names)
         with conn:
             cursor = conn.execute(
                 f"DELETE FROM mood_scores "
-                f"WHERE dimension NOT IN ({placeholders})",
-                tuple(current_names),
+                f"WHERE dimension NOT IN ({placeholders}) AND {owned}",
+                (*current_names, user_id),
             )
         log.info(
-            "Pruned %d mood_scores rows with retired dimensions",
-            cursor.rowcount,
+            "Pruned %d mood_scores rows of user %d with retired dimensions",
+            cursor.rowcount, user_id,
         )
         return cursor.rowcount
 

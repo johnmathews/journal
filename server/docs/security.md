@@ -48,9 +48,14 @@ See [auth.md](auth.md) for the full authentication architecture (registration, l
 
 Every read, update, and delete query filters by `user_id`. A user can never see, modify, or delete another user's data
 through any API endpoint or MCP tool. Isolation is enforced at the repository layer (SQL `WHERE user_id = ?`) and the
-vector store layer (ChromaDB `where` filter on `user_id` metadata).
+vector store layer (ChromaDB `where` filter on `user_id` metadata). Writes need an explicit owner: ingestion, entity
+creation and the ingest jobs refuse a missing `user_id` rather than falling back to user 1 (see `docs/auth.md`).
 
 Admin users (`is_admin=true`) can see all jobs via the jobs API, but cannot access other users' entries or entities.
+Server-wide data is returned to admins only: the runtime settings and the owner's author name (`GET /api/settings`,
+`GET /api/settings/runtime`), and the query stats and per-table row counts in `GET /api/health`. The owner's
+`SLACK_BOT_TOKEN` is attached only to an admin's URL downloads, and the upload duplicate check compares a file only
+against the uploader's own entries, so it reveals nothing about other accounts.
 Admins can also trigger live reloads of file-backed config — OCR glossary, transcription context, and mood dimensions
 — via `POST /api/admin/reload/{ocr-context,transcription-context,mood-dimensions}` (see `docs/configuration.md`).
 Non-admin sessions get 403; unauthenticated requests get 401.

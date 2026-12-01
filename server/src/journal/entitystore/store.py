@@ -151,7 +151,7 @@ class SQLiteEntityStore(_MentionsMixin, _MergeMixin):
         canonical_name: str,
         description: str,
         first_seen: str,
-        user_id: int = 1,
+        user_id: int,
     ) -> Entity:
         normalised_name = smart_title_case(
             canonical_name, exceptions=self._casing_exceptions

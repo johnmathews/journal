@@ -133,7 +133,7 @@ class EntityStore(Protocol):
         canonical_name: str,
         description: str,
         first_seen: str,
-        user_id: int = 1,
+        user_id: int,
     ) -> Entity: ...
 
     def add_alias(self, entity_id: int, alias: str) -> None: ...

@@ -152,7 +152,10 @@ def rechunk_entries(
 
         try:
             result.old_total_chunks += entry.chunk_count
-            new_count = ingestion_service.rechunk_entry(entry.id, dry_run=dry_run)
+            # Each entry keeps its own owner on the new vectors.
+            new_count = ingestion_service.rechunk_entry(
+                entry.id, dry_run=dry_run, user_id=entry.user_id,
+            )
             result.new_total_chunks += new_count
             result.updated += 1
         except Exception as exc:  # noqa: BLE001 — surface any pipeline failure
@@ -201,10 +204,12 @@ def backfill_mood_scores(
       dimension's `notes`/labels and want deterministic
       reinterpretation.
 
-    `prune_retired`, when set, deletes `mood_scores` rows whose
-    `dimension` is not in the currently loaded tuple. Preserved
-    across runs by default so historical data survives config
-    edits; users opt into deletion explicitly. Prune runs as a
+    `prune_retired`, when set, deletes `user_id`'s `mood_scores` rows
+    whose `dimension` is not in the currently loaded tuple. It needs a
+    `user_id` (a `ValueError` otherwise): facet names are per user, so
+    an unscoped prune would delete other users' scores (finding F7).
+    Preserved across runs by default so historical data survives
+    config edits; users opt into deletion explicitly. Prune runs as a
     single operation before the loop — it does not report progress
     of its own.
 
@@ -244,21 +249,29 @@ def backfill_mood_scores(
     # Prune first so `--prune-retired` with `--dry-run` still
     # reports what WOULD be removed, but does not actually delete.
     if prune_retired:
+        if user_id is None:
+            raise ValueError(
+                "Couldn't prune retired mood scores: no user was given, and "
+                "mood facets belong to one user, so pruning every user's "
+                "scores against one facet list would delete other users' "
+                "data. Pass the user whose scores to prune (--user-id)."
+            )
         if dry_run:
-            # Dry-run count: every row whose dimension is NOT in
-            # the current set. Using a lightweight count query
-            # rather than the real prune keeps the dry-run path
+            # Dry-run count: every row of this user's whose dimension
+            # is NOT in the current set. Using a lightweight count
+            # query rather than the real prune keeps the dry-run path
             # side-effect-free.
             placeholders = ",".join("?" for _ in dim_names)
             row = repository.connection.execute(
                 f"SELECT COUNT(*) AS cnt FROM mood_scores "
-                f"WHERE dimension NOT IN ({placeholders})",
-                tuple(dim_names),
+                f"WHERE dimension NOT IN ({placeholders}) "
+                f"AND entry_id IN (SELECT id FROM entries WHERE user_id = ?)",
+                (*dim_names, user_id),
             ).fetchone()
             result.pruned = int(row["cnt"])
         else:
             result.pruned = repository.prune_retired_mood_scores(
-                dim_names
+                dim_names, user_id=user_id,
             )
 
     # Pick the target entry set.

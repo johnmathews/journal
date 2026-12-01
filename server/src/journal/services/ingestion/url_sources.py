@@ -15,6 +15,8 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urljoin, urlparse
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
+from journal.services.ingestion.ownership import require_user_id
+
 if TYPE_CHECKING:
     from email.message import Message
     from http.client import HTTPResponse
@@ -131,7 +133,8 @@ class _UrlIngestMixin:
     Each entry point defers to the corresponding bytes-based
     ``ingest_*`` method after fetching the URL through the shared
     ``_download`` helper. ``https://files.slack.com`` URLs (exact host)
-    get a Bearer-token header when ``self._slack_bot_token`` is set;
+    get a Bearer-token header when ``self._slack_bot_token`` is set and
+    the ingesting user is an admin;
     the SSRF guard applies to every fetch and every redirect hop.
     """
 
@@ -141,10 +144,11 @@ class _UrlIngestMixin:
         date: str,
         media_type: str | None = None,
         *,
-        user_id: int = 1,
+        user_id: int,
     ) -> Entry:
         """Download an image from a URL and ingest it."""
-        data, resolved_type = self._download(url, media_type)
+        user_id = require_user_id(user_id, "ingest the image")
+        data, resolved_type = self._download(url, media_type, user_id=user_id)
         return self.ingest_image(  # type: ignore[attr-defined]
             data, resolved_type, date, user_id=user_id,
         )
@@ -155,7 +159,7 @@ class _UrlIngestMixin:
         date: str,
         media_types: list[str | None] | None = None,
         *,
-        user_id: int = 1,
+        user_id: int,
     ) -> Entry:
         """Download a list of page images from URLs and ingest them as one entry.
 
@@ -173,6 +177,7 @@ class _UrlIngestMixin:
                 ``None`` entries fall back to the Content-Type
                 returned by the server.
         """
+        user_id = require_user_id(user_id, "ingest the images")
         if not urls:
             raise ValueError("At least one URL is required")
         if media_types is not None and len(media_types) != len(urls):
@@ -187,7 +192,7 @@ class _UrlIngestMixin:
         images: list[tuple[bytes, str]] = []
         for i, url in enumerate(urls):
             override = media_types[i] if media_types is not None else None
-            data, resolved_type = self._download(url, override)
+            data, resolved_type = self._download(url, override, user_id=user_id)
             images.append((data, resolved_type))
 
         return self.ingest_multi_page_entry(  # type: ignore[attr-defined]
@@ -201,16 +206,32 @@ class _UrlIngestMixin:
         media_type: str | None = None,
         language: str = "en",
         *,
-        user_id: int = 1,
+        user_id: int,
     ) -> Entry:
         """Download audio from a URL and ingest it."""
-        data, resolved_type = self._download(url, media_type)
+        user_id = require_user_id(user_id, "ingest the recording")
+        data, resolved_type = self._download(url, media_type, user_id=user_id)
         return self.ingest_voice(  # type: ignore[attr-defined]
             data, resolved_type, date, language, user_id=user_id,
         )
 
+    def _may_send_slack_token(self, user_id: int) -> bool:
+        """True when ``user_id`` may download with the server's Slack token.
+
+        The bot token belongs to the owner's Slack workspace, so only an
+        admin's download carries it; another user holding a private
+        ``files.slack.com`` link must not be able to pull the file into
+        their own journal (finding F13).
+        """
+        if not self._slack_bot_token:  # type: ignore[attr-defined]
+            return False
+        row = self._repo.connection.execute(  # type: ignore[attr-defined]
+            "SELECT is_admin FROM users WHERE id = ?", (user_id,),
+        ).fetchone()
+        return bool(row and row["is_admin"])
+
     def _download(
-        self, url: str, media_type: str | None = None,
+        self, url: str, media_type: str | None = None, *, user_id: int,
     ) -> tuple[bytes, str]:
         """Download a file from a URL, return (data, media_type).
 
@@ -226,9 +247,11 @@ class _UrlIngestMixin:
         hop's host is exactly ``files.slack.com`` over https — it is
         never leaked to other hosts that merely mention the Slack
         domain in their path/query, nor forwarded across a redirect
-        off Slack.
+        off Slack. It is attached only for an admin ``user_id``
+        (``_may_send_slack_token``).
         """
         log.info("Downloading from %s", url)
+        send_slack_token = self._may_send_slack_token(user_id)
         current = url
         redirects = 0
         while True:
@@ -241,7 +264,7 @@ class _UrlIngestMixin:
                 if (
                     parsed.scheme == "https"
                     and parsed.hostname == "files.slack.com"
-                    and self._slack_bot_token  # type: ignore[attr-defined]
+                    and send_slack_token
                 ):
                     req.add_header(
                         "Authorization",

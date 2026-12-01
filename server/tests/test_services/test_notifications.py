@@ -22,6 +22,10 @@ def mock_user_repo() -> MagicMock:
     repo = MagicMock()
     repo.get_preference.return_value = None
     repo.list_users.return_value = []
+    # Default to the owner (admin); non-admin cases override this.
+    repo.get_user_by_id.return_value = User(
+        id=1, email="o@x.com", display_name="Owner", is_admin=True,
+    )
     return repo
 
 
@@ -47,7 +51,8 @@ def _make_urlopen_response(body: dict, status: int = 200) -> MagicMock:
 class TestCredentialResolution:
     """resolve_credentials is a module-level helper exercised directly."""
 
-    def test_falls_back_to_defaults(self, mock_user_repo: MagicMock) -> None:
+    def test_admin_falls_back_to_defaults(self, mock_user_repo: MagicMock) -> None:
+        """PIN: the owner (admin) keeps using the server-wide defaults."""
         mock_user_repo.get_preference.return_value = None
         key, token = resolve_credentials(
             mock_user_repo, 1,
@@ -56,6 +61,43 @@ class TestCredentialResolution:
         )
         assert key == "default-user-key"
         assert token == "default-app-token"
+
+    def test_non_admin_never_uses_defaults(self, mock_user_repo: MagicMock) -> None:
+        mock_user_repo.get_preference.return_value = None
+        mock_user_repo.get_user_by_id.return_value = User(
+            id=99, email="d@x.com", display_name="Demo", is_admin=False,
+        )
+        assert resolve_credentials(
+            mock_user_repo, 99,
+            default_user_key="default-user-key",
+            default_app_token="default-app-token",
+        ) == ("", "")
+
+    def test_unknown_user_never_uses_defaults(
+        self, mock_user_repo: MagicMock,
+    ) -> None:
+        mock_user_repo.get_preference.return_value = None
+        mock_user_repo.get_user_by_id.return_value = None
+        assert resolve_credentials(
+            mock_user_repo, 5,
+            default_user_key="default-user-key",
+            default_app_token="default-app-token",
+        ) == ("", "")
+
+    def test_non_admin_own_keys_still_used(
+        self, mock_user_repo: MagicMock,
+    ) -> None:
+        """PIN: a non-admin with their own keys is unaffected."""
+        mock_user_repo.get_user_by_id.return_value = User(
+            id=99, email="d@x.com", display_name="Demo", is_admin=False,
+        )
+        mock_user_repo.get_preference.side_effect = lambda _u, k: {
+            "pushover_user_key": "uk", "pushover_app_token": "at",
+        }.get(k)
+        assert resolve_credentials(
+            mock_user_repo, 99,
+            default_user_key="d", default_app_token="d",
+        ) == ("uk", "at")
 
     def test_per_user_overrides_defaults(self, mock_user_repo: MagicMock) -> None:
         def pref_side_effect(user_id: int, key: str):
@@ -235,9 +277,9 @@ class TestNotifyJobSuccess:
     def test_standalone_batch_always_fires(
         self, mock_urlopen: MagicMock, svc: PushoverNotificationService,
     ) -> None:
-        """Entity extraction has no toggleable topic — always notifies."""
+        """mood_backfill has no toggleable topic — always notifies."""
         mock_urlopen.return_value = _make_urlopen_response({"status": 1})
-        svc.notify_job_success(1, "entity_extraction", {"entries_processed": 5})
+        svc.notify_job_success(1, "mood_backfill", {"scored": 5})
         mock_urlopen.assert_called_once()
 
     @patch("journal.services.notifications.urllib.request.urlopen")
@@ -428,12 +470,12 @@ class TestGetTopicsForUser:
     ) -> None:
         topics = svc.get_topics_for_user(1, is_admin=False)
         assert all(not t["admin_only"] for t in topics)
-        # 6 success (ingest_images, ingest_audio, save_entry,
-        #            entity_reembed, fitness_sync_success,
-        #            storyline_published)
+        # 8 success (ingest_images, ingest_audio, save_entry,
+        #            entity_reembed, entity_extraction, mood_score,
+        #            fitness_sync_success, storyline_published)
         # 5 failure (job_retrying, job_failed, job_failed_save_entry,
         #            fitness_auth_broken, fitness_sync_failure)
-        assert len(topics) == 11
+        assert len(topics) == 13
 
     def test_admin_sees_all_topics(
         self, svc: PushoverNotificationService,
@@ -952,3 +994,71 @@ class TestNotifyFitnessNormalizeDrift:
         with patch("urllib.request.urlopen") as mock_urlopen:
             svc.notify_fitness_normalize_drift("strava", 4)
             mock_urlopen.assert_not_called()
+
+
+class TestNonAdminSendsNothingWithoutOwnKeys:
+    """F2: no fallback to the owner's keys for non-admin users."""
+
+    @patch("journal.services.notifications.urllib.request.urlopen")
+    def test_non_admin_without_keys_sends_zero_pushes(
+        self, mock_urlopen: MagicMock, svc: PushoverNotificationService,
+        mock_user_repo: MagicMock,
+    ) -> None:
+        mock_user_repo.get_user_by_id.return_value = User(
+            id=99, email="d@x.com", display_name="Demo", is_admin=False,
+        )
+        svc.notify_job_success(99, "ingest_images", {"entry_id": 1})
+        svc.notify_job_success(99, "entity_extraction", {})
+        svc.notify_job_success(99, "mood_score_entry", {})
+        svc.notify_job_failed(99, "ingest_images", "boom")
+        svc.notify_job_retrying(99, "ingest_images", 1, 60, "x")
+        assert svc.has_credentials(99) is False
+        mock_urlopen.assert_not_called()
+
+    @patch("journal.services.notifications.urllib.request.urlopen")
+    def test_owner_still_uses_defaults(
+        self, mock_urlopen: MagicMock, svc: PushoverNotificationService,
+    ) -> None:
+        """PIN: the admin owner still pushes via the server defaults."""
+        mock_urlopen.return_value = _make_urlopen_response({"status": 1})
+        svc.notify_job_success(1, "ingest_images", {"entry_id": 1})
+        mock_urlopen.assert_called_once()
+
+    @pytest.mark.parametrize("job_type", ["entity_extraction", "mood_score_entry"])
+    @patch("journal.services.notifications.urllib.request.urlopen")
+    def test_topic_off_silences_extraction_and_mood_success(
+        self, mock_urlopen: MagicMock, job_type: str,
+        svc: PushoverNotificationService, mock_user_repo: MagicMock,
+    ) -> None:
+        topic_keys = {t["key"] for t in TOPICS}
+        mock_user_repo.get_preference.side_effect = (
+            lambda _u, k: False if k in topic_keys else None
+        )
+        svc.notify_job_success(1, job_type, {})
+        mock_urlopen.assert_not_called()
+
+    @pytest.mark.parametrize("job_type", ["entity_extraction", "mood_score_entry"])
+    @patch("journal.services.notifications.urllib.request.urlopen")
+    def test_topic_on_sends_extraction_and_mood_success(
+        self, mock_urlopen: MagicMock, job_type: str,
+        svc: PushoverNotificationService, mock_user_repo: MagicMock,
+    ) -> None:
+        mock_urlopen.return_value = _make_urlopen_response({"status": 1})
+        mock_user_repo.get_preference.side_effect = (
+            lambda _u, k: True if k.startswith("notif_job_success_") else None
+        )
+        svc.notify_job_success(1, job_type, {})
+        mock_urlopen.assert_called_once()
+
+    @patch("journal.services.notifications.urllib.request.urlopen")
+    def test_test_notification_without_keys_for_non_admin(
+        self, mock_urlopen: MagicMock, svc: PushoverNotificationService,
+        mock_user_repo: MagicMock,
+    ) -> None:
+        mock_user_repo.get_user_by_id.return_value = User(
+            id=99, email="d@x.com", display_name="Demo", is_admin=False,
+        )
+        result = svc.send_test_notification(99)
+        assert result.sent is False
+        assert result.error == "Add your Pushover keys to send a test notification."
+        mock_urlopen.assert_not_called()

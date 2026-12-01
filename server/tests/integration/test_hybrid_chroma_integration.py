@@ -198,12 +198,15 @@ def test_fusion_end_to_end_both_matcher_ranks_first(
     """
     both = ingestion.ingest_text(
         "Walked around Vienna all afternoon", "2026-03-22",
+        user_id=1,
     )
     semantic = ingestion.ingest_text(
         "The palace gardens and stories of the old dynasty", "2026-03-23",
+        user_id=1,
     )
     lexical = ingestion.ingest_text(
         "Vienna again: trabocco dinner then a late espresso", "2026-03-24",
+        user_id=1,
     )
 
     svc = _make_service(repo, chroma_store, embeddings)
@@ -249,11 +252,12 @@ def test_date_filtered_dense_leg_excludes_out_of_range(
     the acceptance proof. Date bounds are then applied to the dense
     candidates and must drop the out-of-range entries.
     """
-    early = ingestion.ingest_text("The palace gardens at dawn", "2026-03-20")
+    early = ingestion.ingest_text("The palace gardens at dawn", "2026-03-20", user_id=1)
     middle = ingestion.ingest_text(
         "Back to the palace for the concert", "2026-03-22",
+        user_id=1,
     )
-    late = ingestion.ingest_text("Palace courtyard in the rain", "2026-03-24")
+    late = ingestion.ingest_text("Palace courtyard in the rain", "2026-03-24", user_id=1)
 
     svc = _make_service(repo, chroma_store, embeddings)
 
@@ -285,9 +289,11 @@ def test_flip_reranker_reverses_fused_order(
     """
     entry_a = ingestion.ingest_text(
         "Walked around Vienna all afternoon", "2026-03-22",
+        user_id=1,
     )
     entry_b = ingestion.ingest_text(
         "The palace gardens and stories of the old dynasty", "2026-03-23",
+        user_id=1,
     )
 
     svc = _make_service(repo, chroma_store, embeddings, reranker=FlipReranker())

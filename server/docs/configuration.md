@@ -41,7 +41,7 @@ See `docs/security.md` for the threat model and how auth fits in.
 | `MCP_HOST`                          | `0.0.0.0`             | MCP server bind address (in-container). The host-side port in `docker-compose.yml` is bound to `127.0.0.1` — see `docs/security.md`.                                   |
 | `MCP_PORT`                          | `8000`                | MCP server port (use 8400 on media VM to avoid Gluetun conflict)                                                                                                       |
 | `MCP_ALLOWED_HOSTS`                 | `127.0.0.1,localhost` | Comma-separated hostnames that DNS rebinding protection will accept as Host headers. Add any externally-facing hostname if you front the service with a reverse proxy. |
-| `SLACK_BOT_TOKEN`                   |                       | Slack bot token for downloading files from Slack URLs                                                                                                                  |
+| `SLACK_BOT_TOKEN`                   |                       | Slack bot token for downloading files from Slack URLs. Sent only on an admin user's downloads.                                                                         |
 | `API_CORS_ORIGINS`                  |                       | Comma-separated list of allowed CORS origins for the REST API (e.g., `http://localhost:5173`). Empty disables CORS.                                                    |
 | `JOURNAL_AUTHOR_NAME`               | `John`                | Name the entity extractor uses as the subject of first-person statements. See `docs/entity-tracking.md`.                                                               |
 | `ENTITY_DEDUP_SIMILARITY_THRESHOLD` | `0.88`                | Cosine similarity threshold for the stage-c embedding dedup fallback. Raise to be stricter, lower to merge more aggressively.                                          |
@@ -53,11 +53,12 @@ See `docs/security.md` for the threat model and how auth fits in.
 
 | Variable                 | Default | Description                                                                                                                                     |
 | ------------------------ | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `PUSHOVER_USER_KEY`      |         | Default Pushover user key. Per-user keys in Settings override this. Leave empty if all users configure their own keys.                          |
-| `PUSHOVER_APP_API_TOKEN` |         | Default Pushover application API token. Per-user tokens in Settings override this. Leave empty if all users configure their own tokens.         |
+| `PUSHOVER_USER_KEY`      |         | Default Pushover user key, used by admin users (the owner) only. Per-user keys in Settings override it. A non-admin with no keys of their own gets no pushes.                          |
+| `PUSHOVER_APP_API_TOKEN` |         | Default Pushover application API token, used by admin users only. Per-user tokens in Settings override it.         |
 
-Users configure their own Pushover credentials via the Settings page in the webapp. The environment variables serve as
-server-wide defaults — useful for single-user deployments. See the webapp's Notifications section for topic configuration.
+Users configure their own Pushover credentials via the Settings page in the webapp. The environment variables are the
+owner's defaults: they apply only to admin users. Every other user must add their own keys in Settings, or gets no
+pushes. See the webapp's Notifications section for topic configuration.
 
 ## Optional — chunking
 
@@ -285,7 +286,8 @@ The following env vars seed the initial value at startup, but are overlaid at ru
 table (admins toggle them from the webapp's Settings / Admin pages without a server restart): `OCR_PROVIDER`,
 `OCR_DUAL_PASS`, `PREPROCESS_IMAGES`, `JOURNAL_ENABLE_MOOD_SCORING`, `REGISTRATION_ENABLED`, `TRANSCRIPT_FORMATTING`,
 `DATE_HEADING_DETECTION`, `TRANSCRIPTION_CONTEXT_ENABLED`. The current effective value is exposed at
-`GET /api/settings/runtime` (admin) and merged into `GET /api/settings` (all users) for the relevant feature flags.
+`GET /api/settings/runtime` (admin) and in the `runtime` list of `GET /api/settings` (admins; empty for other users).
+`GET /api/settings` also carries the relevant feature flags (`features.mood_scoring`) for every user.
 
 ## Models (defaults, overridable via env vars or config.py)
 

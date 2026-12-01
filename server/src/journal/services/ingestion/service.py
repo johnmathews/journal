@@ -16,6 +16,7 @@ from journal.services.entry_dates import (
     validate_entry_date,
 )
 from journal.services.ingestion.image import _ImageIngestMixin
+from journal.services.ingestion.ownership import require_user_id
 from journal.services.ingestion.text import _TextIngestMixin
 from journal.services.ingestion.url_sources import _UrlIngestMixin
 from journal.services.ingestion.voice import _VoiceIngestMixin
@@ -283,7 +284,7 @@ class IngestionService(
 
     def _process_text(
         self, entry_id: int, text: str, date: str, *, skip_mood: bool = False,
-        user_id: int = 1,
+        user_id: int,
     ) -> int:
         """Chunk text, persist chunks, generate embeddings, store vectors.
 
@@ -302,7 +303,11 @@ class IngestionService(
         as the ChromaDB document so downstream consumers get clean text
         back. This helps date-sensitive semantic queries match the right
         entries without polluting the stored content.
+
+        ``user_id`` is the entry's owner; it tags every stored vector so
+        semantic search stays scoped to that user.
         """
+        user_id = require_user_id(user_id, f"store the text of entry {entry_id}")
         chunks = self._chunker.chunk(text)
         if not chunks:
             log.warning("No chunks produced for entry %d", entry_id)
@@ -349,21 +354,33 @@ class IngestionService(
 
         return len(chunks)
 
-    def _is_duplicate(self, file_hash: str) -> bool:
-        """Check if a file with this hash has already been ingested."""
+    def _is_duplicate(self, file_hash: str, user_id: int) -> bool:
+        """Check if ``user_id`` already ingested a file with this hash.
+
+        Only the uploader's own entries count: matching another user's
+        file would tell a stranger that the file exists in someone
+        else's journal, and block their own legitimate upload (F12).
+        """
         row = self._repo.connection.execute(
-            "SELECT id FROM source_files WHERE file_hash = ?", (file_hash,)
+            "SELECT sf.id FROM source_files sf"
+            " JOIN entries e ON e.id = sf.entry_id"
+            " WHERE sf.file_hash = ? AND e.user_id = ?",
+            (file_hash, user_id),
         ).fetchone()
         return row is not None
 
-    def update_entry_text(self, entry_id: int, final_text: str) -> Entry:
+    def update_entry_text(
+        self, entry_id: int, final_text: str, *, user_id: int,
+    ) -> Entry:
         """Update an entry's final_text and re-process embeddings.
 
         Args:
             entry_id: The entry to update.
             final_text: The corrected text.
+            user_id: The entry's owner. Another user's entry is "not found".
         """
-        entry = self._repo.get_entry(entry_id)
+        user_id = require_user_id(user_id, f"update entry {entry_id}")
+        entry = self._repo.get_entry(entry_id, user_id=user_id)
         if entry is None:
             raise ValueError(f"Entry {entry_id} not found")
 
@@ -375,10 +392,14 @@ class IngestionService(
         self._vector_store.delete_entry(entry_id)
 
         # Re-chunk, re-embed, store new vectors
-        chunk_count = self._process_text(entry_id, final_text, entry.entry_date)
+        chunk_count = self._process_text(
+            entry_id, final_text, entry.entry_date, user_id=user_id,
+        )
 
         # Update SQLite (FTS5 trigger handles re-indexing automatically)
-        updated = self._repo.update_final_text(entry_id, final_text, word_count, chunk_count)
+        updated = self._repo.update_final_text(
+            entry_id, final_text, word_count, chunk_count, user_id=user_id,
+        )
 
         log.info("Updated entry %d: %d words, %d chunks", entry_id, word_count, chunk_count)
         return updated  # type: ignore[return-value]
@@ -402,14 +423,16 @@ class IngestionService(
         log.info("Saved final_text for entry %d (%d words)", entry_id, word_count)
         return updated  # type: ignore[return-value]
 
-    def reprocess_embeddings(self, entry_id: int, *, user_id: int = 1) -> int:
+    def reprocess_embeddings(self, entry_id: int, *, user_id: int) -> int:
         """Re-chunk and re-embed an entry's text (slow).
 
         Deletes old vectors, re-chunks, calls the embedding provider,
         stores new vectors, and updates the chunk_count in SQLite.
-        Returns the number of chunks produced.
+        Returns the number of chunks produced. ``user_id`` is the entry's
+        owner; another user's entry is "not found".
         """
-        entry = self._repo.get_entry(entry_id)
+        user_id = require_user_id(user_id, f"re-embed entry {entry_id}")
+        entry = self._repo.get_entry(entry_id, user_id=user_id)
         if entry is None:
             raise ValueError(f"Entry {entry_id} not found")
 
@@ -438,7 +461,7 @@ class IngestionService(
         self._vector_store.delete_entry(entry_id)
         return self._repo.delete_entry(entry_id, user_id=user_id)
 
-    def rechunk_entry(self, entry_id: int, *, dry_run: bool = False, user_id: int = 1) -> int:
+    def rechunk_entry(self, entry_id: int, *, dry_run: bool = False, user_id: int) -> int:
         """Re-chunk and re-embed an existing entry in place.
 
         Used by the `journal rechunk` CLI and by future tuning scripts.
@@ -450,8 +473,12 @@ class IngestionService(
         computed, the vector store is left alone, and `chunk_count` in
         SQLite is NOT updated. Returns the chunk count that would have
         been written.
+
+        ``user_id`` is the entry's owner; another user's entry is "not
+        found", and the new vectors are tagged with it.
         """
-        entry = self._repo.get_entry(entry_id)
+        user_id = require_user_id(user_id, f"re-chunk entry {entry_id}")
+        entry = self._repo.get_entry(entry_id, user_id=user_id)
         if entry is None:
             raise ValueError(f"Entry {entry_id} not found")
 
@@ -522,7 +549,8 @@ class IngestionService(
         entry_id: int,
         start: int | None,
         end: int | None,
-        user_id: int = 1,
+        *,
+        user_id: int,
     ) -> "Entry":
         """Set the content window and re-derive final_text from the slice.
 
@@ -534,6 +562,7 @@ class IngestionService(
         """
         from journal.services.date_extraction import extract_date_from_text
 
+        user_id = require_user_id(user_id, f"set the content window of entry {entry_id}")
         entry = self._repo.get_entry(entry_id, user_id=user_id)
         if entry is None:
             raise ValueError(f"Entry {entry_id} not found")
