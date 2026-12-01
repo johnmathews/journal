@@ -17,6 +17,7 @@ from journal.models import DatedEntryExcerpt
 from journal.providers.storyline_narrator import (
     AnthropicStorylineNarrator,
     NarrativeResult,
+    NarratorAuthor,
     NarratorMode,
     StorylineNarratorProtocol,
 )
@@ -195,3 +196,49 @@ def test_empty_excerpts_short_circuits_without_api_call() -> None:
     assert result.segments == []
     assert result.title is None
     assert client.last_kwargs is None
+
+
+# ── W11: the narrator names the author by the account's name and pronouns ──
+
+
+def _system_text(client: _FakeClient) -> str:
+    assert client.last_kwargs is not None
+    return "".join(block["text"] for block in client.last_kwargs["system"])
+
+
+def _narrate_as(author: NarratorAuthor | None) -> str:
+    resp = {"content": [{"type": "text", "text": "x"}], "usage": {}}
+    client = _FakeClient(resp)
+    narrator = AnthropicStorylineNarrator(api_key="k", client=client)
+    narrator.generate_narrative(
+        [_excerpt(1, "2026-07-01")], "Grasmere", author=author,
+    )
+    return _system_text(client)
+
+
+def test_prompt_names_a_she_author_and_never_john() -> None:
+    text = _narrate_as(NarratorAuthor(name="Dorothy Wordsworth", pronouns="she"))
+    assert "Dorothy Wordsworth" in text
+    assert '"she"' in text
+    assert "John" not in text
+    assert '"he"' not in text
+
+
+def test_prompt_for_a_he_author_keeps_he_and_the_name() -> None:
+    text = _narrate_as(NarratorAuthor(name="John", pronouns="he"))
+    assert "John" in text
+    assert '"he"' in text
+    assert '"she"' not in text
+
+
+def test_prompt_without_an_author_uses_they_and_no_name() -> None:
+    text = _narrate_as(None)
+    assert '"they"' in text
+    assert "John" not in text
+    assert '"he"' not in text
+
+
+def test_author_with_blank_name_is_not_named() -> None:
+    text = _narrate_as(NarratorAuthor(name="  ", pronouns="they"))
+    assert "John" not in text
+    assert "named" not in text

@@ -63,6 +63,7 @@ if TYPE_CHECKING:
     )
     from journal.providers.storyline_narrator import (
         NarrativeResult,
+        NarratorAuthor,
         StorylineNarratorProtocol,
     )
 
@@ -138,7 +139,9 @@ class StorylineEngine:
     ``embedder`` is optional — when ``None`` the draft embedding is
     left unset. ``min_publish_entries`` guards against publishing a
     one-entry "chapter": below the floor, a would-be publish folds
-    everything into the draft instead.
+    everything into the draft instead. ``author_for`` maps a user id to
+    the author the narrator writes about (name and pronouns); without it
+    the narrator says "they" and names nobody.
     """
 
     def __init__(
@@ -151,6 +154,7 @@ class StorylineEngine:
         judge: StorylineJudgeProtocol,
         embedder: Callable[[str], list[float]] | None = None,
         min_publish_entries: int = 3,
+        author_for: Callable[[int], NarratorAuthor] | None = None,
     ) -> None:
         self._entity_store = entity_store
         self._entry_repository = entry_repository
@@ -159,6 +163,7 @@ class StorylineEngine:
         self._judge = judge
         self._embedder = embedder
         self._min_publish_entries = min_publish_entries
+        self._author_for = author_for
 
     # ── entry points ─────────────────────────────────────────────
 
@@ -297,6 +302,7 @@ class StorylineEngine:
             narrative = self._narrator.generate_narrative(
                 excerpts, storyline.name, storyline.description,
                 mode="draft" if is_last else "closure",
+                author=self._author(storyline),
             )
             if not narrative.segments:
                 result.warnings.append(
@@ -403,6 +409,7 @@ class StorylineEngine:
         excerpts = self._excerpts_for(member_ids, excerpt_by_id)
         closure = self._narrator.generate_narrative(
             excerpts, storyline.name, storyline.description, mode="closure",
+            author=self._author(storyline),
         )
         if not closure.segments:
             result.warnings.append(
@@ -427,6 +434,7 @@ class StorylineEngine:
         new_excerpts = self._excerpts_for(to_new_ids, excerpt_by_id)
         new_narrative = self._narrator.generate_narrative(
             new_excerpts, storyline.name, storyline.description, mode="draft",
+            author=self._author(storyline),
         )
         if not new_narrative.segments:
             result.warnings.append(
@@ -444,6 +452,7 @@ class StorylineEngine:
         excerpts = self._excerpts_for(member_ids, excerpt_by_id)
         narrative = self._narrator.generate_narrative(
             excerpts, storyline.name, storyline.description, mode="draft",
+            author=self._author(storyline),
         )
         if not narrative.segments:
             result.warnings.append(
@@ -506,6 +515,7 @@ class StorylineEngine:
         narrative = self._narrator.generate_narrative(
             excerpts, storyline.name, storyline.description,
             mode="addendum", prior_narrative=prior_narrative,
+            author=self._author(storyline),
         )
         if not narrative.segments:
             result.warnings.append(
@@ -520,6 +530,12 @@ class StorylineEngine:
         return []
 
     # ── candidate / excerpt fetching ────────────────────────────
+
+    def _author(self, storyline: Storyline) -> NarratorAuthor | None:
+        """Who wrote this storyline's journal, for the narrator's prompt."""
+        if self._author_for is None:
+            return None
+        return self._author_for(storyline.user_id)
 
     def _candidate_entries(self, storyline: Storyline) -> list[DatedEntryExcerpt]:
         """Union of entity-mention-based excerpts across all anchors, no

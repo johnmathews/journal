@@ -6,7 +6,8 @@
 Admin-only preference keys (sourced from ``journal.services.notifications.TOPICS``)
 return 403 when set by a non-admin caller. A demo account may set only the
 appearance keys in ``journal.demo_policy.DEMO_PREFERENCE_KEYS`` and never sees
-Pushover keys.
+Pushover keys. ``author_pronouns`` (the narrator's pronouns for the author) must
+be ``she``, ``he`` or ``they``; anything else is a 400 and nothing is written.
 """
 
 from __future__ import annotations
@@ -22,6 +23,10 @@ from journal.demo_policy import (
     DEMO_HIDDEN_PREFERENCE_KEYS,
     DEMO_LOCKED_BODY,
     DEMO_PREFERENCE_KEYS,
+)
+from journal.services.storylines.author import (
+    AUTHOR_PRONOUN_CHOICES,
+    AUTHOR_PRONOUNS_KEY,
 )
 
 if TYPE_CHECKING:
@@ -83,6 +88,18 @@ def register_users_routes(
         # before writing any, so a rejected body changes nothing.
         if user.is_demo and any(key not in DEMO_PREFERENCE_KEYS for key in body):
             return JSONResponse(DEMO_LOCKED_BODY, status_code=403)
+
+        if AUTHOR_PRONOUNS_KEY in body and body[AUTHOR_PRONOUNS_KEY] not in AUTHOR_PRONOUN_CHOICES:
+            return JSONResponse(
+                {
+                    "error": "invalid_field",
+                    "message": (
+                        f"{AUTHOR_PRONOUNS_KEY} must be one of: "
+                        + ", ".join(AUTHOR_PRONOUN_CHOICES)
+                    ),
+                },
+                status_code=400,
+            )
 
         for key, value in body.items():
             if not isinstance(key, str):

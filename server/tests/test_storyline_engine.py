@@ -35,7 +35,7 @@ from journal.providers.storyline_judge import (
     PartitionChapter,
     PartitionResult,
 )
-from journal.providers.storyline_narrator import NarrativeResult
+from journal.providers.storyline_narrator import NarrativeResult, NarratorAuthor
 from journal.services.storylines.engine import (
     StorylineEngine,
     StorylineEngineProtocol,
@@ -60,6 +60,7 @@ class _NarratorCall:
     storyline_description: str
     mode: str
     prior_narrative: str | None
+    author: NarratorAuthor | None = None
 
 
 class FakeNarrator:
@@ -90,6 +91,7 @@ class FakeNarrator:
         *,
         mode: str = "draft",
         prior_narrative: str | None = None,
+        author: NarratorAuthor | None = None,
     ) -> NarrativeResult:
         self.calls.append(
             _NarratorCall(
@@ -98,6 +100,7 @@ class FakeNarrator:
                 storyline_description=storyline_description,
                 mode=mode,
                 prior_narrative=prior_narrative,
+                author=author,
             ),
         )
         if mode in self.raises:
@@ -302,6 +305,61 @@ def engine(
 
 def test_engine_satisfies_protocol(engine: StorylineEngine) -> None:
     assert isinstance(engine, StorylineEngineProtocol)
+
+
+# ── W11: the narrator is told who the storyline's author is ──────
+
+
+class TestNarratorAuthor:
+    def test_narrator_gets_the_storyline_owners_author(
+        self,
+        entity_store: SQLiteEntityStore,
+        entry_repository: SQLiteEntryRepository,
+        repo: SQLiteStorylineRepository,
+        storyline: Storyline,
+        entry_ids: list[int],
+        fake_narrator: FakeNarrator,
+        fake_judge: FakeJudge,
+    ) -> None:
+        dorothy = NarratorAuthor(name="Dorothy Wordsworth", pronouns="she")
+        asked: list[int] = []
+
+        def author_for(user_id: int) -> NarratorAuthor:
+            asked.append(user_id)
+            return dorothy
+
+        engine = StorylineEngine(
+            entity_store=entity_store,
+            entry_repository=entry_repository,
+            storyline_repository=repo,
+            narrator=fake_narrator,
+            judge=fake_judge,
+            author_for=author_for,
+        )
+        fake_judge.judgment = ExtensionJudgment(
+            assignments=[EntryAssignment(entry_ids[0], "draft")],
+            draft_arc_complete=False, reasoning="continues",
+        )
+        engine.update(storyline.id)
+        assert fake_narrator.calls
+        assert all(call.author == dorothy for call in fake_narrator.calls)
+        assert set(asked) == {storyline.user_id}
+
+    def test_without_a_resolver_the_narrator_gets_no_author(
+        self,
+        engine: StorylineEngine,
+        storyline: Storyline,
+        entry_ids: list[int],
+        fake_narrator: FakeNarrator,
+        fake_judge: FakeJudge,
+    ) -> None:
+        fake_judge.judgment = ExtensionJudgment(
+            assignments=[EntryAssignment(entry_ids[0], "draft")],
+            draft_arc_complete=False, reasoning="continues",
+        )
+        engine.update(storyline.id)
+        assert fake_narrator.calls
+        assert all(call.author is None for call in fake_narrator.calls)
 
 
 # ── update(): continue ───────────────────────────────────────────

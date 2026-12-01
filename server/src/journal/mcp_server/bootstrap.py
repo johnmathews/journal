@@ -664,6 +664,7 @@ def _init_services() -> dict:
         )
         from journal.providers.storyline_judge import AnthropicStorylineJudge
         from journal.providers.storyline_narrator import AnthropicStorylineNarrator
+        from journal.services.storylines.author import author_resolver
         from journal.services.storylines.engine import StorylineEngine
         from journal.services.storylines.extension import (
             StorylineExtensionClassifier,
@@ -699,6 +700,7 @@ def _init_services() -> dict:
             judge=judge,
             embedder=lambda text: embeddings.embed_texts([text])[0],
             min_publish_entries=config.storyline_min_publish_entries,
+            author_for=author_resolver(user_repo),
         )
         log.info(
             "  Storylines wired (narrator=%s, judge=%s, decider=%s)",

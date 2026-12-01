@@ -124,8 +124,10 @@ def build_storyline_stack(config: Config) -> StorylineStack:
             "cannot run this storyline command without it."
         )
     from journal.db.storyline_repository import SQLiteStorylineRepository
+    from journal.db.user_repository import SQLiteUserRepository
     from journal.providers.storyline_judge import AnthropicStorylineJudge
     from journal.providers.storyline_narrator import AnthropicStorylineNarrator
+    from journal.services.storylines.author import author_resolver
     from journal.services.storylines.engine import StorylineEngine
 
     db_factory = ConnectionFactory(config.db_path)
@@ -156,6 +158,7 @@ def build_storyline_stack(config: Config) -> StorylineStack:
         judge=judge,
         embedder=embedder,
         min_publish_entries=config.storyline_min_publish_entries,
+        author_for=author_resolver(SQLiteUserRepository(db_factory)),
     )
     return StorylineStack(
         entry_repository=repo,
