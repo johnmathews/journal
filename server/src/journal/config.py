@@ -259,7 +259,7 @@ class Config:
     )
     mood_scorer_model: str = field(
         default_factory=lambda: os.environ.get(
-            "MOOD_SCORER_MODEL", "claude-sonnet-4-5"
+            "MOOD_SCORER_MODEL", "claude-sonnet-4-6"
         )
     )
     mood_scorer_max_tokens: int = field(

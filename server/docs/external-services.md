@@ -34,7 +34,7 @@ the results are reconciled via sentinel-based confidence (see `docs/ocr-context.
 |    6 | **Semantic chunking** — embed all sentences, cosine similarity finds topic boundaries | 1 embedding call | OpenAI    | `text-embedding-3-large` |
 |    7 | **Chunk embedding** — embed final chunks for vector search                            | 1 embedding call | OpenAI    | `text-embedding-3-large` |
 |    8 | Chunks + vectors stored in ChromaDB                                                   | — local          | —         | —                        |
-|    9 | **Mood scoring** — text scored on 7 emotional dimensions                              | 1 LLM call       | Anthropic | `claude-sonnet-4-5`      |
+|    9 | **Mood scoring** — text scored on 7 emotional dimensions                              | 1 LLM call       | Anthropic | `claude-sonnet-4-6`      |
 |   10 | **Entity extraction** — people, places, activities, relationships                     | 1 LLM call       | Anthropic | `claude-opus-4-6`        |
 |   11 | **Entity dedup** — compare new entities to existing by embedding similarity           | 1 embedding call | OpenAI    | `text-embedding-3-large` |
 
@@ -51,7 +51,7 @@ When you edit the entry text and save, re-processing runs as background jobs:
 |    3 | **Re-embed chunks** — store updated vectors in ChromaDB    | 1 embedding call | OpenAI    | `text-embedding-3-large` |
 |    4 | **Entity re-extraction** — extract from corrected text     | 1 LLM call       | Anthropic | `claude-opus-4-6`        |
 |    5 | **Entity dedup**                                           | 1 embedding call | OpenAI    | `text-embedding-3-large` |
-|    6 | **Mood re-scoring**                                        | 1 LLM call       | Anthropic | `claude-sonnet-4-5`      |
+|    6 | **Mood re-scoring**                                        | 1 LLM call       | Anthropic | `claude-sonnet-4-6`      |
 
 **Total: 5 API calls** — 2 LLM + 3 embedding.
 
@@ -121,7 +121,7 @@ Entity extraction and OCR dominate cost at roughly equal shares. Embeddings are 
 | **Anthropic** | `claude-opus-4-6`        | OCR primary (dual-pass), entity extraction | $5.00 / $25.00 per MTok |
 | **Google**    | `gemini-2.5-pro`         | OCR secondary (dual-pass)                  | $1.25 / $10.00 per MTok |
 | **Anthropic** | `claude-haiku-4-5`       | Reranker (search L2), transcript formatter, date heading detector | $1.00 / $5.00 per MTok |
-| **Anthropic** | `claude-sonnet-4-5`      | Mood scoring                               | $3.00 / $15.00 per MTok |
+| **Anthropic** | `claude-sonnet-4-6`      | Mood scoring                               | $3.00 / $15.00 per MTok |
 | **OpenAI**    | `text-embedding-3-large` | Chunking, search, entity dedup (1024 dims) | $0.13 per MTok          |
 | **OpenAI**    | `gpt-4o-transcribe`      | Voice transcription (default primary)      | $0.006 / min            |
 | **OpenAI**    | `whisper-1`              | Voice transcription (fallback after retries) | $0.006 / min          |

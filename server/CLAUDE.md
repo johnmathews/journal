@@ -176,7 +176,7 @@ way.
 - Python 3.13, uv, pytest, ruff
 - Google Gemini API (OCR primary in prod via `gemini-2.5-pro`, plus a Gemini
   transcription adapter and shadow-mode support)
-- Anthropic SDK (Claude Opus 4.6 OCR adapter; `claude-sonnet-4-5` for mood
+- Anthropic SDK (Claude Opus 4.6 OCR adapter; `claude-sonnet-4-6` for mood
   scoring; Haiku 4.5 for transcript formatting, date-heading detection, and
   the listwise reranker)
 - OpenAI SDK (`gpt-4o-transcribe` primary transcription with `whisper-1`
