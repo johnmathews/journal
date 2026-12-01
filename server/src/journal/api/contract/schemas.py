@@ -1614,6 +1614,15 @@ class AdminUserListResponse(TypedDict):
 
 
 @with_config(CONTRACT_CONFIG)
+class DemoRunNowResponse(TypedDict):
+    """Body of `POST /api/admin/demo/run-now` (202): the cycle is queued on
+    the server's maintenance thread."""
+
+    user_id: int
+    queued: Literal[True]
+
+
+@with_config(CONTRACT_CONFIG)
 class MoodDimensionsReloadSummary(TypedDict):
     """Body of `POST /api/admin/reload/mood-dimensions` (409 when mood
     scoring is disabled)."""
@@ -2041,6 +2050,7 @@ RESPONSE_SCHEMAS: Final[dict[str, type | TypeAliasType]] = {
     "api_admin_user_update": AuthUserResponse,
     "api_admin_reload_mood_dimensions": MoodDimensionsReloadSummary,
     "api_admin_reload_entity_casing": EntityCasingReloadSummary,
+    "api_admin_demo_run_now": DemoRunNowResponse,
     # fitness reads
     "api_fitness_list_activities": FitnessActivitiesResponse,
     "api_fitness_list_daily": FitnessDailyResponse,

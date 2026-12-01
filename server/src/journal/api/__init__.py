@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING
 # helpers directly from the old single-file api module. New code should import
 # from journal.api._shared instead.
 from journal.api._shared import _convert_heic_to_jpeg, _runtime_get
+from journal.api.admin_demo import register_admin_demo_routes
 from journal.api.context_files import register_context_files_routes
 from journal.api.conversations import register_conversations_routes
 from journal.api.dashboard import register_dashboard_routes
@@ -76,6 +77,7 @@ def register_api_routes(
     register_fitness_garmin_routes(mcp, services_getter)
     register_fitness_strava_routes(mcp, services_getter)
     register_storylines_routes(mcp, services_getter)
+    register_admin_demo_routes(mcp, services_getter)
 
 
 __all__ = [

@@ -887,6 +887,49 @@ def _init_services() -> dict:
         classifier=intent_classifier,
         handlers=conversation_handlers,
     )
+
+    # Demo accounts' nightly maintenance (W16): restore, publish the due
+    # diary entries, snapshot. The gate is shared with the auth middleware
+    # (runserver.py), which answers a refreshing account with 503.
+    from datetime import date
+
+    from journal.services.demo.gate import DemoRefreshGate
+    from journal.services.demo.maintenance import DemoMaintenance, MaintenanceSettings
+    from journal.services.demo.seeds import RepoSeeder
+    from journal.services.demo.snapshot import SnapshotStore
+
+    demo_refresh_gate = DemoRefreshGate()
+    demo_maintenance = DemoMaintenance(
+        connection=db_factory.get,
+        vector_store=vector_store,
+        ingestion=ingestion_service,
+        job_runner=job_runner,
+        config=config,
+        gate=demo_refresh_gate,
+        store=SnapshotStore(config.demo_snapshot_path),
+        seeder=RepoSeeder(
+            connection=db_factory.get,
+            context_files=context_file_repo,
+            storylines=storyline_repository,
+            job_runner=job_runner,
+        ),
+        on_restored=lambda _uid: query_service.hybrid.cache.clear(),
+        settings=MaintenanceSettings(
+            hour=config.demo_maintenance_hour,
+            job_timeout_s=config.demo_job_timeout_s,
+            publish_interval_s=config.demo_publish_interval_s,
+            feed_start=date.fromisoformat(config.demo_feed_start),
+        ),
+        enabled=config.demo_feed_enabled,
+    )
+    demo_maintenance.start()
+    if config.demo_feed_enabled:
+        log.info(
+            "  Demo maintenance started (nightly at %02d:00 server-local, snapshots in %s)",
+            config.demo_maintenance_hour,
+            config.demo_snapshot_path,
+        )
+    atexit.register(demo_maintenance.stop)
     _services = {
         "ingestion": ingestion_service,
         "query": query_service,
@@ -923,6 +966,10 @@ def _init_services() -> dict:
         "storyline_repository": storyline_repository,
         "storyline_engine": storyline_engine,
         "storyline_extension_classifier": storyline_extension_classifier,
+        # Demo accounts (W16): the middleware's 503 gate and the nightly
+        # maintenance service the admin run-now route queues cycles on.
+        "demo_refresh_gate": demo_refresh_gate,
+        "demo_maintenance": demo_maintenance,
         # SQLite connection factory — used by API helpers that run
         # hand-written SQL (pricing reads/writes, fitness integrity)
         # without going through a repository.

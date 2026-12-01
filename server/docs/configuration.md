@@ -285,6 +285,21 @@ full model (providers, the judge-driven chapter engine, the extension classifier
 | `STORYLINE_EXTENSION_RELEVANCE_THRESHOLD`  | `0.5`              | Cosine at/above which the classifier's embedding fallback (vs. the draft chapter's embedding) escalates a no-match entry to the decider. |
 | `STORYLINE_MIN_PUBLISH_ENTRIES`            | `3`                | Guard: a would-be publish below this entry count defers instead of producing a thin chapter.      |
 
+## Optional — demo accounts
+
+The nightly maintenance of the shared demo accounts (restore, publish the due diary entries, snapshot). See
+[`../../docs/demo-accounts.md`](../../docs/demo-accounts.md).
+
+| Variable                  | Default                       | Description |
+| ------------------------- | ----------------------------- | ----------- |
+| `DEMO_FEED_ENABLED`       | `false`                       | When `true`, start the `DemoMaintenance` daemon thread. Demo accounts with no snapshot start their backfill at once; every demo account gets a cycle nightly. |
+| `DEMO_MAINTENANCE_HOUR`   | `3`                           | Server-local hour (0–23) the nightly cycle starts. |
+| `DEMO_SNAPSHOT_DIR`       | `demo-snapshots/` beside `DB_PATH` | Where each demo account's snapshot (`user-N.json.gz`, previous night as `.prev`) is kept. Keep it on the data volume. |
+| `DEMO_JOB_TIMEOUT_S`      | `900`                         | Longest wait for a demo account's jobs, before the restore and after each published entry. A cycle that times out writes no snapshot. Must be > 0. |
+| `DEMO_PUBLISH_INTERVAL_S` | `60`                          | Shortest gap between two published entries; throttles the first backfill. Must be ≥ 0. |
+| `DEMO_FEED_START`         | `2026-01-01`                  | First day a demo account shows (ISO date). Every due diary day from here to today is published; a later date means a shorter backfill. |
+
+
 ## Runtime-toggleable settings
 
 The following env vars seed the initial value at startup, but are overlaid at runtime by rows in the `runtime_settings`

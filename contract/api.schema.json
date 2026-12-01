@@ -1041,6 +1041,25 @@
       "title": "DashboardBin",
       "type": "string"
     },
+    "DemoRunNowResponse": {
+      "additionalProperties": false,
+      "description": "Body of `POST /api/admin/demo/run-now` (202): the cycle is queued on\nthe server's maintenance thread.",
+      "properties": {
+        "queued": {
+          "const": true,
+          "type": "boolean"
+        },
+        "user_id": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "user_id",
+        "queued"
+      ],
+      "title": "DemoRunNowResponse",
+      "type": "object"
+    },
     "DisconnectResponse": {
       "additionalProperties": false,
       "description": "Body of the Garmin and Strava disconnect routes. `disconnected` is\nfalse when there was no auth row to delete.",
@@ -5597,6 +5616,9 @@
     "api_add_entity_alias": {
       "$ref": "#/$defs/Entity"
     },
+    "api_admin_demo_run_now": {
+      "$ref": "#/$defs/DemoRunNowResponse"
+    },
     "api_admin_reload_entity_casing": {
       "$ref": "#/$defs/EntityCasingReloadSummary"
     },
@@ -5924,6 +5946,7 @@
   },
   "required": [
     "api_add_entity_alias",
+    "api_admin_demo_run_now",
     "api_admin_reload_entity_casing",
     "api_admin_reload_mood_dimensions",
     "api_admin_user_update",

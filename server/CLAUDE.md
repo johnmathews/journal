@@ -19,6 +19,8 @@ src/journal/
   auth.py               — Session/API-key auth middleware (incl. the demo-account lock)
   demo_policy.py        — What a shared demo account may not do (route deny rules,
                           appearance-only preferences)
+  demo/                 — Demo diary corpora (data/), date mapping (D4/D5) and seeds
+                          (glossaries, storylines.json) for the Pepys and Dorothy accounts
   ratelimit.py          — Per-client rate limit on the anonymous auth POSTs
                           (trusts X-Real-IP only from TRUSTED_PROXY_CIDRS)
   resources/            — Bundled data files (common-passwords.txt)
@@ -26,7 +28,7 @@ src/journal/
     connection.py       — get_connection() with PRAGMAs (same-thread guard on)
     factory.py          — ConnectionFactory: per-thread SQLite connections
     migrations.py       — Migration runner (PRAGMA user_version)
-    migrations/*.sql    — SQL migration files (currently 0001 → 0040)
+    migrations/*.sql    — SQL migration files (currently 0001 → 0041)
     repository/         — SQLiteEntryRepository carved into protocol/store/core/
                           pages/chunks/search/mood/stats/analytics
     fitness_repository.py    — Fitness activities / daily wellness / auth state
@@ -69,6 +71,10 @@ src/journal/
                           narrator), extension classifier, segments, author.py
                           (display name + pronouns the narrator writes about);
                           wired via the `bootstrap-storylines` CLI
+    demo/               — Demo accounts' nightly maintenance: gate (503 window), snapshot
+                          (restore every user-scoped table + vectors), feed (due diary
+                          entries + ledger), maintenance (the cycle + daemon thread),
+                          seeds (glossary + seed storylines). See ../docs/demo-accounts.md
     user_context.py     — Composes an account's context files for OCR / transcription
     transcription_context.py — Whisper prompt / Gemini instruction from that text
     usage.py            — Per-job LLM token-usage collector (contextvar-scoped)
@@ -97,7 +103,8 @@ src/journal/
   auth_api/             — Auth REST endpoints carved into core/account/profile/
                           api_keys/admin
   cli/                  — argparse CLI: __init__ (entry), entities, fitness, mood,
-                          users (set-demo, set-pronouns), context (import), _services,
+                          users (set-demo, set-pronouns), context (import),
+                          demo (set-corpus, run-now), _services,
                           _seed_samples
 tests/                  — pytest tests mirroring src structure
 docs/                   — Project documentation

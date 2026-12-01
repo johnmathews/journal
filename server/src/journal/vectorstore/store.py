@@ -27,6 +27,17 @@ class ChunkRecord:
     embedding: list[float]
 
 
+@dataclass
+class StoredChunk:
+    """One stored chunk exactly as the store holds it. Used by the demo
+    snapshot, which exports a user's chunks and puts them back unchanged."""
+
+    id: str
+    document: str
+    embedding: list[float]
+    metadata: dict[str, Any]
+
+
 @runtime_checkable
 class VectorStore(Protocol):
     def add_entry(
@@ -53,6 +64,16 @@ class VectorStore(Protocol):
     def count(self) -> int: ...
 
     def get_chunks_for_entry(self, entry_id: int) -> list[ChunkRecord]: ...
+
+    def export_user_chunks(self, user_id: int) -> list[StoredChunk]: ...
+
+    def delete_user_chunks(self, user_id: int) -> None: ...
+
+    def import_chunks(self, chunks: list[StoredChunk]) -> None: ...
+
+
+#: Chunks per ChromaDB request when exporting or importing a whole account.
+_BATCH = 500
 
 
 class ChromaVectorStore:
@@ -173,6 +194,46 @@ class ChromaVectorStore:
         records.sort(key=lambda r: r.chunk_index)
         return records
 
+    def export_user_chunks(self, user_id: int) -> list[StoredChunk]:
+        """Every chunk whose metadata names ``user_id``, with its embedding."""
+        out: list[StoredChunk] = []
+        offset = 0
+        while True:
+            page = self._collection.get(
+                where={"user_id": user_id},
+                include=["documents", "embeddings", "metadatas"],
+                limit=_BATCH,
+                offset=offset,
+            )
+            ids = page["ids"] or []
+            for i, chunk_id in enumerate(ids):
+                out.append(
+                    StoredChunk(
+                        id=chunk_id,
+                        document=page["documents"][i] if page["documents"] else "",
+                        embedding=[float(x) for x in page["embeddings"][i]],
+                        metadata=dict(page["metadatas"][i] or {}),
+                    )
+                )
+            if len(ids) < _BATCH:
+                return out
+            offset += _BATCH
+
+    def delete_user_chunks(self, user_id: int) -> None:
+        self._collection.delete(where={"user_id": user_id})
+        log.info("Deleted every chunk of user %d", user_id)
+
+    def import_chunks(self, chunks: list[StoredChunk]) -> None:
+        for start in range(0, len(chunks), _BATCH):
+            batch = chunks[start : start + _BATCH]
+            self._collection.add(
+                ids=[c.id for c in batch],
+                documents=[c.document for c in batch],
+                embeddings=[c.embedding for c in batch],
+                metadatas=[c.metadata for c in batch],
+            )
+        log.info("Imported %d chunks", len(chunks))
+
 
 class InMemoryVectorStore:
     """Simple in-memory vector store for testing."""
@@ -253,6 +314,33 @@ class InMemoryVectorStore:
         ]
         records.sort(key=lambda r: r.chunk_index)
         return records
+
+    def export_user_chunks(self, user_id: int) -> list[StoredChunk]:
+        return [
+            StoredChunk(
+                id=doc_id,
+                document=doc["chunk_text"],
+                embedding=list(doc["embedding"]),
+                metadata=dict(doc["metadata"]),
+            )
+            for doc_id, doc in self._entries.items()
+            if doc["metadata"].get("user_id") == user_id
+        ]
+
+    def delete_user_chunks(self, user_id: int) -> None:
+        for doc_id in [
+            k for k, v in self._entries.items() if v["metadata"].get("user_id") == user_id
+        ]:
+            del self._entries[doc_id]
+
+    def import_chunks(self, chunks: list[StoredChunk]) -> None:
+        for c in chunks:
+            self._entries[c.id] = {
+                "entry_id": c.metadata.get("entry_id", 0),
+                "chunk_text": c.document,
+                "embedding": list(c.embedding),
+                "metadata": dict(c.metadata),
+            }
 
     @staticmethod
     def _cosine_distance(a: list[float], b: list[float]) -> float:

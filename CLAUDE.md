@@ -29,6 +29,9 @@ not in a code block.
 Also consult, when relevant (read on demand): `server/project-brief.md`, `server/docs/`, `webapp/docs/`, and the dated
 dev journals in `server/journal/`, `webapp/journal/` and `journal/` (cross-cutting entries).
 
+Cross-cutting docs live in `docs/`: [`api-contract.md`](docs/api-contract.md) (the response contract) and
+[`demo-accounts.md`](docs/demo-accounts.md) (the shared Pepys and Dorothy accounts and their nightly reset).
+
 ## Tooling
 
 Run each part's tooling from inside its folder — `uv` and `npm` do not find the project from the root:

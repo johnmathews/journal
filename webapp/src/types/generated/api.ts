@@ -88,6 +88,7 @@ export type Segment = TextSegment | CitationSegment
  */
 export interface JournalApi {
   api_add_entity_alias: Entity
+  api_admin_demo_run_now: DemoRunNowResponse
   api_admin_reload_entity_casing: EntityCasingReloadSummary
   api_admin_reload_mood_dimensions: MoodDimensionsReloadSummary
   api_admin_user_update: AuthUserResponse
@@ -212,6 +213,14 @@ export interface Entity {
   quarantine_reason: string
   quarantined_at: string
   updated_at: string
+}
+/**
+ * Body of `POST /api/admin/demo/run-now` (202): the cycle is queued on
+ * the server's maintenance thread.
+ */
+export interface DemoRunNowResponse {
+  queued: true
+  user_id: number
 }
 /**
  * Body of `POST /api/admin/reload/entity-casing`.

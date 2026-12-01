@@ -28,6 +28,11 @@ from journal.ratelimit import (
     FixedWindowRateLimiter,
     TrustedProxies,
 )
+from journal.services.demo.gate import (
+    DEMO_REFRESHING_BODY,
+    OPEN_WHILE_REFRESHING,
+    RETRY_AFTER_SECONDS,
+)
 
 if TYPE_CHECKING:
     from starlette.requests import HTTPConnection, Request
@@ -35,6 +40,7 @@ if TYPE_CHECKING:
     from starlette.types import ASGIApp, Receive, Scope, Send
 
     from journal.services.auth import AuthService
+    from journal.services.demo.gate import DemoRefreshGate
 
 log = logging.getLogger(__name__)
 
@@ -214,7 +220,10 @@ class RequireAuthMiddleware:
        unless the path is in :data:`VERIFICATION_EXEMPT_PATHS`.
     6. **Demo** users receive a **403** ``demo_locked`` on the account-settings
        routes in :mod:`journal.demo_policy`.
-    7. Everything else passes through.
+    7. **Demo** users whose account is refreshing (``refresh_gate``, the
+       nightly maintenance window) receive a **503** ``demo_refreshing`` on
+       every route except ``GET /api/auth/me`` and ``POST /api/auth/logout``.
+    8. Everything else passes through.
     """
 
     def __init__(
@@ -223,10 +232,12 @@ class RequireAuthMiddleware:
         *,
         exempt_paths: frozenset[str] = PUBLIC_PATHS,
         verification_exempt_paths: frozenset[str] = VERIFICATION_EXEMPT_PATHS,
+        refresh_gate: DemoRefreshGate | None = None,
     ) -> None:
         self.app = app
         self._exempt_paths = exempt_paths
         self._verification_exempt_paths = verification_exempt_paths
+        self._refresh_gate = refresh_gate
 
     async def __call__(
         self, scope: Scope, receive: Receive, send: Send
@@ -292,13 +303,33 @@ class RequireAuthMiddleware:
             await response(scope, receive, send)
             return
 
-        # 7. All checks passed — propagate user_id via contextvar so
+        # 7. A demo account inside its nightly maintenance window: 503 on
+        # every route but the two that keep the session alive. Requests let
+        # through are counted, so the window can wait for them to finish.
+        gate = self._refresh_gate
+        gated_user: int | None = None
+        if gate is not None and getattr(user, "is_demo", False):
+            uid: int = user.user_id
+            if (method, path) not in OPEN_WHILE_REFRESHING:
+                if not gate.try_enter(uid):
+                    response = JSONResponse(
+                        DEMO_REFRESHING_BODY,
+                        status_code=503,
+                        headers={"Retry-After": str(RETRY_AFTER_SECONDS)},
+                    )
+                    await response(scope, receive, send)
+                    return
+                gated_user = uid
+
+        # 8. All checks passed — propagate user_id via contextvar so
         # MCP tool functions (which lack a Request object) can read it.
         token = _current_user_id.set(getattr(user, "user_id", None))
         try:
             await self.app(scope, receive, send)
         finally:
             _current_user_id.reset(token)
+            if gated_user is not None and gate is not None:
+                gate.leave(gated_user)
 
 
 # ---------------------------------------------------------------------------
@@ -374,6 +405,7 @@ def build_auth_middleware_stack(
     verification_exempt_paths: frozenset[str] = VERIFICATION_EXEMPT_PATHS,
     rate_limiter: FixedWindowRateLimiter | None = None,
     trusted_proxies: TrustedProxies | None = None,
+    refresh_gate: DemoRefreshGate | None = None,
 ) -> ASGIApp:
     """Convenience factory that wires up the middleware layers in the
     correct order.
@@ -402,6 +434,7 @@ def build_auth_middleware_stack(
         app,
         exempt_paths=exempt_paths,
         verification_exempt_paths=verification_exempt_paths,
+        refresh_gate=refresh_gate,
     )
     backend = SessionOrKeyBackend(auth_service)
     stack: ASGIApp = AuthenticationMiddleware(
