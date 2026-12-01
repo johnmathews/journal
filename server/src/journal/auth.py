@@ -23,7 +23,11 @@ from starlette.middleware.authentication import AuthenticationMiddleware
 from starlette.responses import JSONResponse
 
 from journal.demo_policy import DEMO_LOCKED_BODY, is_demo_denied
-from journal.ratelimit import AuthRateLimitMiddleware, FixedWindowRateLimiter
+from journal.ratelimit import (
+    AuthRateLimitMiddleware,
+    FixedWindowRateLimiter,
+    TrustedProxies,
+)
 
 if TYPE_CHECKING:
     from starlette.requests import HTTPConnection, Request
@@ -369,6 +373,7 @@ def build_auth_middleware_stack(
     exempt_paths: frozenset[str] = PUBLIC_PATHS,
     verification_exempt_paths: frozenset[str] = VERIFICATION_EXEMPT_PATHS,
     rate_limiter: FixedWindowRateLimiter | None = None,
+    trusted_proxies: TrustedProxies | None = None,
 ) -> ASGIApp:
     """Convenience factory that wires up the middleware layers in the
     correct order.
@@ -389,7 +394,9 @@ def build_auth_middleware_stack(
     wraps the whole stack so over-limit POSTs to the anonymous auth
     endpoints are rejected with 429 before any credential work. The
     default (``None``) applies no rate limiting — production passes a
-    limiter from ``Config.auth_rate_limit_*`` in ``runserver.py``.
+    limiter from ``Config.auth_rate_limit_*`` in ``runserver.py``, and
+    *trusted_proxies* from ``Config.trusted_proxy_cidrs`` (``None`` means the
+    default, Docker's address range).
     """
     require_auth = RequireAuthMiddleware(
         app,
@@ -403,5 +410,7 @@ def build_auth_middleware_stack(
         on_error=_on_auth_error,
     )
     if rate_limiter is not None:
-        stack = AuthRateLimitMiddleware(stack, rate_limiter)
+        stack = AuthRateLimitMiddleware(
+            stack, rate_limiter, trusted_proxies=trusted_proxies
+        )
     return stack

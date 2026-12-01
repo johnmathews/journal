@@ -21,7 +21,9 @@ default); test apps simply do not pass a limiter to
 
 from __future__ import annotations
 
+import ipaddress
 import logging
+import re
 import threading
 import time
 from collections import deque
@@ -47,6 +49,33 @@ RATE_LIMITED_AUTH_PATHS: frozenset[str] = frozenset(
         "/api/auth/reset-password",
     }
 )
+
+
+#: Peers whose ``X-Real-IP`` header is believed: Docker's default address
+#: range, where the webapp's nginx container reaches the server. Never the
+#: LAN: the owner's MCP clients reach :8400 directly and could set the header
+#: to anything (F5).
+DEFAULT_TRUSTED_PROXY_CIDRS = "172.16.0.0/12"
+
+TrustedProxies = tuple[ipaddress.IPv4Network | ipaddress.IPv6Network, ...]
+
+
+def parse_trusted_proxies(spec: str) -> TrustedProxies:
+    """Parse ``TRUSTED_PROXY_CIDRS``: addresses or CIDRs, comma or space separated.
+
+    An empty string trusts no proxy, so ``X-Real-IP`` is never read.
+    """
+    nets: list[ipaddress.IPv4Network | ipaddress.IPv6Network] = []
+    for item in re.split(r"[,\s]+", spec.strip()):
+        if not item:
+            continue
+        try:
+            nets.append(ipaddress.ip_network(item, strict=False))
+        except ValueError as exc:
+            raise ValueError(
+                f"TRUSTED_PROXY_CIDRS: {item!r} is not an address or CIDR"
+            ) from exc
+    return tuple(nets)
 
 
 class FixedWindowRateLimiter:
@@ -106,9 +135,11 @@ class AuthRateLimitMiddleware:
     work. Only ``POST`` requests to ``paths`` are counted; every other
     method/path flows through untouched.
 
-    The client is identified by the ``X-Real-IP`` header when present
-    (set by the nginx reverse proxy in production), falling back to the
-    transport client host.
+    The client is the TCP peer, unless the peer is a trusted proxy (the
+    webapp's nginx, by default anything in Docker's address range): then it
+    is the ``X-Real-IP`` header nginx sets. nginx in turn takes the visitor's
+    address from Cloudflare's ``CF-Connecting-IP`` (``webapp/nginx.conf``),
+    so each visitor behind the tunnel gets their own budget.
     """
 
     def __init__(
@@ -116,10 +147,16 @@ class AuthRateLimitMiddleware:
         app: ASGIApp,
         limiter: FixedWindowRateLimiter,
         paths: frozenset[str] = RATE_LIMITED_AUTH_PATHS,
+        trusted_proxies: TrustedProxies | None = None,
     ) -> None:
         self.app = app
         self._limiter = limiter
         self._paths = paths
+        self._trusted = (
+            parse_trusted_proxies(DEFAULT_TRUSTED_PROXY_CIDRS)
+            if trusted_proxies is None
+            else trusted_proxies
+        )
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if (
@@ -130,7 +167,7 @@ class AuthRateLimitMiddleware:
             await self.app(scope, receive, send)
             return
 
-        ip = self._client_ip(scope)
+        ip = self._client_ip(scope, self._trusted)
         if not self._limiter.allow(ip, scope["path"]):
             log.warning(
                 "Rate limit exceeded for %s on %s", ip, scope["path"]
@@ -148,14 +185,31 @@ class AuthRateLimitMiddleware:
         await self.app(scope, receive, send)
 
     @staticmethod
-    def _client_ip(scope: Scope) -> str:
-        """``X-Real-IP`` header if set, else the transport client host."""
+    def _client_ip(scope: Scope, trusted: TrustedProxies) -> str:
+        """The visitor's address: ``X-Real-IP`` from a trusted proxy, else the peer."""
+        client = scope.get("client")
+        peer = str(client[0]) if client else "unknown"
+        if not _in_networks(peer, trusted):
+            return peer
         for name, value in scope.get("headers", []):
             if name == b"x-real-ip":
-                ip = value.decode("latin-1").strip()
-                if ip:
-                    return ip
-        client = scope.get("client")
-        if client:
-            return str(client[0])
-        return "unknown"
+                forwarded = value.decode("latin-1").strip()
+                if _is_ip(forwarded):
+                    return forwarded
+        return peer
+
+
+def _is_ip(value: str) -> bool:
+    try:
+        ipaddress.ip_address(value)
+    except ValueError:
+        return False
+    return True
+
+
+def _in_networks(value: str, networks: TrustedProxies) -> bool:
+    try:
+        addr = ipaddress.ip_address(value)
+    except ValueError:
+        return False
+    return any(addr in net for net in networks)
