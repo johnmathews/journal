@@ -10,6 +10,7 @@ import pytest
 from journal.db.context_file_repository import (
     MAX_ACCOUNT_BYTES,
     MAX_FILE_BYTES,
+    MAX_FILES,
     ContextFileError,
     SQLiteContextFileRepository,
 )
@@ -151,3 +152,23 @@ def test_the_table_refuses_a_duplicate_name(factory: ConnectionFactory, alice: i
             "INSERT INTO user_context_files (user_id, name, content) VALUES (?, 'p', 'y')",
             (alice,),
         )
+
+
+def test_an_account_holds_at_most_50_files(
+    files: SQLiteContextFileRepository, alice: int,
+) -> None:
+    for i in range(MAX_FILES):
+        files.put_file(alice, f"f{i}", "")
+    with pytest.raises(ContextFileError) as exc:
+        files.put_file(alice, "one-more", "")
+    assert exc.value.code == "too_many_files"
+    files.put_file(alice, "f0", "replacing is fine")
+
+
+def test_content_that_is_not_valid_unicode_is_refused(
+    files: SQLiteContextFileRepository, alice: int,
+) -> None:
+    with pytest.raises(ContextFileError) as exc:
+        files.put_file(alice, "people", "Ada \ud800")
+    assert exc.value.code == "invalid_field"
+    assert files.list_files(alice) == []

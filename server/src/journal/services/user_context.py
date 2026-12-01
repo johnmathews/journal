@@ -13,12 +13,39 @@ reaches the next upload with no reload and no cache to go stale.
 
 from __future__ import annotations
 
+import logging
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
+    from pathlib import Path
 
     from journal.db.context_file_repository import SQLiteContextFileRepository
+
+
+log = logging.getLogger(__name__)
+
+
+def warn_if_not_imported(repo: SQLiteContextFileRepository, old_dir: Path | None) -> bool:
+    """Log a warning while ``OCR_CONTEXT_DIR`` holds files no account has.
+
+    Context files used to be read from that directory; now nobody reads it
+    until ``journal context import`` copies it into an account. Until then
+    OCR and transcription run without a glossary, silently. Returns whether
+    it warned.
+    """
+    if old_dir is None or not old_dir.is_dir() or repo.any_files():
+        return False
+    count = sum(1 for p in old_dir.glob("*.md") if p.name.lower() != "readme.md")
+    if count == 0:
+        return False
+    log.warning(
+        "OCR_CONTEXT_DIR (%s) has %d file%s but no account has context files, "
+        "so OCR and transcription run without a glossary. Copy them into the "
+        "owner's account: journal context import --user-id <id>",
+        old_dir, count, "" if count == 1 else "s",
+    )
+    return True
 
 
 def compose_context_text(files: Iterable[tuple[str, str]]) -> str:

@@ -54,7 +54,7 @@ from journal.services.hybrid import HybridConfig
 from journal.services.ingestion import IngestionService
 from journal.services.jobs import JobRunner
 from journal.services.query import QueryService
-from journal.services.user_context import UserContextService
+from journal.services.user_context import UserContextService, warn_if_not_imported
 from journal.vectorstore.store import ChromaVectorStore
 
 log = logging.getLogger(__name__)
@@ -460,6 +460,7 @@ def _init_services() -> dict:
 
     user_repo = SQLiteUserRepository(db_factory)
     context_file_repo = SQLiteContextFileRepository(db_factory)
+    warn_if_not_imported(context_file_repo, config.ocr_context_dir)
 
     entity_extraction_service = EntityExtractionService(
         repository=repo,

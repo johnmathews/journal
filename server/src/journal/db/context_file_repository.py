@@ -2,8 +2,9 @@
 
 Each account keeps its own files (``user_context_files``, migration 0040). A
 file has a short plain name ("people", "places", "glossary") and markdown
-content. Two caps keep the prompts bounded: 32 KB a file and 100 KB an account,
-counted in UTF-8 bytes. A write that would break either is refused whole.
+content. Caps keep the prompts and the table bounded: 32 KB a file and 100 KB
+an account, counted in UTF-8 bytes, and 50 files an account. A write that
+would break any of them is refused whole.
 """
 
 from __future__ import annotations
@@ -20,6 +21,7 @@ if TYPE_CHECKING:
 
 MAX_FILE_BYTES = 32 * 1024
 MAX_ACCOUNT_BYTES = 100 * 1024
+MAX_FILES = 50
 
 # A letter or digit, then up to 47 letters, digits, spaces, "_" or "-".
 # ASCII only, no dots or slashes: the name sits in a URL and a prompt heading.
@@ -52,7 +54,13 @@ def validate_name(name: str) -> None:
 
 
 def _size(content: str) -> int:
-    return len(content.encode("utf-8"))
+    try:
+        return len(content.encode("utf-8"))
+    except UnicodeEncodeError:
+        # JSON allows a lone surrogate ("\ud800"); UTF-8 and SQLite do not.
+        raise ContextFileError(
+            "invalid_field", "content must be valid Unicode text"
+        ) from None
 
 
 def _now_iso() -> str:
@@ -94,6 +102,11 @@ class SQLiteContextFileRepository:
                 "SELECT content FROM user_context_files WHERE user_id = ? AND name != ?",
                 (user_id, name),
             ).fetchall()
+            if len(others) >= MAX_FILES:
+                raise ContextFileError(
+                    "too_many_files",
+                    f"An account can have at most {MAX_FILES} context files.",
+                )
             if sum(_size(r["content"]) for r in others) + size > MAX_ACCOUNT_BYTES:
                 raise ContextFileError(
                     "account_full",
@@ -113,6 +126,11 @@ class SQLiteContextFileRepository:
             raise
         conn.commit()
         return ContextFile(name=name, content=content, updated_at=now)
+
+    def any_files(self) -> bool:
+        """Whether any account has a context file (used by a startup check)."""
+        row = self._conn().execute("SELECT 1 FROM user_context_files LIMIT 1").fetchone()
+        return row is not None
 
     def delete_file(self, user_id: int, name: str) -> bool:
         conn = self._conn()

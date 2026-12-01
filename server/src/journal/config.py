@@ -41,10 +41,10 @@ class Config:
         default_factory=lambda: os.environ.get("OCR_MODEL", "")
     )
     ocr_max_tokens: int = 4096
-    # Optional directory of markdown files loaded once at startup and
-    # injected into the OCR system prompt to prime the model with
-    # known proper nouns (family, places, topics). When unset the
-    # adapter behaves exactly as before. See docs/ocr-context.md.
+    # Default directory for `journal context import`, which copies its
+    # markdown files into one account's context files. Providers do not
+    # read it: context files are per account and read on every call.
+    # See docs/context-files.md.
     ocr_context_dir: Path | None = field(
         default_factory=lambda: (
             Path(p) if (p := os.environ.get("OCR_CONTEXT_DIR")) else None
@@ -124,11 +124,10 @@ class Config:
         )
     )
 
-    # Whisper transcription prompt — when on, the OCR context files
-    # (people, places, glossary) are stripped of markdown, truncated to
-    # ~200 tokens, and passed as the `prompt` parameter to Whisper to
-    # bias toward correct spellings of proper nouns. Server restart
-    # required after editing the context files (matches OCR behaviour).
+    # Transcription context — when on, the uploading account's context
+    # files go to transcription too (Whisper: stripped of markdown and
+    # truncated to ~200 tokens as the `prompt`; Gemini: in full as the
+    # system instruction). Also a runtime setting, read on every call.
     transcription_context_enabled: bool = field(
         default_factory=lambda: os.environ.get(
             "TRANSCRIPTION_CONTEXT_ENABLED", "true"

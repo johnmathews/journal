@@ -190,3 +190,13 @@ def test_a_demo_account_can_read_but_not_change_its_files() -> None:
     assert not is_demo_denied("GET", URL)
     assert is_demo_denied("PUT", f"{URL}/glossary")
     assert is_demo_denied("DELETE", f"{URL}/glossary")
+
+
+def test_a_lone_surrogate_is_a_400_not_a_500(one: TestClient) -> None:
+    resp = one.put(
+        f"{URL}/people",
+        content=b'{"content": "Ada \\ud800"}',
+        headers={"content-type": "application/json"},
+    )
+    assert resp.status_code == 400
+    assert resp.json()["error"] == "invalid_field"

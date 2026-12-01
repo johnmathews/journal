@@ -137,3 +137,14 @@ def test_no_directory_given_or_configured_exits_nonzero(
         _run("import", "--user-id", str(owner))
     assert exc.value.code == 1
     assert "--dir" in capsys.readouterr().err
+
+
+def test_a_file_that_is_not_utf8_names_the_file(
+    env: ConnectionFactory, owner: int, prod_dir: Path, capsys: pytest.CaptureFixture[str],
+) -> None:
+    (prod_dir / "latin1.md").write_bytes("café".encode("latin-1"))
+    with pytest.raises(SystemExit) as exc:
+        _run("import", "--user-id", str(owner), "--dir", str(prod_dir))
+    assert exc.value.code == 1
+    assert "latin1.md" in capsys.readouterr().err
+    assert SQLiteContextFileRepository(env).list_files(owner) == []

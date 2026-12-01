@@ -1,6 +1,6 @@
 """Admin-only routes: user management + dynamic-config reloads.
 
-Six routes, all gated by ``user.is_admin``:
+Four routes, all gated by ``user.is_admin``:
 
 User management (Cluster E):
 
@@ -10,8 +10,6 @@ User management (Cluster E):
 Dynamic reloads (Cluster F) — operator-triggered re-reads of file-backed
 config that the server otherwise reads only at startup:
 
-- ``POST /api/admin/reload/ocr-context``
-- ``POST /api/admin/reload/transcription-context``
 - ``POST /api/admin/reload/mood-dimensions``
 - ``POST /api/admin/reload/entity-casing``
 

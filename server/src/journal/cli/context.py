@@ -7,9 +7,11 @@ command moves a directory's files into one account, once:
     journal context import --user-id 1 [--dir ./context]
 
 Every ``*.md`` file except ``README.md`` becomes a context file named after
-its stem; a file of the same name is replaced. Every file is checked before
-any is written, so a refused file leaves the account unchanged. The directory
-is only read, never changed. ``--dir`` defaults to ``OCR_CONTEXT_DIR``.
+its stem; a file of the same name is replaced. Every file is checked (name,
+UTF-8, size, the account's caps) before any is written, so a refused file
+leaves the account unchanged. The writes are one per file: if one fails
+partway, run the import again. The directory is only read, never changed.
+``--dir`` defaults to ``OCR_CONTEXT_DIR``.
 """
 
 from __future__ import annotations
@@ -21,6 +23,7 @@ from typing import TYPE_CHECKING
 from journal.db.context_file_repository import (
     MAX_ACCOUNT_BYTES,
     MAX_FILE_BYTES,
+    MAX_FILES,
     ContextFileError,
     SQLiteContextFileRepository,
     validate_name,
@@ -83,7 +86,11 @@ def _import(args: argparse.Namespace, config: Config) -> None:
     )
     files: list[tuple[str, str]] = []
     for path in paths:
-        content = path.read_text(encoding="utf-8")
+        try:
+            content = path.read_text(encoding="utf-8")
+        except UnicodeDecodeError:
+            _fail(f"{path.name}: not UTF-8 text; save it as UTF-8 first.")
+            return
         try:
             validate_name(path.stem)
         except ContextFileError as e:
@@ -96,11 +103,11 @@ def _import(args: argparse.Namespace, config: Config) -> None:
 
     repo = SQLiteContextFileRepository(factory)
     incoming = {name for name, _ in files}
-    kept = sum(
-        len(f.content.encode("utf-8"))
-        for f in repo.list_files(args.user_id)
-        if f.name not in incoming
-    )
+    kept_files = [f for f in repo.list_files(args.user_id) if f.name not in incoming]
+    if len(kept_files) + len(files) > MAX_FILES:
+        _fail(f"These files would give the account more than {MAX_FILES} context files.")
+        return
+    kept = sum(len(f.content.encode("utf-8")) for f in kept_files)
     total = kept + sum(len(c.encode("utf-8")) for _, c in files)
     if total > MAX_ACCOUNT_BYTES:
         _fail(
