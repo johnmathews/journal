@@ -28,6 +28,7 @@ import gzip
 import json
 import logging
 import os
+import shutil
 from array import array
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -311,7 +312,12 @@ class SnapshotStore:
     """Each demo account's latest snapshot, one gzipped JSON file per user.
 
     Writing a new snapshot keeps the previous one as ``.prev``, so a bad
-    night can be rolled back by hand.
+    night can be rolled back by hand. The current file is only ever replaced
+    in one atomic rename, never removed first, so a crash while saving leaves
+    the last good snapshot in place.
+
+    A ``user-N.cycle`` marker beside it records a cycle that began restoring
+    and has not finished; the maintenance service retries such an account.
     """
 
     def __init__(self, directory: Path) -> None:
@@ -322,6 +328,11 @@ class SnapshotStore:
 
     def exists(self, user_id: int) -> bool:
         return self.path_for(user_id).exists()
+
+    def saved_at(self, user_id: int) -> float | None:
+        """When the current snapshot was written (epoch seconds), if any."""
+        path = self.path_for(user_id)
+        return path.stat().st_mtime if path.exists() else None
 
     def load(self, user_id: int) -> Snapshot | None:
         path = self.path_for(user_id)
@@ -337,9 +348,31 @@ class SnapshotStore:
         self._dir.mkdir(parents=True, exist_ok=True)
         path = self.path_for(snap.user_id)
         tmp = path.with_name(path.name + ".tmp")
-        with gzip.open(tmp, "wt", encoding="utf-8") as f:
-            json.dump(snapshot_to_dict(snap), f)
+        with open(tmp, "wb") as raw:
+            with gzip.GzipFile(fileobj=raw, mode="wb") as gz:
+                gz.write(json.dumps(snapshot_to_dict(snap)).encode("utf-8"))
+            raw.flush()
+            os.fsync(raw.fileno())
         if path.exists():
-            os.replace(path, path.with_name(path.name + ".prev"))
+            prev_tmp = path.with_name(path.name + ".prev.tmp")
+            shutil.copy2(path, prev_tmp)
+            os.replace(prev_tmp, path.with_name(path.name + ".prev"))
         os.replace(tmp, path)
         return path
+
+    # ── The in-progress marker ────────────────────────────────────────
+
+    def _marker(self, user_id: int) -> Path:
+        return self._dir / f"user-{user_id}.cycle"
+
+    def mark_in_progress(self, user_id: int) -> None:
+        self._dir.mkdir(parents=True, exist_ok=True)
+        self._marker(user_id).write_text("cycle in progress\n", encoding="utf-8")
+
+    def clear_in_progress(self, user_id: int) -> None:
+        self._marker(user_id).unlink(missing_ok=True)
+
+    def in_progress_since(self, user_id: int) -> float | None:
+        """When the unfinished cycle started (epoch seconds), or None."""
+        marker = self._marker(user_id)
+        return marker.stat().st_mtime if marker.exists() else None

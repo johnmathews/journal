@@ -17,15 +17,18 @@ Once a night, for each demo account (``users.is_demo = 1`` with a
 7. writes the new snapshot and reopens the account.
 
 The first cycle finds no snapshot, so step 5 is the backfill from
-:data:`~journal.services.demo.feed.FEED_START`. A cycle that cannot finish
-(jobs still running after the timeout, a crash, a restart) writes no
-snapshot; the next cycle restores the old one and publishes the same days
-again, because the ledger is restored with the entries.
+``DEMO_FEED_START``. A cycle that cannot finish (jobs still running after the
+timeout, an error, a restart) writes no snapshot; the next cycle restores the
+old one and publishes the same days again, because the ledger is restored
+with the entries. A cycle that fails after its restore began leaves a marker
+(:meth:`SnapshotStore.mark_in_progress`) and is retried every
+``retry_delay_s``, so a half-restored account is repaired within minutes.
 
 Everything runs on one daemon thread inside the server process, so storyline
 work stays single-writer and visitors' sessions survive. ``run-now``
-requests (the admin route) and accounts that have no snapshot yet (a
-backfill to start or resume after a restart) run straight away.
+requests (the admin route) run straight away, and so do, at startup, accounts
+with no snapshot (a backfill to start or resume), with an unfinished cycle,
+or whose snapshot predates the last nightly run.
 """
 
 from __future__ import annotations
@@ -35,7 +38,7 @@ import threading
 import time
 from collections import deque
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import TYPE_CHECKING, Literal, Protocol
 
 from journal.services.demo.feed import (
@@ -85,6 +88,8 @@ class MaintenanceSettings:
     job_poll_s: float = 2.0
     feed_start: date = FEED_START
     """First day the account shows (``DEMO_FEED_START``)."""
+    retry_delay_s: float = 600.0
+    """Wait before retrying a cycle that failed after its restore began."""
 
 
 @dataclass
@@ -111,7 +116,7 @@ class DemoMaintenance:
         gate: DemoRefreshGate,
         store: SnapshotStore,
         seeder: DemoSeeder | None = None,
-        on_restored: Callable[[int], None] | None = None,
+        on_data_changed: Callable[[int], None] | None = None,
         settings: MaintenanceSettings | None = None,
         enabled: bool = True,
         clock: Callable[[], datetime] | None = None,
@@ -124,7 +129,7 @@ class DemoMaintenance:
         self._gate = gate
         self._store = store
         self._seeder = seeder
-        self._on_restored = on_restored
+        self._on_data_changed = on_data_changed
         self._settings = settings or MaintenanceSettings()
         self._enabled = enabled
         self._clock: Callable[[], datetime] = clock or datetime.now
@@ -190,12 +195,13 @@ class DemoMaintenance:
             if not self.wait_for_jobs(user_id, s.job_timeout_s):
                 return self._abort(result, "jobs still running before the restore")
 
+            # From here on the account changes. The marker stays until the
+            # cycle completes, so a failure or a restart is retried.
+            self._store.mark_in_progress(user_id)
             snap = self._store.load(user_id)
             if snap is not None:
                 restore_snapshot(self._conn(), self._vectors, snap)
                 result.restored = True
-                if self._on_restored is not None:
-                    self._on_restored(user_id)
 
             if self._seeder is not None:
                 self._seeder.sync_context_files(user_id, corpus)
@@ -236,6 +242,7 @@ class DemoMaintenance:
                     return self._abort(result, "storyline bootstraps still running")
 
             self._store.save(take_snapshot(self._conn(), self._vectors, user_id))
+            self._store.clear_in_progress(user_id)
             log.info(
                 "Demo maintenance: user %d done (restored=%s, published=%d, "
                 "storylines created=%d)",
@@ -246,13 +253,15 @@ class DemoMaintenance:
             )
             return result
         finally:
+            if (result.restored or result.published) and self._on_data_changed:
+                self._on_data_changed(user_id)
             self._gate.open(user_id)
 
     @staticmethod
     def _abort(result: CycleResult, reason: str) -> CycleResult:
         log.error(
             "Demo maintenance: user %d cycle aborted (%s) after publishing %d; "
-            "no snapshot written, the next cycle starts from the last one",
+            "no snapshot written; retried later if the restore had begun",
             result.user_id,
             reason,
             len(result.published),
@@ -287,15 +296,46 @@ class DemoMaintenance:
         with self._lock:
             self._current = None
 
-    def queue_accounts_without_snapshot(self) -> list[int]:
-        """Queue every demo account that has never completed a cycle."""
-        queued = [
-            uid
-            for uid in self.demo_user_ids()
-            if not self._store.exists(uid) and self.request_run(uid)
-        ]
+    def queue_startup_accounts(self) -> list[int]:
+        """Queue, at startup, every demo account that needs a cycle now.
+
+        That is an account with no snapshot yet (the backfill to start or
+        resume), one whose last cycle never finished (the process died during
+        it), and one whose snapshot predates the last nightly run (the server
+        was down at that hour).
+        """
+        last_run = (
+            next_fire_after(self._clock(), hour=self._settings.hour) - timedelta(days=1)
+        ).timestamp()
+        queued: list[int] = []
+        for uid in self.demo_user_ids():
+            saved = self._store.saved_at(uid)
+            due = (
+                saved is None
+                or self._store.in_progress_since(uid) is not None
+                or saved < last_run
+            )
+            if due and self.request_run(uid):
+                queued.append(uid)
         if queued:
-            log.info("Demo maintenance: starting the backfill for users %s", queued)
+            log.info("Demo maintenance: running a cycle at startup for users %s", queued)
+        return queued
+
+    def queue_retries(self) -> list[int]:
+        """Queue each account whose last cycle failed after its restore began,
+        once ``retry_delay_s`` has passed since that cycle started."""
+        now = time.time()
+        queued: list[int] = []
+        for uid in self.demo_user_ids():
+            since = self._store.in_progress_since(uid)
+            if (
+                since is not None
+                and now - since >= self._settings.retry_delay_s
+                and self.request_run(uid)
+            ):
+                queued.append(uid)
+        if queued:
+            log.warning("Demo maintenance: retrying the unfinished cycle of users %s", queued)
         return queued
 
     def drain_requests(self) -> list[CycleResult]:
@@ -337,7 +377,7 @@ class DemoMaintenance:
         hour = self._settings.hour
         log.info("Demo maintenance started (nightly at %02d:00)", hour)
         try:
-            self.queue_accounts_without_snapshot()
+            self.queue_startup_accounts()
         except Exception:  # noqa: BLE001 — keep the thread for the nightly run
             log.exception("Demo maintenance: could not list demo accounts")
         next_fire = next_fire_after(self._clock(), hour=hour)
@@ -349,6 +389,10 @@ class DemoMaintenance:
                 except Exception:  # noqa: BLE001
                     log.exception("Demo maintenance: could not list demo accounts")
                 next_fire = next_fire_after(self._clock(), hour=hour)
+            try:
+                self.queue_retries()
+            except Exception:  # noqa: BLE001
+                log.exception("Demo maintenance: could not check for retries")
             self.drain_requests()
             remaining = (next_fire - self._clock()).total_seconds()
             self._wake.wait(min(_POLL_SLICE, max(0.0, remaining)))

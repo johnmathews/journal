@@ -913,7 +913,7 @@ def _init_services() -> dict:
             storylines=storyline_repository,
             job_runner=job_runner,
         ),
-        on_restored=lambda _uid: query_service.hybrid.cache.clear(),
+        on_data_changed=lambda _uid: query_service.hybrid.cache.clear(),
         settings=MaintenanceSettings(
             hour=config.demo_maintenance_hour,
             job_timeout_s=config.demo_job_timeout_s,

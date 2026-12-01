@@ -9,6 +9,7 @@ rows or vectors; (d) keeps the account closed (503) while it runs.
 from __future__ import annotations
 
 import json
+import os
 import threading
 import time
 from datetime import date, datetime, timedelta
@@ -147,7 +148,7 @@ class World:
         self.gate = DemoRefreshGate()
         self.store = SnapshotStore(tmp_path / "snapshots")
         self.clock = Clock(DAY_10)
-        self.restored: list[int] = []
+        self.changed: list[int] = []
 
     def maintenance(self, **kwargs: Any) -> DemoMaintenance:
         settings = kwargs.pop(
@@ -161,7 +162,7 @@ class World:
             config=SimpleNamespace(enable_mood_scoring=True),  # type: ignore[arg-type]
             gate=self.gate,
             store=self.store,
-            on_restored=self.restored.append,
+            on_data_changed=self.changed.append,
             settings=settings,
             clock=self.clock,
             **kwargs,
@@ -291,6 +292,7 @@ def test_a_cycle_that_crashes_after_publishing_is_redone_cleanly(world: World) -
 def test_cycle_undoes_every_kind_of_visitor_change(world: World) -> None:
     world.maintenance().run_cycle(PEPYS)
     before = world.dump(PEPYS)
+    world.changed.clear()
     first, second = (e.id for e in world.entries.list_entries(user_id=PEPYS, limit=2))
 
     # A day of visitors.
@@ -322,7 +324,7 @@ def test_cycle_undoes_every_kind_of_visitor_change(world: World) -> None:
     result = world.maintenance().run_cycle(PEPYS)
 
     assert result.restored is True
-    assert world.restored == [PEPYS]
+    assert world.changed == [PEPYS]
     assert world.dump(PEPYS) == before
     fts = world.conn.execute(
         "SELECT COUNT(*) FROM entries_fts WHERE entries_fts MATCH 'visitor'"
@@ -566,6 +568,82 @@ def test_entries_whose_jobs_were_lost_get_them_on_the_next_cycle(world: World) -
     assert world.runner.submitted == []
 
 
+# ── Failures, restarts and retries ────────────────────────────────────
+
+
+class FlakyVectors(InMemoryVectorStore):
+    """Fails the vector half of a restore once, between delete and import."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.fail_imports = 0
+
+    def import_chunks(self, chunks: list[Any]) -> None:
+        if self.fail_imports:
+            self.fail_imports -= 1
+            raise ConnectionError("chroma went away")
+        super().import_chunks(chunks)
+
+
+def test_a_cycle_that_fails_after_the_restore_began_is_retried(world: World) -> None:
+    flaky = FlakyVectors()
+    world.vectors = flaky
+    world.ingestion._vector_store = flaky  # type: ignore[attr-defined]
+    m = world.maintenance(
+        settings=MaintenanceSettings(publish_interval_s=0, job_poll_s=0.01, retry_delay_s=0)
+    )
+    m.run_cycle(PEPYS)
+    good = world.dump(PEPYS)
+    world.ingestion.ingest_text("A visitor's own entry.", "2026-01-09", user_id=PEPYS)
+
+    flaky.fail_imports = 1
+    with pytest.raises(ConnectionError):
+        m.run_cycle(PEPYS)
+    assert world.dump(PEPYS)["vectors"] == []  # rows back, vectors gone: broken
+    assert world.gate.is_closed(PEPYS) is False
+
+    assert m.queue_retries() == [PEPYS]
+    m.drain_requests()
+    assert world.dump(PEPYS) == good
+    assert m.queue_retries() == []
+
+
+def test_a_cycle_killed_mid_way_is_resumed_at_startup(world: World) -> None:
+    world.maintenance().run_cycle(PEPYS)
+    world.maintenance().run_cycle(DOROTHY)
+    world.store.mark_in_progress(PEPYS)  # the process died during a cycle
+
+    assert world.maintenance().queue_startup_accounts() == [PEPYS]
+
+
+def test_a_night_missed_while_the_server_was_down_runs_at_startup(world: World) -> None:
+    m = world.maintenance()
+    m.run_cycle(PEPYS)
+    m.run_cycle(DOROTHY)
+    old = (DAY_10 - timedelta(days=1)).timestamp()
+    os.utime(world.store.path_for(DOROTHY), (old, old))
+    world.clock.now = DAY_10 + timedelta(hours=8)  # 11:00, after the 03:00 run
+
+    assert world.maintenance().queue_startup_accounts() == [DOROTHY]
+
+
+def test_an_abort_before_the_restore_is_not_retried(world: World) -> None:
+    job = world.runner.jobs.create("entity_extraction", {}, user_id=PEPYS)
+    world.runner.jobs.mark_running(job.id)
+    m = world.maintenance(
+        settings=MaintenanceSettings(
+            publish_interval_s=0, job_poll_s=0.01, job_timeout_s=0.05, retry_delay_s=0
+        )
+    )
+    assert m.run_cycle(PEPYS).status == "aborted"
+    assert m.queue_retries() == []
+
+
+def test_search_cache_is_cleared_after_a_backfill_without_a_restore(world: World) -> None:
+    world.maintenance().run_cycle(PEPYS)
+    assert world.changed == [PEPYS]
+
+
 # ── Requests and the daemon thread ────────────────────────────────────
 
 
@@ -582,7 +660,7 @@ def test_run_requests_are_deduplicated(world: World) -> None:
 def test_accounts_without_a_snapshot_are_queued_at_start(world: World) -> None:
     m = world.maintenance()
     m.run_cycle(PEPYS)
-    assert m.queue_accounts_without_snapshot() == [DOROTHY]
+    assert m.queue_startup_accounts() == [DOROTHY]
 
 
 def test_daemon_thread_backfills_on_start_and_stops(world: World) -> None:

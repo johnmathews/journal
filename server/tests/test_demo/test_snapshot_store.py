@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import gzip
 import json
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import pytest
 
@@ -66,6 +66,30 @@ def test_saving_keeps_the_previous_night_as_prev(tmp_path: Path) -> None:
     assert loaded is not None
     assert loaded.tables["entries"].rows[0][4] == "second night"
     assert not (tmp_path / "user-2.json.gz.tmp").exists()
+
+
+def test_a_crash_while_saving_never_loses_the_current_snapshot(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import journal.services.demo.snapshot as module
+
+    store = SnapshotStore(tmp_path)
+    store.save(_snap(text="first night"))
+    real_replace = module.os.replace
+
+    def crash_on_the_new_file(src: Any, dst: Any) -> None:
+        if str(src).endswith(".json.gz.tmp"):
+            raise OSError("power cut")
+        real_replace(src, dst)
+
+    monkeypatch.setattr(module.os, "replace", crash_on_the_new_file)
+    with pytest.raises(OSError):
+        store.save(_snap(text="second night"))
+    monkeypatch.setattr(module.os, "replace", real_replace)
+
+    loaded = store.load(2)
+    assert loaded is not None
+    assert loaded.tables["entries"].rows[0][4] == "first night"
 
 
 def test_bytes_values_survive(tmp_path: Path) -> None:
