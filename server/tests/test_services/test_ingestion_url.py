@@ -591,7 +591,7 @@ class TestIngestVoiceFromUrl:
         assert entry.entry_date == "2026-03-22"
         assert entry.source_type == "voice"
         mock_transcription.transcribe.assert_called_once_with(
-            b"fake audio bytes", "audio/mp3", "en",
+            b"fake audio bytes", "audio/mp3", "en", context="",
         )
 
     @patch("journal.services.ingestion.url_sources.urlopen")
@@ -605,4 +605,6 @@ class TestIngestVoiceFromUrl:
             user_id=1,
         )
 
-        mock_transcription.transcribe.assert_called_once_with(b"audio", "audio/m4a", "nl")
+        mock_transcription.transcribe.assert_called_once_with(
+            b"audio", "audio/m4a", "nl", context="",
+        )

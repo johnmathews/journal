@@ -1405,6 +1405,36 @@ class PreferencesResponse(TypedDict):
     preferences: dict[str, Any]
 
 
+# --- context files (api/context_files.py) ----------------------------------
+
+
+@with_config(CONTRACT_CONFIG)
+class ContextFileItem(TypedDict):
+    """One context file: a markdown list that primes OCR and transcription."""
+
+    name: str
+    content: str
+    updated_at: str
+    size_bytes: int
+    """The content's length in UTF-8 bytes, the unit the caps count in."""
+
+
+@with_config(CONTRACT_CONFIG)
+class ContextFilesResponse(TypedDict):
+    """Body of `GET /api/users/me/context-files`: the caller's files, by name."""
+
+    files: list[ContextFileItem]
+    max_file_bytes: int
+    max_account_bytes: int
+
+
+@with_config(CONTRACT_CONFIG)
+class ContextFileDeleteResponse(TypedDict):
+    """Body of `DELETE /api/users/me/context-files/{name}`."""
+
+    deleted: bool
+
+
 # --- notifications (api/notifications.py) ----------------------------------
 
 type NotificationTopicGroup = Literal["success", "failure", "admin"]
@@ -1581,32 +1611,6 @@ class AdminUserListResponse(TypedDict):
     """Body of `GET /api/admin/users`, newest account first."""
 
     items: list[AdminUserStats]
-
-
-@with_config(CONTRACT_CONFIG)
-class OcrContextReloadSummary(TypedDict):
-    """Body of `POST /api/admin/reload/ocr-context`."""
-
-    reloaded: Literal["ocr-context"]
-    provider: str
-    model: str
-    """The configured model, or `default` for the provider's built-in one."""
-    dual_pass: bool
-    context_files: int
-    context_chars: int
-    reloaded_at: str
-
-
-@with_config(CONTRACT_CONFIG)
-class TranscriptionContextReloadSummary(TypedDict):
-    """Body of `POST /api/admin/reload/transcription-context`."""
-
-    reloaded: Literal["transcription-context"]
-    stack: str
-    """The provider chain, e.g. `retrying(openai/gpt-4o-transcribe, fb=whisper-1)`."""
-    context_files: int
-    context_chars: int
-    reloaded_at: str
 
 
 @with_config(CONTRACT_CONFIG)
@@ -2009,6 +2013,10 @@ RESPONSE_SCHEMAS: Final[dict[str, type | TypeAliasType]] = {
     # user preferences
     "api_preferences_get": PreferencesResponse,
     "api_preferences_patch": PreferencesResponse,
+    # context files
+    "api_context_files_list": ContextFilesResponse,
+    "api_context_file_put": ContextFileItem,
+    "api_context_file_delete": ContextFileDeleteResponse,
     # notifications
     "api_notif_topics": NotificationTopicsResponse,
     "api_notif_status": NotificationStatusResponse,
@@ -2031,8 +2039,6 @@ RESPONSE_SCHEMAS: Final[dict[str, type | TypeAliasType]] = {
     # admin
     "api_admin_users_list": AdminUserListResponse,
     "api_admin_user_update": AuthUserResponse,
-    "api_admin_reload_ocr_context": OcrContextReloadSummary,
-    "api_admin_reload_transcription_context": TranscriptionContextReloadSummary,
     "api_admin_reload_mood_dimensions": MoodDimensionsReloadSummary,
     "api_admin_reload_entity_casing": EntityCasingReloadSummary,
     # fitness reads

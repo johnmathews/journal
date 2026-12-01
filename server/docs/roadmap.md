@@ -333,14 +333,14 @@ fill in pronoun references. Expensive if done every run; cheap if done only as p
 ### 10. OCR context priming empirical evaluation `[server]`
 
 OCR context priming shipped 2026-04-11 but was never measured against a real baseline. Run the same handwritten sample
-through the OCR provider with and without `OCR_CONTEXT_DIR` set and eyeball the proper-noun accuracy delta.
+through the OCR provider with and without `OCR_CONTEXT_DIR` set and eyeball the proper-noun accuracy delta. (2026-12-01: context files are per account now; reload endpoints removed — see [`context-files.md`](./context-files.md).)
 
 **Provider note (2026-05-09):** prod runs `OCR_DUAL_PASS=true` with the dual-pass factory
 (`_build_dual_pass_provider`) wiring Anthropic Claude Opus 4.6 as primary and Google Gemini 2.5 Pro as secondary; the
 runtime `ocr_provider=gemini` setting only takes effect if dual-pass is turned off. The evaluation should cover **both**
 providers since the context block primes both. `OCR_CONTEXT_DIR` markdown also primes Whisper / Gemini transcription via
 `services/transcription_context.py` (closed item 38), so any glossary growth has a side-effect on transcription
-accuracy too.
+accuracy too. (2026-12-01: context files are per account now; reload endpoints removed — see [`context-files.md`](./context-files.md).)
 
 **If no delta:** decide whether to keep the feature on (cache-ttl cost is minimal once the system text is above the cache
 minimum) or rip it out.
@@ -378,7 +378,7 @@ now at 69 entries (≥ 3× the original gating threshold), so numbers are meanin
 ### 12. Grow OCR glossary `[server]`
 
 `OCR_CONTEXT_DIR` glossary growth is worth doing for two independent reasons: OCR accuracy on proper nouns, and (when
-running an Anthropic primary) prompt-caching economics.
+running an Anthropic primary) prompt-caching economics. (2026-12-01: context files are per account now; reload endpoints removed — see [`context-files.md`](./context-files.md).)
 
 **Status note (2026-05-09):** prod runs `OCR_DUAL_PASS=true`, so Anthropic Claude Opus 4.6 is the primary and Gemini
 2.5 Pro is the secondary (the runtime `ocr_provider=gemini` setting is ignored under dual-pass). Gemini has its own
@@ -541,7 +541,7 @@ Included so we don't accidentally re-surface these as TODOs.
 8. Delete entry endpoint and UI
 9. Entity tracking backend (extraction service, dedup pipeline, Protocol-based storage) and webapp read-only list/detail
    views
-10. OCR context priming (`OCR_CONTEXT_DIR`, prompt caching, anti-hallucination instructions)
+10. OCR context priming (`OCR_CONTEXT_DIR`, prompt caching, anti-hallucination instructions) (2026-12-01: per-account context files now; see [`context-files.md`](./context-files.md))
 11. Security hardening (bearer auth, fail-closed startup, DNS rebinding protection always on, loopback-only bind, SSRF
     guard, `chmod 600`, `docs/security.md`)
 12. Multi-page chunking page-join fix (277→5 chunks mystery closed)
@@ -627,13 +627,13 @@ Grouped by workstream rather than by commit; see the linked journal entries for 
 38. **Context-driven Whisper priming + date-heading detection (2026-04-28)** —
     `OCR_CONTEXT_DIR` markdown also drives Whisper; Haiku-based heading detector lifts
     leading dates into `# ` markdown headings on `final_text`.
-    `server/journal/260428-context-transcription-and-date-headings.md`.
+    `server/journal/260428-context-transcription-and-date-headings.md`. (2026-12-01: context files are per account now; see [`context-files.md`](./context-files.md).)
 39. **Responsive entry-footer spacing (2026-04-28)** — webapp.
 40. **OCR/voice date-extraction fixes (2026-05-04)** — preserve dictated leading dates as
     `entry_date`. `server/journal/260504-fix-voice-date-extraction.md`.
 41. **Live reload for file-backed config (2026-05-01)** — three admin-only endpoints
     `POST /api/admin/reload/{ocr-context,transcription-context,mood-dimensions}` to re-read
-    configs without server restart. Webapp Admin Server UI surfaces it.
+    configs without server restart. Webapp Admin Server UI surfaces it. (2026-12-01: the `ocr-context` and `transcription-context` endpoints were removed; context files are per account and read per call. See [`context-files.md`](./context-files.md).)
 42. **Hybrid search (2026-05-01)** — replaced `mode=keyword|semantic` with a hybrid pipeline
     (BM25 + dense in parallel, RRF k=60 fusion, Claude Haiku listwise rerank of top-30). Mode
     toggle removed from SearchView. Reference: [`search.md`](./search.md);

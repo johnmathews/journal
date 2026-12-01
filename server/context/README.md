@@ -1,24 +1,28 @@
 # Context Files
 
-This directory holds markdown files that prime two pipelines with the proper nouns and unusual terms that show up in
-your journal:
+Context files prime two pipelines with the proper nouns and unusual terms that show up in your journal:
 
 1. **OCR** — concatenated and injected into the vision model's system prompt so handwritten names get transcribed
    correctly (Anthropic + Gemini providers, both supported).
 2. **Voice transcription** — stripped of markdown, truncated to ~200 tokens, and passed to OpenAI Whisper as the
-   `prompt` parameter so spoken names get spelled correctly (added 2026-04-28).
+   `prompt` parameter so spoken names get spelled correctly.
 
-A single set of files drives both. Editing a file requires a server restart; the OCR side is cached on the Anthropic
-side via `cache_control` so the marginal cost per OCR call is near zero once the cache is warm.
+**Context files are per account now.** They live in the database and are managed through the API
+(`/api/users/me/context-files`); the server does not read this directory at runtime. The directory is the source for a
+one-off import of markdown files into an account:
 
-**The feature is opt-in.** The server only reads this directory if `OCR_CONTEXT_DIR` points at it in the environment.
-Voice transcription priming is on by default when context files are loaded but can be disabled with
-`TRANSCRIPTION_CONTEXT_ENABLED=false`.
+```bash
+journal context import --user-id 1 [--dir ./context]
+```
+
+Every `*.md` file here except this README becomes a file named after its stem. `--dir` defaults to `OCR_CONTEXT_DIR`.
+After the import, edit the files through the API; changes apply to the account's next upload. Voice transcription
+priming can be disabled with `TRANSCRIPTION_CONTEXT_ENABLED=false`.
 
 ## What to put here
 
-Markdown files, one per category. The filename stem becomes the section heading when the files are concatenated for
-OCR (underscores and dashes become spaces), so pick descriptive names:
+Markdown files, one per category. The file name (the stem, for an imported file) becomes the section heading when the
+files are concatenated for OCR (underscores and dashes become spaces), so pick descriptive names:
 
 - `people.md` — family, friends, recurring characters
 - `places.md` — cities, neighbourhoods, cafés, venues
@@ -73,16 +77,16 @@ syntax, leaving a dense list of high-value terms.
 ## The 200-token Whisper cap
 
 Whisper accepts a prompt of **up to 224 tokens**; the builder truncates at 200 to leave headroom. If your composed
-context exceeds 200 tokens, the alphabetically-later entries are silently dropped from the **Whisper prompt only**.
+context exceeds 200 tokens, the later entries (in name order) are silently dropped from the **Whisper prompt only**.
 
-If you're hitting the cap and certain entries are more important than others, reorder by name: `01-people.md`,
-`02-places.md`, etc. The OCR pipeline always sees the full set regardless of token budget.
+If you're hitting the cap and certain entries are more important than others, reorder by name: `01-people`,
+`02-places`, etc. The OCR pipeline always sees the full set regardless of token budget.
 
 ## The 4096-token OCR cache minimum
 
 Anthropic's prompt cache has a **4,096-token minimum**. If your composed context is smaller than that, `cache_control`
-is silently ignored and you pay full input cost on every OCR call. The server logs a loud `WARNING` at startup when
-this happens — watch for:
+is silently ignored and you pay full input cost on every OCR call. The server logs a loud `WARNING` when
+this happens (once for each distinct glossary) — watch for:
 
 > OCR system text is N tokens (approx) — below the 4096-token cache minimum for claude-opus-4-6.
 
@@ -107,4 +111,4 @@ See `docs/context-files.md` for the unified reference and `docs/ocr-context.md` 
 
 Files in this directory are **deliberately not checked into the repo**. The `.gitignore` excludes everything here
 except this README. The content is personal (names, places, family details) and should stay local. Treat it like
-you'd treat `.env`.
+you'd treat `.env`. Once imported, the content lives in the database.

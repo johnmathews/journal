@@ -43,6 +43,7 @@ services:
       - OPENAI_API_KEY=${OPENAI_API_KEY}
       - MCP_ALLOWED_HOSTS=${MCP_ALLOWED_HOSTS}
       - SLACK_BOT_TOKEN=${SLACK_BOT_TOKEN}
+      # Only the default source for `journal context import`; context files are per account, in the DB.
       - OCR_CONTEXT_DIR=./context
       - OCR_CONTEXT_CACHE_TTL=1h
       - JOURNAL_ENABLE_MOOD_SCORING=true
@@ -70,6 +71,7 @@ services:
       - FITNESS_CREDENTIAL_KEY=${FITNESS_CREDENTIAL_KEY}
     volumes:
       - /srv/media/config/journal/data:/data
+      # Needed only for the one-time `journal context import`; not read at runtime.
       - /srv/media/config/journal/context:/app/context
       - /srv/media/config/journal/mood-dimensions.toml:/app/config/mood-dimensions.toml:ro
     ports:

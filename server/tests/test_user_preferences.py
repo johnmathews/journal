@@ -397,3 +397,27 @@ class TestPatchPreferencesAPI:
         resp = client.patch("/api/users/me/preferences", json={})
         assert resp.status_code == 200
         assert resp.json()["preferences"]["existing"] == "value"
+
+
+class TestAuthorPronounsPreference:
+    """``author_pronouns`` is one of she, he, they (W11): the narrator uses it."""
+
+    @pytest.mark.parametrize("value", ["she", "he", "they"])
+    def test_accepts_the_three_choices(self, client: TestClient, value: str) -> None:
+        resp = client.patch("/api/users/me/preferences", json={"author_pronouns": value})
+        assert resp.status_code == 200
+        assert resp.json()["preferences"]["author_pronouns"] == value
+
+    @pytest.mark.parametrize("value", ["xe", "", "She", None, 3, ["she"]])
+    def test_rejects_anything_else_and_writes_nothing(
+        self, client: TestClient, value: object,
+    ) -> None:
+        resp = client.patch(
+            "/api/users/me/preferences",
+            json={"accent": "teal", "author_pronouns": value},
+        )
+        assert resp.status_code == 400
+        assert resp.json()["error"] == "invalid_field"
+        prefs = client.get("/api/users/me/preferences").json()["preferences"]
+        assert "author_pronouns" not in prefs
+        assert "accent" not in prefs

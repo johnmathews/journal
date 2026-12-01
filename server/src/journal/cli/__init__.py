@@ -22,6 +22,7 @@ from datetime import date
 from pathlib import Path
 
 from journal.cli._services import build_services as _build_services
+from journal.cli.context import add_context_parser, cmd_context
 from journal.cli.entities import (
     cmd_backfill_entity_embeddings,
     cmd_extract_entities,
@@ -963,8 +964,11 @@ def main():
         ),
     )
 
-    # users set-demo
+    # users set-demo / set-pronouns
     add_users_parser(subparsers)
+
+    # context import
+    add_context_parser(subparsers)
 
     # contract export
     p_contract = subparsers.add_parser(
@@ -1017,5 +1021,6 @@ def main():
         "bootstrap-storylines": cmd_bootstrap_storylines,
         "contract": cmd_contract,
         "users": cmd_users,
+        "context": cmd_context,
     }
     commands[args.command](args, config)

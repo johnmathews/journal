@@ -67,7 +67,22 @@ if TYPE_CHECKING:
 log = logging.getLogger(__name__)
 
 
-SYSTEM_PROMPT = """\
+
+
+NarratorMode = Literal["draft", "closure", "addendum"]
+
+AuthorPronouns = Literal["she", "he", "they"]
+
+
+@dataclass(frozen=True)
+class NarratorAuthor:
+    """Who wrote the journal: the account's display name and pronouns."""
+
+    name: str | None = None
+    pronouns: AuthorPronouns = "they"
+
+
+_SYSTEM_PROMPT_TEMPLATE = """\
 You are a journal narrator. The user keeps a stream-of-consciousness journal in the
 first person. You are given a chronologically ordered set of journal entries that
 mention a specific subject (an entity — a person, place, activity, or topic). Your
@@ -76,9 +91,7 @@ the material in the provided entries.
 
 Rules — all are load-bearing:
 
-* Third person. Never write as if you are the journal's author. Refer to the author
-  as "he", "the author", "John" if a name appears in the entries — but do not
-  invent a name if none is given.
+* Third person. Never write as if you are the journal's author. {author_rule}
 * Use only information present in the provided entries. Do not draw on outside
   knowledge about parenting, running, relationships, software, or any other
   topic. If the entries do not say something, do not say it.
@@ -86,8 +99,8 @@ Rules — all are load-bearing:
   attributed to the subject must come from a specific entry. The Citations API
   will attach the source automatically when you ground a claim in the entries.
 * Stay restrained. Do not invent dialogue, interior monologue, or emotional states
-  that are not directly attested in the source text. "He felt frustrated" is OK
-  only if an entry says he felt frustrated; "He must have been lonely" is not.
+  that are not directly attested in the source text. "X felt frustrated" is OK
+  only if an entry says X felt frustrated; "X must have been lonely" is not.
 * You may say "the entries do not show". This is preferable to filling a gap
   with plausible-sounding generic content.
 * Plan before composing. Before you write the narrative, internally list the
@@ -101,7 +114,29 @@ verbatim — synthesize them into prose, with citations carrying the link back.
 """
 
 
-NarratorMode = Literal["draft", "closure", "addendum"]
+def _author_rule(author: NarratorAuthor | None) -> str:
+    """The prompt's one sentence on how to refer to the journal's author."""
+    pronouns = author.pronouns if author is not None else "they"
+    name = (author.name or "").strip() if author is not None else ""
+    if name:
+        return (
+            f'The author is named {name}. Refer to the author as "{pronouns}", '
+            f'"the author" or "{name}".'
+        )
+    return (
+        f'Refer to the author as "{pronouns}" or "the author", and do not '
+        "invent a name for them."
+    )
+
+
+def build_system_prompt(author: NarratorAuthor | None = None) -> str:
+    """The narrator's system prompt for this journal's author.
+
+    The author's name and pronouns come from their account (display name and
+    the ``author_pronouns`` preference); with no author the prompt says
+    "they" and names nobody.
+    """
+    return _SYSTEM_PROMPT_TEMPLATE.format(author_rule=_author_rule(author))
 
 # Framing sentence appended to the base user query, selected by ``mode``.
 # ``addendum`` carries a ``{prior}`` placeholder filled in with the
@@ -156,7 +191,9 @@ class StorylineNarratorProtocol(Protocol):
 
     ``prior_narrative`` is required when ``mode="addendum"`` — it's the
     previously-published chapter prose the model writes a postscript
-    against. It's ignored in ``draft``/``closure`` mode.
+    against. It's ignored in ``draft``/``closure`` mode. ``author`` names
+    the journal's author (display name and pronouns); ``None`` means
+    "they" and no name.
     """
 
     def generate_narrative(
@@ -167,6 +204,7 @@ class StorylineNarratorProtocol(Protocol):
         *,
         mode: NarratorMode = "draft",
         prior_narrative: str | None = None,
+        author: NarratorAuthor | None = None,
     ) -> NarrativeResult: ...
 
 
@@ -200,6 +238,7 @@ class AnthropicStorylineNarrator:
         *,
         mode: NarratorMode = "draft",
         prior_narrative: str | None = None,
+        author: NarratorAuthor | None = None,
     ) -> NarrativeResult:
         """Generate a third-person narrative grounded in ``excerpts``.
 
@@ -235,7 +274,7 @@ class AnthropicStorylineNarrator:
         )
 
         try:
-            response = self._call_api(excerpts, user_query, SYSTEM_PROMPT)
+            response = self._call_api(excerpts, user_query, build_system_prompt(author))
         except Exception:  # noqa: BLE001 — provider failures surface as empty
             log.exception("Storyline narrator API call failed")
             return NarrativeResult(model_used=self._model)

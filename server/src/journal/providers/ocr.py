@@ -1,11 +1,11 @@
-"""OCR Protocol and Anthropic adapter.
+"""OCR Protocol and the Anthropic and Gemini adapters.
 
-The Anthropic adapter supports optional "context priming" via static
-markdown files. When `context_dir` is provided, every file in that
-directory is loaded once at construction time and concatenated into the
-system prompt. The resulting block is marked `cache_control` so
-Anthropic can cache it across requests — cache hits are ~12.5× cheaper
-than re-sending the context uncached.
+Both adapters support "context priming": ``extract`` takes the uploading
+account's composed context files (``context=``, built per call by
+``journal.services.user_context``) and appends them to the system prompt.
+The Anthropic block is marked `cache_control` so Anthropic can cache it
+across requests from the same account — cache hits are ~12.5× cheaper than
+re-sending the context uncached.
 
 The context is intended for proper-noun glossaries: family names,
 place names, recurring topics — things that improve OCR accuracy on
@@ -20,6 +20,7 @@ import logging
 import re
 from dataclasses import dataclass, field
 from enum import StrEnum
+from functools import partial
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 import anthropic
@@ -30,7 +31,6 @@ from google.genai import types as genai_types
 from journal.services import usage
 
 if TYPE_CHECKING:
-    from pathlib import Path
 
     from journal.config import Config
 
@@ -312,56 +312,19 @@ CONTEXT_USAGE_INSTRUCTIONS = (
 )
 
 
-def load_context_files(context_dir: Path | None) -> str:
-    """Load and concatenate all markdown files in the context directory.
+def compose_ocr_system_text(context: str) -> str:
+    """The OCR system text for one account's context files.
 
-    Returns an empty string if `context_dir` is None, doesn't exist, or
-    contains no `.md` files. Files are read in alphabetical order (so
-    the composed blob is deterministic across restarts) and each one is
-    prefixed with a `# <filename>` header so the model can tell them
-    apart when they overlap (e.g. someone named after a place).
-
-    Reads are best-effort: if any individual file is unreadable the
-    error is logged and that file is skipped rather than failing the
-    whole server startup.
+    ``context`` is the account's composed context files
+    (``journal.services.user_context``); with none, the bare
+    ``SYSTEM_PROMPT``. The glossary always rides behind
+    ``CONTEXT_USAGE_INSTRUCTIONS`` so the model treats it as a candidate
+    list, never a substitution table.
     """
-    if context_dir is None:
-        return ""
-    if not context_dir.exists() or not context_dir.is_dir():
-        logger.warning(
-            "OCR context dir %s does not exist — skipping context priming",
-            context_dir,
-        )
-        return ""
-
-    files = sorted(context_dir.glob("*.md"))
-    if not files:
-        logger.info(
-            "OCR context dir %s has no *.md files — skipping context priming",
-            context_dir,
-        )
-        return ""
-
-    parts: list[str] = []
-    for path in files:
-        try:
-            content = path.read_text(encoding="utf-8").strip()
-        except OSError as e:
-            logger.warning(
-                "Failed to read OCR context file %s: %s — skipping", path, e
-            )
-            continue
-        if not content:
-            continue
-        # Derive a heading from the filename stem so the model has a
-        # category label for each section.
-        heading = path.stem.replace("_", " ").replace("-", " ").strip()
-        parts.append(f"# {heading}\n\n{content}")
-
-    if not parts:
-        return ""
-
-    return "\n\n".join(parts)
+    context = context.strip()
+    if not context:
+        return SYSTEM_PROMPT
+    return SYSTEM_PROMPT + CONTEXT_USAGE_INSTRUCTIONS + "\n\n" + context
 
 
 def _build_cache_control(ttl: str) -> dict[str, str]:
@@ -385,7 +348,12 @@ class OCRProvider(Protocol):
     """Protocol for OCR providers."""
 
     def extract(
-        self, image_data: bytes, media_type: str, page_role: PageRole | None = None
+        self,
+        image_data: bytes,
+        media_type: str,
+        page_role: PageRole | None = None,
+        *,
+        context: str = "",
     ) -> OCRResult: ...
 
 
@@ -397,41 +365,34 @@ class AnthropicOCRProvider:
         api_key: str,
         model: str,
         max_tokens: int,
-        context_dir: Path | None = None,
         cache_ttl: str = "5m",
     ) -> None:
         self._client = anthropic.Anthropic(api_key=api_key)
         self._model = model
         self._max_tokens = max_tokens
         self._cache_control = _build_cache_control(cache_ttl)
-
-        # Compose the system text once at construction time. Startup is
-        # the only time context files are read — restarting the server
-        # is the intended way to reload context after editing it.
-        context_text = load_context_files(context_dir)
-        if context_text:
-            self._system_text = (
-                SYSTEM_PROMPT + CONTEXT_USAGE_INSTRUCTIONS + "\n\n" + context_text
-            )
-            logger.info(
-                "OCR context loaded from %s (%d chars)",
-                context_dir,
-                len(context_text),
-            )
-        else:
-            self._system_text = SYSTEM_PROMPT
-
-        self._warn_if_below_cache_minimum()
+        # System texts already checked against the cache minimum, so the
+        # warning is logged once per distinct glossary, not per page.
+        self._cache_checked: set[str] = set()
 
     @property
     def model(self) -> str:
         return self._model
 
-    def _warn_if_below_cache_minimum(self) -> None:
+    def _system_text_for(self, context: str) -> str:
+        system_text = compose_ocr_system_text(context)
+        if system_text not in self._cache_checked:
+            if len(self._cache_checked) >= 64:
+                self._cache_checked.clear()
+            self._cache_checked.add(system_text)
+            self._warn_if_below_cache_minimum(system_text)
+        return system_text
+
+    def _warn_if_below_cache_minimum(self, system_text: str) -> None:
         """Log a loud warning if the composed system text won't cache.
 
         Anthropic silently ignores cache_control on blocks below
-        CACHEABLE_MINIMUM_TOKENS, so misconfigured context_dirs end up
+        CACHEABLE_MINIMUM_TOKENS, so accounts with small glossaries end up
         paying full per-request input cost with no user-visible error.
         The warning gives the user a single log line they can search
         for if their context-primed OCR becomes unexpectedly expensive.
@@ -444,14 +405,14 @@ class AnthropicOCRProvider:
         # close-enough proxy for "is this block big enough to cache?".
         # Anthropic doesn't ship a Python tokenizer for Claude that
         # the server can use offline.
-        token_count = len(encoder.encode(self._system_text))
+        token_count = len(encoder.encode(system_text))
         if token_count < CACHEABLE_MINIMUM_TOKENS:
             logger.warning(
                 "OCR system text is %d tokens (approx) — below the %d-token "
                 "cache minimum for %s. cache_control will be silently "
                 "ignored and every request will pay full input price. "
-                "Add more context files or increase their size to enable "
-                "caching.",
+                "A larger glossary in the account's context files would "
+                "enable caching.",
                 token_count,
                 CACHEABLE_MINIMUM_TOKENS,
                 self._model,
@@ -464,9 +425,17 @@ class AnthropicOCRProvider:
             )
 
     def extract(
-        self, image_data: bytes, media_type: str, page_role: PageRole | None = None
+        self,
+        image_data: bytes,
+        media_type: str,
+        page_role: PageRole | None = None,
+        *,
+        context: str = "",
     ) -> OCRResult:
         """Extract text from an image via Anthropic's vision API.
+
+        ``context`` is the uploading account's composed context files;
+        it primes the model with the spellings that journal uses.
 
         The model is prompted to wrap uncertain words or phrases in
         ⟪/⟫ sentinels. This method strips the sentinels out of the
@@ -488,7 +457,7 @@ class AnthropicOCRProvider:
             system=[
                 {
                     "type": "text",
-                    "text": self._system_text,
+                    "text": self._system_text_for(context),
                     "cache_control": self._cache_control,
                 }
             ],
@@ -554,30 +523,21 @@ class GeminiOCRProvider:
         self,
         api_key: str,
         model: str = "gemini-2.5-pro",
-        context_dir: Path | None = None,
     ) -> None:
         self._client = genai.Client(api_key=api_key)
         self._model = model
-
-        context_text = load_context_files(context_dir)
-        if context_text:
-            self._system_text = (
-                SYSTEM_PROMPT + CONTEXT_USAGE_INSTRUCTIONS + "\n\n" + context_text
-            )
-            logger.info(
-                "Gemini OCR context loaded from %s (%d chars)",
-                context_dir,
-                len(context_text),
-            )
-        else:
-            self._system_text = SYSTEM_PROMPT
 
     @property
     def model(self) -> str:
         return self._model
 
     def extract(
-        self, image_data: bytes, media_type: str, page_role: PageRole | None = None
+        self,
+        image_data: bytes,
+        media_type: str,
+        page_role: PageRole | None = None,
+        *,
+        context: str = "",
     ) -> OCRResult:
         """Extract text from an image via Google's Gemini vision API.
 
@@ -598,7 +558,7 @@ class GeminiOCRProvider:
                 user_text,
             ],
             config=genai_types.GenerateContentConfig(
-                system_instruction=self._system_text,
+                system_instruction=compose_ocr_system_text(context),
             ),
         )
 
@@ -841,7 +801,12 @@ class DualPassOCRProvider:
         return self._secondary
 
     def extract(
-        self, image_data: bytes, media_type: str, page_role: PageRole | None = None
+        self,
+        image_data: bytes,
+        media_type: str,
+        page_role: PageRole | None = None,
+        *,
+        context: str = "",
     ) -> OCRResult:
         import contextvars
         from concurrent.futures import ThreadPoolExecutor
@@ -852,11 +817,13 @@ class DualPassOCRProvider:
         with ThreadPoolExecutor(max_workers=2) as pool:
             primary_future = pool.submit(
                 contextvars.copy_context().run,
-                self._primary.extract, image_data, media_type, page_role,
+                partial(self._primary.extract, context=context),
+                image_data, media_type, page_role,
             )
             secondary_future = pool.submit(
                 contextvars.copy_context().run,
-                self._secondary.extract, image_data, media_type, page_role,
+                partial(self._secondary.extract, context=context),
+                image_data, media_type, page_role,
             )
             primary_result = primary_future.result()
             secondary_result = secondary_future.result()
@@ -888,14 +855,12 @@ def _build_single_provider(config: Config) -> OCRProvider:
             api_key=config.anthropic_api_key,
             model=model,
             max_tokens=config.ocr_max_tokens,
-            context_dir=config.ocr_context_dir,
             cache_ttl=config.ocr_context_cache_ttl,
         )
     if provider_name == "gemini":
         return GeminiOCRProvider(
             api_key=config.google_api_key,
             model=model,
-            context_dir=config.ocr_context_dir,
         )
     raise ValueError(
         f"Unknown OCR provider {provider_name!r} — must be 'anthropic' or 'gemini'"
@@ -912,13 +877,11 @@ def _build_dual_pass_provider(config: Config) -> DualPassOCRProvider:
         api_key=config.anthropic_api_key,
         model=_DEFAULT_MODELS["anthropic"],
         max_tokens=config.ocr_max_tokens,
-        context_dir=config.ocr_context_dir,
         cache_ttl=config.ocr_context_cache_ttl,
     )
     secondary = GeminiOCRProvider(
         api_key=config.google_api_key,
         model=_DEFAULT_MODELS["gemini"],
-        context_dir=config.ocr_context_dir,
     )
     return DualPassOCRProvider(primary=primary, secondary=secondary)
 

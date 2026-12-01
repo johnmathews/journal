@@ -559,7 +559,7 @@ class _FakeOCR:
         self._texts = texts or ["Met a friend for coffee and we talked for hours"]
         self.calls = 0
 
-    def extract(self, image_data: bytes, media_type: str, page_role=None):
+    def extract(self, image_data: bytes, media_type: str, page_role=None, *, context=""):
         from journal.providers.ocr import OCRResult
 
         text = self._texts[min(self.calls, len(self._texts) - 1)]
@@ -573,7 +573,9 @@ class _FakeTranscription:
     def __init__(self, text: str = "Talked about the garden and the weather") -> None:
         self._text = text
 
-    def transcribe(self, audio_data: bytes, media_type: str, language: str = "en"):
+    def transcribe(
+        self, audio_data: bytes, media_type: str, language: str = "en", *, context=""
+    ):
         from journal.models import TranscriptionResult
 
         return TranscriptionResult(text=self._text)

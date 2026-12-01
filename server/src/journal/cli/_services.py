@@ -10,6 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from journal.db.context_file_repository import SQLiteContextFileRepository
 from journal.db.factory import ConnectionFactory
 from journal.db.migrations import run_migrations
 from journal.db.repository import SQLiteEntryRepository
@@ -22,6 +23,7 @@ from journal.services.chunking import build_chunker
 from journal.services.entity_extraction import EntityExtractionService
 from journal.services.ingestion import IngestionService
 from journal.services.query import QueryService
+from journal.services.user_context import UserContextService
 from journal.vectorstore.store import ChromaVectorStore
 
 if TYPE_CHECKING:
@@ -68,6 +70,10 @@ def build_services(
         chunker=chunker,
         embed_metadata_prefix=config.chunking_embed_metadata_prefix,
         preprocess_images=config.preprocess_images,
+        user_context=UserContextService(
+            SQLiteContextFileRepository(db_factory),
+            transcription_enabled=lambda: config.transcription_context_enabled,
+        ),
     )
     query = QueryService(
         repository=repo,
@@ -124,8 +130,10 @@ def build_storyline_stack(config: Config) -> StorylineStack:
             "cannot run this storyline command without it."
         )
     from journal.db.storyline_repository import SQLiteStorylineRepository
+    from journal.db.user_repository import SQLiteUserRepository
     from journal.providers.storyline_judge import AnthropicStorylineJudge
     from journal.providers.storyline_narrator import AnthropicStorylineNarrator
+    from journal.services.storylines.author import author_resolver
     from journal.services.storylines.engine import StorylineEngine
 
     db_factory = ConnectionFactory(config.db_path)
@@ -156,6 +164,7 @@ def build_storyline_stack(config: Config) -> StorylineStack:
         judge=judge,
         embedder=embedder,
         min_publish_entries=config.storyline_min_publish_entries,
+        author_for=author_resolver(SQLiteUserRepository(db_factory)),
     )
     return StorylineStack(
         entry_repository=repo,

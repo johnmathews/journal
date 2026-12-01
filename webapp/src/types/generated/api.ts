@@ -90,8 +90,6 @@ export interface JournalApi {
   api_add_entity_alias: Entity
   api_admin_reload_entity_casing: EntityCasingReloadSummary
   api_admin_reload_mood_dimensions: MoodDimensionsReloadSummary
-  api_admin_reload_ocr_context: OcrContextReloadSummary
-  api_admin_reload_transcription_context: TranscriptionContextReloadSummary
   api_admin_user_update: AuthUserResponse
   api_admin_users_list: AdminUserListResponse
   api_auth_api_key_revoke: OkResponse
@@ -107,6 +105,9 @@ export interface JournalApi {
   api_auth_reset_password: MessageResponse
   api_auth_verify_email: MessageResponse
   api_auth_verify_reset_token: ResetTokenValidResponse
+  api_context_file_delete: ContextFileDeleteResponse
+  api_context_file_put: ContextFileItem
+  api_context_files_list: ContextFilesResponse
   api_conversations_create: Conversation
   api_conversations_delete: NoContent
   api_conversations_detail: Conversation
@@ -233,28 +234,6 @@ export interface MoodDimensionsReloadSummary {
   version: string
 }
 /**
- * Body of `POST /api/admin/reload/ocr-context`.
- */
-export interface OcrContextReloadSummary {
-  context_chars: number
-  context_files: number
-  dual_pass: boolean
-  model: string
-  provider: string
-  reloaded: 'ocr-context'
-  reloaded_at: string
-}
-/**
- * Body of `POST /api/admin/reload/transcription-context`.
- */
-export interface TranscriptionContextReloadSummary {
-  context_chars: number
-  context_files: number
-  reloaded: 'transcription-context'
-  reloaded_at: string
-  stack: string
-}
-/**
  * Body of login, register, `GET`/`PATCH /api/auth/me` and the admin
  * user update.
  */
@@ -362,6 +341,29 @@ export interface MessageResponse {
  */
 export interface ResetTokenValidResponse {
   valid: true
+}
+/**
+ * Body of `DELETE /api/users/me/context-files/{name}`.
+ */
+export interface ContextFileDeleteResponse {
+  deleted: boolean
+}
+/**
+ * One context file: a markdown list that primes OCR and transcription.
+ */
+export interface ContextFileItem {
+  content: string
+  name: string
+  size_bytes: number
+  updated_at: string
+}
+/**
+ * Body of `GET /api/users/me/context-files`: the caller's files, by name.
+ */
+export interface ContextFilesResponse {
+  files: ContextFileItem[]
+  max_account_bytes: number
+  max_file_bytes: number
 }
 /**
  * A conversation with its messages, oldest first: `GET` and `POST`

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -17,9 +16,6 @@ from journal.providers.transcription import (
     _phrases_to_uncertain_spans,
 )
 
-if TYPE_CHECKING:
-    from pathlib import Path
-
 
 def _mock_response(parsed: _GeminiTranscriptionResponse | None, text: str = "") -> MagicMock:
     response = MagicMock()
@@ -28,7 +24,7 @@ def _mock_response(parsed: _GeminiTranscriptionResponse | None, text: str = "") 
     return response
 
 
-def _make_provider(context_dir: Path | None = None) -> tuple[GeminiTranscribeProvider, MagicMock]:
+def _make_provider() -> tuple[GeminiTranscribeProvider, MagicMock]:
     """Build the provider; return the fake genai client instance the
     constructor wired up so tests configure ``models.generate_content``
     without reaching into ``provider._client``.
@@ -41,7 +37,6 @@ def _make_provider(context_dir: Path | None = None) -> tuple[GeminiTranscribePro
         provider = GeminiTranscribeProvider(
             api_key="test-key",
             model="gemini-2.5-pro",
-            context_dir=context_dir,
         )
     return provider, fake_client
 
@@ -139,24 +134,22 @@ class TestGeminiTranscribeProvider:
         with pytest.raises(ValueError, match="Audio data is empty"):
             provider.transcribe(b"", "audio/mpeg")
 
-    def test_full_context_instruction_passed_when_context_dir_set(
-        self, tmp_path: Path,
-    ) -> None:
-        ctx_file = tmp_path / "people.md"
-        ctx_file.write_text("# people\n\n- **Saoirse Ronan** — actress\n")
-
-        provider, client = _make_provider(context_dir=tmp_path)
+    def test_full_context_instruction_passed_with_the_calls_context(self) -> None:
+        provider, client = _make_provider()
 
         parsed = _GeminiTranscriptionResponse(text="ok", uncertain_phrases=[])
         client.models.generate_content.return_value = _mock_response(parsed)
-        provider.transcribe(b"fake-audio", "audio/mpeg")
+        provider.transcribe(
+            b"fake-audio", "audio/mpeg",
+            context="# people\n\n- **Saoirse Ronan** — actress",
+        )
 
         call_kwargs = client.models.generate_content.call_args.kwargs
         config = call_kwargs["config"]
         assert "Saoirse Ronan" in config.system_instruction
 
     def test_default_system_used_when_no_context(self) -> None:
-        provider, client = _make_provider(context_dir=None)
+        provider, client = _make_provider()
         parsed = _GeminiTranscriptionResponse(text="ok", uncertain_phrases=[])
         client.models.generate_content.return_value = _mock_response(parsed)
         provider.transcribe(b"fake-audio", "audio/mpeg")

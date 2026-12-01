@@ -21,7 +21,7 @@ toward a pluggable design:
    proper nouns ("Adi", "Ritsya") but not enough to actually instruct the model — there is no
    way to say "transcribe verbatim, do not paraphrase, do not invent words" through the
    transcriptions endpoint. Adding the **Gemini** adapter makes a real `system_instruction`
-   path available, with the entire OCR context glossary wired in as instruction text.
+   path available, with the entire context glossary wired in as instruction text.
 2. **Single-provider outages strand ingestion.** A 5xx or rate-limit at the primary used to
    surface as a permanent ingestion failure, with no automatic retry and no fallback. Adding a
    **retry+fallback** wrapper (with `whisper-1` as the dependable fallback) absorbs transient
@@ -218,10 +218,15 @@ docker compose logs journal-server --since 1h --no-color \
 
 ## Operational notes
 
+- **Context is the uploading account's, passed per call.** The providers hold no glossary. The
+  ingestion service composes the uploader's context files (`services/user_context.py`) and passes
+  them as `transcribe(..., context=)`. Retrying wrapper: the primary gets the context, the fallback
+  never does. Shadow wrapper: both providers get it. An account with no files, or with
+  `transcription_context_enabled` off, passes an empty context. See [`context-files.md`](context-files.md).
 - **Server restart required to change provider config.** Env vars are read at startup; the
   factory is invoked once and the assembled stack is held by the MCP server / API for the
-  process lifetime. This matches OCR's behaviour and the context-files behaviour.
-  `docker compose restart journal-server` after edits.
+  process lifetime. This matches OCR's behaviour. Context files are not part of this: they are
+  read on every call. `docker compose restart journal-server` after edits.
 - **The webapp `/settings` page surfaces the active stack but does not edit it.** The settings
   endpoint at `/api/settings` returns the resolved provider name, model, retry/fallback flags,
   and shadow configuration. Editing requires changing env vars and restarting.
@@ -259,11 +264,16 @@ docker compose logs journal-server --since 1h --no-color \
   (`_is_transient`), and the `build_transcription_provider` factory.
 - `src/journal/services/transcription_context.py` — `build_whisper_prompt` (200-token capped
   prompt for OpenAI) and `build_full_context_instruction` (full system instruction for Gemini).
+  Both take the account's composed text.
+- `src/journal/services/user_context.py` — composes an account's context files; reads the
+  `transcription_context_enabled` runtime setting on each call.
+- `src/journal/db/context_file_repository.py` — the stored context files, name rules and size caps.
 - `src/journal/config.py` — all `transcription_*` env-var fields (`transcription_provider`,
   `transcription_model`, `transcription_fallback_enabled`, `transcription_fallback_model`,
   `transcription_retry_max_attempts`, `transcription_retry_base_delay`, `transcription_retry_max_delay`,
-  `transcription_shadow_provider`, `transcription_shadow_model`, plus the context-priming pair
-  `transcription_context_enabled`, `transcription_confidence_threshold`) with `__post_init__` validation.
+  `transcription_shadow_provider`, `transcription_shadow_model`, plus
+  `transcription_context_enabled` (also a runtime setting, honoured on each call) and
+  `transcription_confidence_threshold`) with `__post_init__` validation.
 - `src/journal/api/settings.py` — the `/api/settings` block that surfaces the resolved transcription
   config to the webapp. (The single-file `api.py` was split into the `src/journal/api/` package on 2026-05-07.)
 - `tests/test_providers/test_transcription.py` — adapter and wrapper unit tests.

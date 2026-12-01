@@ -824,6 +824,71 @@
       "title": "ContentBoundary",
       "type": "object"
     },
+    "ContextFileDeleteResponse": {
+      "additionalProperties": false,
+      "description": "Body of `DELETE /api/users/me/context-files/{name}`.",
+      "properties": {
+        "deleted": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "deleted"
+      ],
+      "title": "ContextFileDeleteResponse",
+      "type": "object"
+    },
+    "ContextFileItem": {
+      "additionalProperties": false,
+      "description": "One context file: a markdown list that primes OCR and transcription.",
+      "properties": {
+        "content": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "size_bytes": {
+          "type": "integer"
+        },
+        "updated_at": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "content",
+        "updated_at",
+        "size_bytes"
+      ],
+      "title": "ContextFileItem",
+      "type": "object"
+    },
+    "ContextFilesResponse": {
+      "additionalProperties": false,
+      "description": "Body of `GET /api/users/me/context-files`: the caller's files, by name.",
+      "properties": {
+        "files": {
+          "items": {
+            "$ref": "#/$defs/ContextFileItem"
+          },
+          "type": "array"
+        },
+        "max_account_bytes": {
+          "type": "integer"
+        },
+        "max_file_bytes": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "files",
+        "max_file_bytes",
+        "max_account_bytes"
+      ],
+      "title": "ContextFilesResponse",
+      "type": "object"
+    },
     "Conversation": {
       "additionalProperties": false,
       "description": "A conversation with its messages, oldest first: `GET` and `POST`\n(201) of `/api/conversations`.",
@@ -4184,45 +4249,6 @@
       "title": "NotificationValidateResponse",
       "type": "object"
     },
-    "OcrContextReloadSummary": {
-      "additionalProperties": false,
-      "description": "Body of `POST /api/admin/reload/ocr-context`.",
-      "properties": {
-        "context_chars": {
-          "type": "integer"
-        },
-        "context_files": {
-          "type": "integer"
-        },
-        "dual_pass": {
-          "type": "boolean"
-        },
-        "model": {
-          "type": "string"
-        },
-        "provider": {
-          "type": "string"
-        },
-        "reloaded": {
-          "const": "ocr-context",
-          "type": "string"
-        },
-        "reloaded_at": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "reloaded",
-        "provider",
-        "model",
-        "dual_pass",
-        "context_files",
-        "context_chars",
-        "reloaded_at"
-      ],
-      "title": "OcrContextReloadSummary",
-      "type": "object"
-    },
     "OcrSettings": {
       "additionalProperties": false,
       "description": "`ocr` block of `GET /api/settings`.",
@@ -5275,37 +5301,6 @@
       "title": "TranscriptFormattingSettings",
       "type": "object"
     },
-    "TranscriptionContextReloadSummary": {
-      "additionalProperties": false,
-      "description": "Body of `POST /api/admin/reload/transcription-context`.",
-      "properties": {
-        "context_chars": {
-          "type": "integer"
-        },
-        "context_files": {
-          "type": "integer"
-        },
-        "reloaded": {
-          "const": "transcription-context",
-          "type": "string"
-        },
-        "reloaded_at": {
-          "type": "string"
-        },
-        "stack": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "reloaded",
-        "stack",
-        "context_files",
-        "context_chars",
-        "reloaded_at"
-      ],
-      "title": "TranscriptionContextReloadSummary",
-      "type": "object"
-    },
     "TranscriptionFallbackSettings": {
       "additionalProperties": false,
       "description": "`transcription.fallback` block of `GET /api/settings`.",
@@ -5608,12 +5603,6 @@
     "api_admin_reload_mood_dimensions": {
       "$ref": "#/$defs/MoodDimensionsReloadSummary"
     },
-    "api_admin_reload_ocr_context": {
-      "$ref": "#/$defs/OcrContextReloadSummary"
-    },
-    "api_admin_reload_transcription_context": {
-      "$ref": "#/$defs/TranscriptionContextReloadSummary"
-    },
     "api_admin_user_update": {
       "$ref": "#/$defs/AuthUserResponse"
     },
@@ -5658,6 +5647,15 @@
     },
     "api_auth_verify_reset_token": {
       "$ref": "#/$defs/ResetTokenValidResponse"
+    },
+    "api_context_file_delete": {
+      "$ref": "#/$defs/ContextFileDeleteResponse"
+    },
+    "api_context_file_put": {
+      "$ref": "#/$defs/ContextFileItem"
+    },
+    "api_context_files_list": {
+      "$ref": "#/$defs/ContextFilesResponse"
     },
     "api_conversations_create": {
       "$ref": "#/$defs/Conversation"
@@ -5928,8 +5926,6 @@
     "api_add_entity_alias",
     "api_admin_reload_entity_casing",
     "api_admin_reload_mood_dimensions",
-    "api_admin_reload_ocr_context",
-    "api_admin_reload_transcription_context",
     "api_admin_user_update",
     "api_admin_users_list",
     "api_auth_api_key_revoke",
@@ -5945,6 +5941,9 @@
     "api_auth_reset_password",
     "api_auth_verify_email",
     "api_auth_verify_reset_token",
+    "api_context_file_delete",
+    "api_context_file_put",
+    "api_context_files_list",
     "api_conversations_create",
     "api_conversations_delete",
     "api_conversations_detail",

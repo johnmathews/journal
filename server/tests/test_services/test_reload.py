@@ -1,7 +1,7 @@
 """Tests for the reload helpers in `journal.services.reload`.
 
-These exercise the three operator-triggered reloads (OCR context,
-transcription context, mood dimensions). Each test verifies:
+These exercise the reloads: the OCR provider (rebuilt when its runtime
+settings change), mood dimensions and entity casing. Each test verifies:
 
 1. The relevant attribute on the running service is rebound to a fresh
    object (i.e. the swap actually happened).
@@ -30,7 +30,6 @@ from journal.services.reload import (
     reload_entity_casing_exceptions,
     reload_mood_dimensions,
     reload_ocr_provider,
-    reload_transcription_provider,
 )
 
 if TYPE_CHECKING:
@@ -40,15 +39,6 @@ if TYPE_CHECKING:
 # ---------------------------------------------------------------------------
 # Fixtures
 # ---------------------------------------------------------------------------
-
-
-@pytest.fixture
-def context_dir(tmp_path: Path) -> Path:
-    """A populated OCR context directory. Tests may overwrite or add files."""
-    ctx = tmp_path / "ocr-context"
-    ctx.mkdir()
-    (ctx / "people.md").write_text("Alice Example — close friend\n", encoding="utf-8")
-    return ctx
 
 
 @pytest.fixture
@@ -75,7 +65,7 @@ def mood_path(tmp_path: Path) -> Path:
 
 
 @pytest.fixture
-def base_config(tmp_path: Path, context_dir: Path, mood_path: Path) -> Config:
+def base_config(tmp_path: Path, mood_path: Path) -> Config:
     """A Config that exercises the OCR + transcription + mood paths.
 
     Uses fake API keys — the providers' constructors store credentials
@@ -87,7 +77,6 @@ def base_config(tmp_path: Path, context_dir: Path, mood_path: Path) -> Config:
         openai_api_key="test-openai-key",
         ocr_provider="anthropic",
         ocr_dual_pass=False,
-        ocr_context_dir=context_dir,
         transcription_provider="openai",
         transcription_model="whisper-1",
         transcription_fallback_enabled=False,
@@ -167,37 +156,14 @@ class TestReloadOcrProvider:
         reload_ocr_provider(services, base_config)
         assert services["ingestion"].ocr is not old_ocr
 
-    def test_picks_up_new_context_files(
-        self, services: dict[str, Any], base_config: Config, context_dir: Path
-    ) -> None:
-        old_ocr = services["ingestion"].ocr
-        assert "Alice Example" in old_ocr._system_text
-
-        # Operator edits the context file on disk.
-        (context_dir / "people.md").write_text(
-            "Bob Newcomer — coworker\n", encoding="utf-8"
-        )
-
-        reload_ocr_provider(services, base_config)
-        new_ocr = services["ingestion"].ocr
-
-        # The fresh provider sees the edit.
-        assert "Bob Newcomer" in new_ocr._system_text
-        assert "Alice Example" not in new_ocr._system_text
-
-        # The pre-reload reference (held by an in-flight request) does
-        # not — Python attribute writes don't mutate the old object.
-        assert "Alice Example" in old_ocr._system_text
-        assert "Bob Newcomer" not in old_ocr._system_text
-
     def test_returns_summary(self, services: dict[str, Any], base_config: Config) -> None:
         summary = reload_ocr_provider(services, base_config)
 
-        assert summary["reloaded"] == "ocr-context"
+        assert summary["reloaded"] == "ocr-provider"
         assert summary["provider"] == "anthropic"
         assert summary["dual_pass"] is False
-        assert summary["context_files"] == 1
-        assert summary["context_chars"] > 0
+        # Context files are per account and read per call, not part of the provider.
+        assert "context_files" not in summary
         assert "reloaded_at" in summary
         # Round-trippable ISO-8601-ish.
         assert "T" in summary["reloaded_at"]
@@ -212,44 +178,6 @@ class TestReloadOcrProvider:
         )
         summary = reload_ocr_provider(services, cfg)
         assert summary["dual_pass"] is True
-
-
-# ---------------------------------------------------------------------------
-# Transcription reload
-# ---------------------------------------------------------------------------
-
-
-class TestReloadTranscriptionProvider:
-    def test_swaps_reference(self, services: dict[str, Any], base_config: Config) -> None:
-        old = services["ingestion"].transcription
-        reload_transcription_provider(services, base_config)
-        assert services["ingestion"].transcription is not old
-
-    def test_picks_up_new_context_files(
-        self, services: dict[str, Any], base_config: Config, context_dir: Path
-    ) -> None:
-        old = services["ingestion"].transcription
-        old_prompt = old._context_prompt
-        assert "Alice Example" in old_prompt
-
-        (context_dir / "people.md").write_text(
-            "Bob Newcomer — coworker\n", encoding="utf-8"
-        )
-        reload_transcription_provider(services, base_config)
-        new = services["ingestion"].transcription
-
-        assert "Bob Newcomer" in new._context_prompt
-        # In-flight reference is untouched.
-        assert "Alice Example" in old._context_prompt
-
-    def test_returns_summary(self, services: dict[str, Any], base_config: Config) -> None:
-        summary = reload_transcription_provider(services, base_config)
-
-        assert summary["reloaded"] == "transcription-context"
-        assert "stack" in summary
-        assert summary["context_files"] == 1
-        assert summary["context_chars"] > 0
-        assert "reloaded_at" in summary
 
 
 # ---------------------------------------------------------------------------

@@ -112,14 +112,16 @@ on the routes `src/journal/demo_policy.py` denies:
 - notification validate and test
 - every Garmin and Strava route, fitness sync and backfill
 - every `/api/admin` route, settings writes, and `/mcp`
+- context-file writes (`PUT` and `DELETE` under `/api/users/me/context-files`); `GET` is allowed
 
 `PATCH /api/users/me/preferences` accepts only the appearance keys (`accent` and the layout keys) and
-rejects the whole body otherwise; `GET` never returns Pushover keys. `tests/test_demo_lock.py` fails
+rejects the whole body otherwise (so a demo account cannot set `author_pronouns`); `GET` never returns Pushover keys. `tests/test_demo_lock.py` fails
 when a new POST, PUT, PATCH or DELETE route has no demo decision: add it to a deny rule or to
 `DEMO_ALLOWED_MUTATIONS`.
 
 Set the flag with `PATCH /api/admin/users/{id}` (`{"is_demo": true}`) or
-`uv run journal users set-demo --user-id N [--off]`. Both refuse an admin account.
+`uv run journal users set-demo --user-id N [--off]`. Both refuse an admin account. Because a demo account cannot set
+`author_pronouns` itself, the operator sets it with `uv run journal users set-pronouns --user-id N {she,he,they}`.
 
 ## Password Reset
 
@@ -182,7 +184,7 @@ Admin users (`is_admin=true`) can:
 - Enable/disable user accounts
 - Promote/demote admin status
 - Mark a user as a demo account (`is_demo`)
-- Trigger live config reloads via the four `POST /api/admin/reload/{ocr-context, transcription-context, mood-dimensions, entity-casing}` endpoints — see `configuration.md` and `context-files.md`.
+- Trigger live config reloads via the two `POST /api/admin/reload/{mood-dimensions, entity-casing}` endpoints — see `configuration.md`.
 - Edit the `pricing` table and runtime feature flags (`PATCH /api/settings/pricing`, `PATCH /api/settings/runtime`).
 
 Access the admin panel via `/admin` in the web UI (link visible only to admins). Routes are implemented in

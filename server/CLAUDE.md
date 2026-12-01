@@ -26,7 +26,7 @@ src/journal/
     connection.py       — get_connection() with PRAGMAs (same-thread guard on)
     factory.py          — ConnectionFactory: per-thread SQLite connections
     migrations.py       — Migration runner (PRAGMA user_version)
-    migrations/*.sql    — SQL migration files (currently 0001 → 0039)
+    migrations/*.sql    — SQL migration files (currently 0001 → 0040)
     repository/         — SQLiteEntryRepository carved into protocol/store/core/
                           pages/chunks/search/mood/stats/analytics
     fitness_repository.py    — Fitness activities / daily wellness / auth state
@@ -34,6 +34,7 @@ src/journal/
     storyline_repository.py  — Storylines + storyline-entity anchors
     jobs_repository.py       — Background jobs table
     user_repository.py       — Users, sessions, API keys
+    context_file_repository.py — Per-account context files (caps, name rules)
   providers/            — External-API adapters behind Protocol interfaces
     ocr.py              — OCR Protocol + Anthropic and Gemini adapters (prod = Gemini)
     transcription.py    — Transcription Protocol + OpenAI (gpt-4o-transcribe / whisper-1)
@@ -65,8 +66,11 @@ src/journal/
                           correlation_stats.py = pure Pearson; divergence.py =
                           self-report vs baselined-recovery divergence detector
     storylines/         — StorylineEngine (judge-driven continue-or-break chaptering +
-                          narrator), extension classifier, segments; wired via the
-                          `bootstrap-storylines` CLI
+                          narrator), extension classifier, segments, author.py
+                          (display name + pronouns the narrator writes about);
+                          wired via the `bootstrap-storylines` CLI
+    user_context.py     — Composes an account's context files for OCR / transcription
+    transcription_context.py — Whisper prompt / Gemini instruction from that text
     usage.py            — Per-job LLM token-usage collector (contextvar-scoped)
     jobs/               — Background job runner: workers/, runner (two-pool:
                           parallel Pool A + single-worker storyline Pool B),
@@ -75,12 +79,14 @@ src/journal/
     auth.py / email.py  — Multi-user auth (sessions, API keys, password reset)
     password_policy.py  — New-password rules (length, common list, email/name)
     notifications.py    — Toast + Pushover notification dispatch
-    reload.py           — Live-reload hooks for context files / mood dimensions /
+    reload.py           — Reload hooks: rebuilds the OCR provider on an ocr_provider /
+                          ocr_dual_pass runtime-setting change; mood dimensions;
                           entity casing
   mcp_server/           — FastMCP server: bootstrap, app, runserver, tools/
                           (queries, ingestion, entities, jobs, fitness, storylines)
   api/                  — REST routes (dashboard, entries, entities, entity_merge,
-                          fitness, fitness_garmin, fitness_jobs, fitness_strava,
+                          context_files, fitness, fitness_garmin, fitness_jobs,
+                          fitness_strava,
                           ingestion, jobs, notifications, search, settings,
                           storylines, storylines_write, users, health — see
                           api/__init__.py for the authoritative list; auth routes
@@ -91,7 +97,8 @@ src/journal/
   auth_api/             — Auth REST endpoints carved into core/account/profile/
                           api_keys/admin
   cli/                  — argparse CLI: __init__ (entry), entities, fitness, mood,
-                          users (set-demo), _services, _seed_samples
+                          users (set-demo, set-pronouns), context (import), _services,
+                          _seed_samples
 tests/                  — pytest tests mirroring src structure
 docs/                   — Project documentation
 journal/                — Development journal entries (YYMMDD-name.md)

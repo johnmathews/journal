@@ -2,7 +2,7 @@
 
 **Status:** steps 1–3 completed 2026-07-12/13 (deployed, all four storylines bootstrapped and
 verified — storyline 3's sweep initially aborted on an Anthropic usage limit with zero writes, as
-designed, and was re-run successfully). **Step 4 (drop legacy tables, next free migration `0039`) is
+designed, and was re-run successfully). **Step 4 (drop legacy tables, next free migration `0041`) is
 still pending and must ship in a LATER release.** Companion to [`storylines.md`](storylines.md) and
 [`superpowers/specs/2026-07-12-storylines-redesign-design.md`](superpowers/specs/2026-07-12-storylines-redesign-design.md).
 
@@ -72,7 +72,7 @@ which is safe to retry from.
 Once every storyline has been verified against the new engine, ship a follow-up migration as the
 **next free number** that drops the two legacy holdovers. When this rollout was written the drop was
 reserved for `0037`, but `0037` (`entry_date_confirmed`) and `0038` (`mood_scores_unique_dimension`)
-have since been taken by unrelated work — so the drop is now **`0039`**. Take whatever is next free
+have since been taken by unrelated work — so the drop is now **`0041`** (`0039` is `users.is_demo`, `0040` is per-account context files). Take whatever is next free
 at the time you ship it:
 
 ```sql

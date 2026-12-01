@@ -1,69 +1,74 @@
 # Context Files
 
-Context files are local markdown files describing the proper nouns, places, recurring topics, and
-domain-specific terms that show up in your handwritten and dictated journal entries. The server
-loads them at startup and uses them to prime two pipelines:
+Context files are short markdown lists of the proper nouns, places, recurring topics, and
+domain-specific terms that show up in your handwritten and dictated journal entries. Each account
+has its own. They prime two pipelines:
 
 1. **OCR** — injected as part of the system prompt so the vision model prefers known spellings
    when the handwriting is ambiguous. See [`ocr-context.md`](ocr-context.md) for the full
    mechanism, cache strategy, and failure modes.
 2. **Voice transcription** — stripped of markdown, truncated to ~200 tokens, and passed to
-   OpenAI Whisper as the `prompt` parameter so it biases toward the same spellings. Added
-   2026-04-28.
+   OpenAI Whisper as the `prompt` parameter so it biases toward the same spellings. Gemini gets
+   the full text as a system instruction.
 
 A single set of files drives both pipelines.
 
 ## Where they live
 
-```
-server/
-  context/
-    README.md       <- shipped, gitignored otherwise
-    people.md       <- you create
-    places.md       <- you create
-    topics.md       <- you create
-    glossary.md     <- you create
-```
+In the database, in the `user_context_files` table (migration 0040), one row per file per
+account. You manage them through the API (see [Editing](#editing)). Nothing is read from disk at
+runtime.
 
-Configured via `OCR_CONTEXT_DIR` in your `.env` file. The directory is local-only — `.gitignore`
-keeps everything except `README.md` out of the repo.
+The files are read on **every** OCR and transcription call, from the account that uploaded. An
+edit applies to that account's next upload, with no restart and no reload. Another account's
+uploads never see your files.
+
+`OCR_CONTEXT_DIR` is no longer read by the providers. It is only the default `--dir` for
+`journal context import` (see [Moving from OCR_CONTEXT_DIR](#moving-from-ocr_context_dir)).
 
 ## File format
 
-Plain markdown. Bullet points with bold names work best. Filenames become category labels in the
-OCR system prompt, so pick descriptive stems.
+A file has a name and markdown content.
+
+**Name.** 1 to 48 characters: letters, digits, spaces, `_` and `-`. It starts with a letter or
+digit and has no spaces at either end (`[A-Za-z0-9][A-Za-z0-9 _-]{0,47}`).
+
+**Caps**: 32 KB per file and 100 KB per account, counted in UTF-8 bytes, and 50 files per
+account. A write that would break any of them is refused whole.
+
+**Composition.** The files are sorted by name. Each goes under a `# <name>` heading, with `_`
+and `-` in the name turned into spaces. Empty files are skipped. The result is one blob, the
+same for OCR and transcription. It is built from the uploader's files at the start of each call.
+
+Plain markdown. Bullet points with bold names work best. Names become headings in the OCR system
+prompt, so pick descriptive ones. Examples of file content:
 
 ```markdown
-# People
-
 - **Adi** — close friend (sometimes mis-spelled "Addy" or "Eddie")
 - **Dr. Patel** — physiotherapist
 - **Ritsya** — daughter (also "Ritzya")
 ```
 
 ```markdown
-# Places
-
 - **Hampstead Heath** — park I run on
 - **Blue Bottle** — café in North London
 - **Old Street** — London Underground station
 ```
 
 ```markdown
-# Topics
-
 - **journal** — this monorepo: Python backend in `server/`, Vue webapp in `webapp/`
 - **Mosaic** — the admin UI template the webapp is derived from
 - **dual-pass OCR** — Anthropic + Gemini reconciliation
 ```
 
 ```markdown
-# Glossary
-
 - **PRAGMA user_version** — SQLite migration version mechanism
 - **HRV** — heart-rate variability
 - **microcycle** — a 7-10 day training block
 ```
+
+Saved as `people`, `places`, `topics` and `glossary`, these compose to `# glossary`,
+`# people`, `# places` and `# topics` sections, in that order.
 
 ## Does this help voice transcription?
 
@@ -104,7 +109,7 @@ The 200-token cap **only applies to the OpenAI transcription adapters** (`gpt-4o
 `gpt-4o-mini-transcribe`, `whisper-1`), because the OpenAI `/audio/transcriptions` endpoint
 exposes spelling bias only via the `prompt` parameter — which has a documented hard cap. If
 the composed context exceeds 200 tokens, the OpenAI prompt truncates first and the remaining
-content (deeper into alphabetically-ordered files) is silently dropped from the OpenAI voice
+content (deeper into the name-sorted files) is silently dropped from the OpenAI voice
 pipeline only.
 
 The Gemini transcription adapter is different: it accepts a `system_instruction` and the full
@@ -113,42 +118,68 @@ This is one of the reasons to prefer Gemini when the glossary is large enough th
 truncation is biting (see `docs/transcription-providers.md`). The OCR pipeline always sees the
 full set.
 
-If you're hitting the cap, reorder by importance — name files like `01-people.md`,
-`02-places.md` to control which entries survive the truncation.
+If you're hitting the cap, reorder by importance — name files like `01-people`,
+`02-places` to control which entries survive the truncation.
 
-## Reloading after edits
+## Editing
 
-Both pipelines load context files **once at startup** and then cache them in memory. To pick up
-edits without a full container restart, hit the admin-only reload endpoints (admin user, session
-cookie or API key):
+Use the account's own routes (full contract in [`api.md`](api.md#context-files)):
 
 ```bash
-curl -X POST -b "session_id=$ADMIN_SESSION" http://localhost:8400/api/admin/reload/ocr-context
-curl -X POST -b "session_id=$ADMIN_SESSION" http://localhost:8400/api/admin/reload/transcription-context
+# list files and the caps
+curl -b "session_id=$SESSION" http://localhost:8400/api/users/me/context-files
+
+# create or replace one file
+curl -X PUT -b "session_id=$SESSION" -H 'Content-Type: application/json' \
+  -d '{"content": "- **Adi** — close friend"}' \
+  http://localhost:8400/api/users/me/context-files/people
+
+# delete one file
+curl -X DELETE -b "session_id=$SESSION" http://localhost:8400/api/users/me/context-files/people
 ```
 
-Each endpoint rebuilds the relevant provider stack against the on-disk files. The webapp's
-Admin Server tab also surfaces these as buttons (closed roadmap item 41).
+An edit applies to the account's next upload. There is nothing to reload. There is no webapp
+screen for this yet; use the API.
 
-A full restart still works as a fallback:
+**Demo accounts** may read their files (`GET`) but not change them: `PUT` and `DELETE` return
+`403 demo_locked`.
+
+## Moving from OCR_CONTEXT_DIR
+
+Before migration 0040 the server read one directory, `OCR_CONTEXT_DIR`, for everyone. To copy it
+into an account once:
 
 ```bash
-ssh media
-docker compose restart journal-server
+journal context import --user-id 1 [--dir ./context]
 ```
+
+- Every `*.md` file except `README.md` is imported. The file stem becomes the name.
+- A file of the same name already in the account is replaced.
+- Every file is checked (UTF-8, name rules and the caps) before any is written, so a refused file
+  leaves the account unchanged. The writes are one per file; if one fails partway, run the
+  import again.
+- The directory is only read, never changed.
+- `--dir` defaults to `OCR_CONTEXT_DIR`.
+
+An account imported this way sends the same prompt the old directory loader built.
+
+Until the import runs, nothing reads the directory, so OCR and transcription run without a
+glossary. The server logs a warning at startup while `OCR_CONTEXT_DIR` holds `*.md` files and no
+account has any context files.
 
 ## Toggling the feature
 
-Two independent toggles control the two pipelines:
+- **No files, no priming.** An account with no context files (or only empty ones) gets the bare
+  OCR prompt and no transcription context.
+- `TRANSCRIPTION_CONTEXT_ENABLED` (default `true`; runtime setting `transcription_context_enabled`)
+  — set to `false` for OCR priming but no transcription priming. It is read on every
+  transcription call, so a change in the admin settings applies to the next voice note.
 
-- `OCR_CONTEXT_DIR` — must be set for either pipeline to use context files. Unset = no context.
-- `TRANSCRIPTION_CONTEXT_ENABLED` (default `true`) — set to `false` if you want OCR priming
-  but no transcription priming. Affects whichever transcription provider is active.
+## Which provider gets the context
 
-Both are also editable at runtime through the admin settings UI without a server restart for
-the **toggle**. Edits to the **files themselves** are picked up by the reload endpoints
-documented above (`POST /api/admin/reload/{ocr-context,transcription-context}`); only edits
-to runtime-static config like provider model names still require a container restart.
+- **Retrying transcription:** the primary gets the context; the fallback never does.
+- **Shadow transcription:** both providers get it.
+- **Dual-pass OCR:** both passes get it.
 
 ## Hallucination warning
 
@@ -165,4 +196,6 @@ accuracy gains, not plausible-sounding fabrications. If a name keeps getting aut
 ## Related docs
 
 - [`ocr-context.md`](ocr-context.md) — full mechanism, cache strategy, and risk analysis for OCR.
-- `context/README.md` — quick-start guide for editing the files.
+- [`api.md`](api.md#context-files) — the context-file routes and their errors.
+- [`transcription-providers.md`](transcription-providers.md) — how each transcription provider uses the context.
+- `context/README.md` — what the `context/` directory is for (a one-off import).

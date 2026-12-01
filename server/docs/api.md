@@ -36,7 +36,8 @@ Successful auth attaches an `AuthenticatedUser` to `request.user` and exposes `u
 - `403 demo_locked` (`{"error": "demo_locked", "message": "Locked in the demo account."}`) when the user is a demo
   account (`is_demo`) and the method and path match a deny rule in `src/journal/demo_policy.py`: API key create and
   revoke, `PATCH /api/auth/me`, resend-verification, notification validate and test, every Garmin and Strava route,
-  fitness sync and backfill, every `/api/admin` route, settings writes, and `/mcp`. See `docs/auth.md`.
+  fitness sync and backfill, every `/api/admin` route, settings writes, context-file writes (`PUT` and `DELETE`
+  under `/api/users/me/context-files`; `GET` is allowed), and `/mcp`. See `docs/auth.md`.
 - `401 unauthorized` (`{"error": "unauthorized", ...}`) for everything else without valid credentials.
 
 ### Public paths
@@ -1996,24 +1997,6 @@ and demo"). The CLI equivalent for the demo flag is `uv run journal users set-de
 
 ---
 
-### POST /api/admin/reload/ocr-context
-
-**Admin only.** Re-read the OCR glossary directory and rebuild the OCR provider.
-
-**Response (200):** A summary dict from the helper (paths re-read, glossary entry counts, etc.).
-
-**Errors:** `409 reload_unavailable` if the helper raises (e.g. the underlying feature is disabled or the
-configuration is invalid).
-
----
-
-### POST /api/admin/reload/transcription-context
-
-**Admin only.** Re-read the OCR/transcription glossary directory and rebuild the transcription stack (primary,
-fallback, and shadow providers). Same response/error contract as `/reload/ocr-context`.
-
----
-
 ### POST /api/admin/reload/mood-dimensions
 
 **Admin only.** Re-read the mood-dimensions TOML and rebuild the mood-scoring service. Returns the helper summary
@@ -2025,7 +2008,59 @@ returns `409 reload_unavailable`.
 ### POST /api/admin/reload/entity-casing
 
 **Admin only.** Re-read the entity-casing exceptions TOML and rebind it on the entity store. Same response/error
-contract as the other reload routes.
+contract as `/reload/mood-dimensions` (summary body; `409 reload_unavailable` if the helper raises).
+
+---
+
+## Context files
+
+Each account keeps its own context files: the markdown lists that prime OCR and transcription (see
+[`context-files.md`](context-files.md)). Every route is scoped to the signed-in user and takes no user id. The code is
+`src/journal/api/context_files.py`.
+
+### GET /api/users/me/context-files
+
+**Response (200):**
+
+```json
+{
+  "files": [
+    { "name": "people", "content": "- **Adi** ...", "updated_at": "2026-12-01T09:00:00.000000Z", "size_bytes": 14 }
+  ],
+  "max_file_bytes": 32768,
+  "max_account_bytes": 102400
+}
+```
+
+Files are sorted by name. `size_bytes` is the content's UTF-8 size.
+
+---
+
+### PUT /api/users/me/context-files/{name}
+
+Create the file, or replace it if the name exists. Body: `{"content": "<markdown>"}`.
+
+**Response (200):** the file object (`name`, `content`, `updated_at`, `size_bytes`).
+
+**Errors** (all `400`, nothing is written):
+
+- `invalid_field` — `content` is not a string.
+- `invalid_name` — the name is not 1 to 48 letters, digits, spaces, `_` or `-`, starting with a letter or digit, with no
+  space at either end.
+- `file_too_large` — the content is over 32 KB (UTF-8 bytes).
+- `invalid_field` also covers content that is not valid Unicode text (a lone surrogate).
+- `account_full` — the account's files would total over 100 KB.
+- `too_many_files` — the account already has 50 files (replacing one is fine).
+
+The next OCR or transcription call from this account uses the new content. There is nothing to reload.
+
+---
+
+### DELETE /api/users/me/context-files/{name}
+
+**Response (200):** `{"deleted": true}`. **Errors:** `404 not_found` if no file has that name.
+
+A demo account may `GET` its files; `PUT` and `DELETE` return `403 demo_locked`.
 
 ---
 
@@ -2146,6 +2181,10 @@ values are any JSON-serialisable scalars/objects.
 **Errors:**
 
 - `400` — invalid JSON, body not an object, or a non-string key.
+- `400 invalid_field` — `author_pronouns` is set to anything other than `she`, `he` or `they`. Nothing in the body is
+  written. The storyline narrator uses this preference (default `they`; see [`storylines.md`](storylines.md)). A demo
+  account cannot set it (it is not an appearance key, so `403 demo_locked`); the operator uses
+  `journal users set-pronouns`.
 - `403` — the body sets a preference key that is in the admin-only set (currently the admin-only notification
   topics defined by `journal.services.notifications.TOPICS`).
 - `403 demo_locked` — a demo account sent a key other than the appearance keys (`accent`, `dashboard_layout`,

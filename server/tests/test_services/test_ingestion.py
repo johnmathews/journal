@@ -144,7 +144,9 @@ class TestIngestVoice:
         assert entry.source_type == "voice"
         assert "work" in entry.raw_text
 
-        mock_transcription.transcribe.assert_called_once_with(b"fake audio data", "audio/mp3", "en")
+        mock_transcription.transcribe.assert_called_once_with(
+            b"fake audio data", "audio/mp3", "en", context="",
+        )
         mock_embeddings.embed_texts.assert_called_once()
 
     def test_ingest_voice_duplicate(self, ingestion_service):

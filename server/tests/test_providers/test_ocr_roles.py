@@ -68,6 +68,8 @@ class _FakeExtractor:
         image_data: bytes,
         media_type: str,
         page_role: PageRole | None = None,
+        *,
+        context: str = "",
     ) -> tuple[bytes, str, PageRole | None]:
         return (image_data, media_type, page_role)
 

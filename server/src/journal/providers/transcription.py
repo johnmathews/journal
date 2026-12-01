@@ -7,6 +7,7 @@ import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor
 from difflib import SequenceMatcher
+from functools import partial
 from io import BytesIO
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
@@ -25,8 +26,6 @@ from journal.services.transcription_context import (
 )
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     from journal.config import Config
 
 logger = logging.getLogger(__name__)
@@ -140,6 +139,8 @@ class TranscriptionProvider(Protocol):
         audio_data: bytes,
         media_type: str,
         language: str = "en",
+        *,
+        context: str = "",
     ) -> TranscriptionResult: ...
 
 
@@ -151,8 +152,9 @@ class OpenAITranscribeProvider:
     three; the gpt-4o variants additionally accept ``include=["logprobs"]``,
     which we use to derive ``uncertain_spans``.
 
-    The ``context_prompt`` is a Whisper-style spelling bias (capped at ~200
-    tokens — see ``services.transcription_context.build_whisper_prompt``).
+    ``transcribe(context=...)`` takes the uploading account's composed context
+    files and sends them as a Whisper-style spelling bias, capped at ~200
+    tokens (``services.transcription_context.build_whisper_prompt``).
     OpenAI does not currently expose a system-instruction parameter on this
     endpoint, so the prompt is not full instruction-following — for that, use
     ``GeminiTranscribeProvider``.
@@ -163,15 +165,10 @@ class OpenAITranscribeProvider:
         api_key: str,
         model: str,
         confidence_threshold: float = -0.5,
-        context_prompt: str = "",
     ) -> None:
         self._client = openai.OpenAI(api_key=api_key)
         self._model = model
         self._confidence_threshold = confidence_threshold
-        # Optional context prompt (up to ~200 tokens of names/places/jargon)
-        # passed to Whisper to bias toward correct spellings. Empty string
-        # means "no prompt" — preserves prior behaviour.
-        self._context_prompt = context_prompt
 
     @property
     def model(self) -> str:
@@ -182,6 +179,8 @@ class OpenAITranscribeProvider:
         audio_data: bytes,
         media_type: str,
         language: str = "en",
+        *,
+        context: str = "",
     ) -> TranscriptionResult:
         """Transcribe audio data using OpenAI's transcription API."""
         logger.info(
@@ -207,8 +206,9 @@ class OpenAITranscribeProvider:
                 if use_logprobs:
                     kwargs["response_format"] = "json"
                     kwargs["include"] = ["logprobs"]
-                if self._context_prompt:
-                    kwargs["prompt"] = self._context_prompt
+                prompt = build_whisper_prompt(context)
+                if prompt:
+                    kwargs["prompt"] = prompt
 
                 transcript = self._client.audio.transcriptions.create(**kwargs)
 
@@ -338,12 +338,9 @@ class GeminiTranscribeProvider:
         self,
         api_key: str,
         model: str = "gemini-2.5-pro",
-        context_dir: Path | None = None,
     ) -> None:
         self._client = genai.Client(api_key=api_key)
         self._model = model
-        instruction = build_full_context_instruction(context_dir)
-        self._system_instruction = instruction or _GEMINI_DEFAULT_SYSTEM_INSTRUCTION
 
     @property
     def model(self) -> str:
@@ -354,6 +351,8 @@ class GeminiTranscribeProvider:
         audio_data: bytes,
         media_type: str,
         language: str = "en",
+        *,
+        context: str = "",
     ) -> TranscriptionResult:
         if not audio_data:
             raise ValueError("Audio data is empty")
@@ -398,7 +397,10 @@ class GeminiTranscribeProvider:
             model=self._model,
             contents=[audio_part, prompt],
             config=genai_types.GenerateContentConfig(
-                system_instruction=self._system_instruction,
+                system_instruction=(
+                    build_full_context_instruction(context)
+                    or _GEMINI_DEFAULT_SYSTEM_INSTRUCTION
+                ),
                 response_mime_type="application/json",
                 response_schema=_GeminiTranscriptionResponse,
                 temperature=0.0,
@@ -504,11 +506,15 @@ class RetryingTranscriptionProvider:
         audio_data: bytes,
         media_type: str,
         language: str = "en",
+        *,
+        context: str = "",
     ) -> TranscriptionResult:
         last_error: Exception | None = None
         for attempt in range(self._max_attempts):
             try:
-                return self._primary.transcribe(audio_data, media_type, language)
+                return self._primary.transcribe(
+                    audio_data, media_type, language, context=context,
+                )
             except Exception as exc:
                 if not _is_transient(exc):
                     raise
@@ -539,6 +545,8 @@ class RetryingTranscriptionProvider:
             logger.warning(
                 "Falling back to secondary transcription provider after primary exhaustion",
             )
+            # The fallback never had context (it was built without a prompt);
+            # keep it that way.
             return self._fallback.transcribe(audio_data, media_type, language)
 
         raise PrimaryExhaustedError(attempts=self._max_attempts, last_error=last_error)
@@ -592,6 +600,8 @@ class ShadowTranscriptionProvider:
         audio_data: bytes,
         media_type: str,
         language: str = "en",
+        *,
+        context: str = "",
     ) -> TranscriptionResult:
         import contextvars
 
@@ -601,11 +611,13 @@ class ShadowTranscriptionProvider:
         with ThreadPoolExecutor(max_workers=2) as pool:
             primary_future = pool.submit(
                 contextvars.copy_context().run,
-                self._primary.transcribe, audio_data, media_type, language,
+                partial(self._primary.transcribe, context=context),
+                audio_data, media_type, language,
             )
             shadow_future = pool.submit(
                 contextvars.copy_context().run,
-                self._shadow.transcribe, audio_data, media_type, language,
+                partial(self._shadow.transcribe, context=context),
+                audio_data, media_type, language,
             )
             primary_result = primary_future.result()
             try:
@@ -694,21 +706,11 @@ def _build_primary(
             api_key=config.openai_api_key,
             model=model,
             confidence_threshold=config.transcription_confidence_threshold,
-            context_prompt=(
-                build_whisper_prompt(config.ocr_context_dir)
-                if config.transcription_context_enabled
-                else ""
-            ),
         )
     if provider == "gemini":
         return GeminiTranscribeProvider(
             api_key=config.google_api_key,
             model=model,
-            context_dir=(
-                config.ocr_context_dir
-                if config.transcription_context_enabled
-                else None
-            ),
         )
     raise ValueError(
         f"Unknown transcription provider {provider!r} — must be 'openai' or 'gemini'"
@@ -766,7 +768,6 @@ def build_transcription_provider(config: Config) -> TranscriptionProvider:
                 api_key=config.openai_api_key,
                 model=fallback_model,
                 confidence_threshold=config.transcription_confidence_threshold,
-                context_prompt="",
             )
             provider = RetryingTranscriptionProvider(
                 primary=provider,

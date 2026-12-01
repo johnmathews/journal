@@ -8,8 +8,8 @@ There is no dedicated host for the journal — it shares the VM with the rest of
 media stack, which keeps operations simple but means an unrelated container outage on the
 host can affect the journal.
 
-The application's runtime state (SQLite DB, ChromaDB volume, OCR context files,
-mood-dimensions config) lives entirely under bind mounts from the host, so the containers
+The application's runtime state (SQLite DB, which holds each account's context files, the
+ChromaDB volume and the mood-dimensions config) lives entirely under bind mounts from the host, so the containers
 themselves are stateless and can be re-pulled at any time.
 
 ## Compose layout
@@ -70,12 +70,12 @@ All persistent data is bind-mounted from `/srv/media/config/journal/` on the hos
 | Host path | Container | Container path |
 |---|---|---|
 | `/srv/media/config/journal/data` | `journal-server` | `/data` (SQLite DB lives here as `journal.db`) |
-| `/srv/media/config/journal/context` | `journal-server` | `/app/context` (OCR context files) |
+| `/srv/media/config/journal/context` | `journal-server` | `/app/context` (source for the one-time `journal context import`; not read at runtime) |
 | `/srv/media/config/journal/mood-dimensions.toml` | `journal-server` | `/app/config/mood-dimensions.toml` (read-only) |
 | `/srv/media/config/journal/chromadb` | `journal-chromadb` | `/data` |
 
 `mood-dimensions.toml` is a single-file mount — edits on the host are picked up by the
-in-process hot reload (`POST /api/admin/reload/mood_dimensions`) without a container
+in-process hot reload (`POST /api/admin/reload/mood-dimensions`) without a container
 restart.
 
 ## Image source and update workflow
@@ -175,6 +175,21 @@ ssh media 'cd /srv/media && docker compose pull journal-server journal-webapp jo
 
 Only the containers whose image digest changed are recreated; `up -d` is a no-op for the
 rest. Migrations run during `journal-server` startup, inside this step.
+
+### After deploying migration 0040 (per-account context files)
+
+Context files now live in the database, one set per account. After the first deploy that
+carries migration 0040, copy the old directory into the owner's account once, and set the
+owner's narrator pronouns (the narrator no longer assumes "he"; an unset account gets "they"):
+
+```bash
+ssh media 'docker exec journal-server uv run journal context import --user-id 1'
+ssh media 'docker exec journal-server uv run journal users set-pronouns --user-id 1 he'
+```
+
+`context import` reads `OCR_CONTEXT_DIR` (`./context`, the mounted directory) by default and
+only reads it. Run it again with `--dir` to replace files of the same name. See
+[`context-files.md`](context-files.md).
 
 ### Post-deploy verification
 
@@ -294,7 +309,7 @@ The single directory `/srv/media/config/journal/` covers:
 
 - The SQLite database (`data/journal.db`)
 - The ChromaDB volume (`chromadb/`)
-- OCR context files (`context/`)
+- Context files are in the SQLite database above. `context/` is only the source for the one-time import; it can be kept as a copy.
 - Mood-dimensions config (`mood-dimensions.toml`)
 
 Backing up this directory captures the full application state. The container images

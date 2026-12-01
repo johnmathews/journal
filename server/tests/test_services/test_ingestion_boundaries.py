@@ -26,6 +26,7 @@ class _RoleOCR:
 
     def extract(
         self, image_data: bytes, media_type: str, page_role: PageRole | None = None,
+        *, context: str = "",
     ) -> OCRResult:
         self.roles.append(page_role)
         text = self._pages[self._i]

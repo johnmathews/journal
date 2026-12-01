@@ -26,6 +26,7 @@ class TestShadowTranscriptionUsage:
 
             def transcribe(
                 self, audio: bytes, media_type: str, language: str = "en",
+                *, context: str = "",
             ) -> TranscriptionResult:
                 usage.record(self._model, *self._tokens)
                 return TranscriptionResult(text="hello", uncertain_spans=[])
@@ -43,12 +44,12 @@ class TestShadowTranscriptionUsage:
 
     def test_shadow_failure_still_records_primary(self) -> None:
         class _Primary:
-            def transcribe(self, audio, media_type, language="en"):  # noqa: ANN001
+            def transcribe(self, audio, media_type, language="en", *, context=""):  # noqa: ANN001
                 usage.record("primary", 700, 80)
                 return TranscriptionResult(text="ok", uncertain_spans=[])
 
         class _FailingShadow:
-            def transcribe(self, audio, media_type, language="en"):  # noqa: ANN001
+            def transcribe(self, audio, media_type, language="en", *, context=""):  # noqa: ANN001
                 usage.record("shadow", 10, 5)
                 raise RuntimeError("shadow down")
 

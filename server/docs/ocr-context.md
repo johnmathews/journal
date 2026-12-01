@@ -1,8 +1,8 @@
 # OCR Context Priming
 
-The OCR provider can be primed with a static set of "context files" that tell the model about known proper nouns in the
+The OCR provider can be primed with an account's "context files" that tell the model about known proper nouns in the
 author's life — family names, places, recurring topics — so that handwritten tokens that match those names are
-transcribed correctly. Both the Anthropic (Claude) and Gemini providers support context priming — Anthropic puts the
+transcribed correctly. Each account has its own files, stored in the database ([`context-files.md`](context-files.md)). Both the Anthropic (Claude) and Gemini providers support context priming — Anthropic puts the
 composed text in the top-level `system` block (with `cache_control` once the system text crosses the 4,096-token
 minimum); Gemini puts the same composed text into `system_instruction` on each call. **Production runs with
 `OCR_DUAL_PASS=true` (as of 2026-05-09): the dual-pass factory always wires Anthropic Claude Opus 4.6 as the primary
@@ -29,7 +29,7 @@ experiment and measure.
 ### API mechanism
 
 Anthropic's Messages API `system` parameter accepts an array of text blocks, each of which can be independently cacheable
-via `cache_control`. The OCR adapter composes a single text block at construction time:
+via `cache_control`. The OCR adapter composes a single text block on each call, from the uploading account's files:
 
 ```
 SYSTEM_PROMPT
@@ -49,34 +49,29 @@ https://platform.claude.com/docs/en/docs/build-with-claude/prompt-caching for th
 
 ### File format
 
-Plain markdown, one file per category, inside `context/`:
-
-- `context/people.md`
-- `context/places.md`
-- `context/topics.md`
-- `context/glossary.md`
-
-The filename stem becomes a section heading when the files are concatenated (underscores and dashes become spaces), so
-pick descriptive names. Files are loaded in alphabetical order for determinism.
+Plain markdown, one file per category, for example `people`, `places`, `topics` and `glossary`. The file name
+becomes a section heading when the files are concatenated (underscores and dashes become spaces), so pick descriptive
+names. Files are composed in name order for determinism, and empty files are skipped. Name rules and size caps are in
+[`context-files.md`](context-files.md).
 
 ### Loading
 
-Both providers read `context/` **once at startup** in their `__init__`. Editing a file requires a server restart.
-Hot-reload was considered and rejected: a single-user tool has near-zero restart cost, and deterministic cache behaviour
-(cache key = process lifetime) is easier to reason about than "restart-sometimes" semantics.
+The composition is per call. `compose_ocr_system_text(context)` in `providers/ocr.py` takes the uploading account's
+composed context files (`services/user_context.py`, read through `db/context_file_repository.py`) and returns the
+system text. There is no restart and no reload: an edit applies to the account's next upload. Both providers (and both
+passes of dual-pass OCR) get the same text.
 
 ### Enabling it
 
-Set `OCR_CONTEXT_DIR` in the environment — the only signal that turns the feature on:
+An account has the feature on when it has context files. With none, `compose_ocr_system_text` returns the bare
+`SYSTEM_PROMPT`, with no appended instructions or glossary.
 
 ```bash
-# .env
-OCR_CONTEXT_DIR=./context
+# .env — only the prompt cache lifetime is configured
 OCR_CONTEXT_CACHE_TTL=1h  # or "5m"
 ```
 
-When `OCR_CONTEXT_DIR` is unset (the default), the OCR adapter behaves identically to the pre-feature version — the same
-`SYSTEM_PROMPT` is used, with no appended instructions or glossary.
+`OCR_CONTEXT_DIR` plays no part at runtime. It is only the default `--dir` for the one-off `journal context import`.
 
 ## The 4,096-token minimum (Anthropic-specific)
 
@@ -88,7 +83,7 @@ Anthropic's prompt cache has a minimum block size of **4,096 tokens** on Claude 
 docs on 2026-04-10). If the composed system block is smaller, `cache_control` is **silently ignored** and every request
 pays full input price — no error, no warning from Anthropic.
 
-The provider counts tokens at startup using `tiktoken.get_encoding ("cl100k_base")` (a close-enough proxy for Claude's
+The provider counts tokens, once for each distinct glossary it composes, using `tiktoken.get_encoding ("cl100k_base")` (a close-enough proxy for Claude's
 tokenizer, which Anthropic does not ship offline) and emits a **loud WARNING** when the block is below the minimum:
 
 > OCR system text is 1247 tokens (approx) — below the 4096-token cache minimum for claude-opus-4-6. cache_control will be
@@ -146,8 +141,8 @@ necessary but not sufficient — the ground truth is your eyes on the pages.
 - **Cache invalidation by image churn.** Image blocks that change from request to request invalidate any downstream
   cached blocks. Because the context sits in the `system` array (which is sent before the user turn with the image), the
   cache survives.
-- **Cache-miss cost surprises.** If the user edits context files and restarts frequently, cache writes (2× multiplier)
-  dominate. At ~$0.04 per cold start this is negligible but worth knowing.
+- **Cache-miss cost surprises.** Each edit to the glossary changes the cached block, so the next call pays a cache write
+  (2× multiplier). At ~$0.04 per write this is negligible but worth knowing.
 
 ## Crossed-out words (strikethrough removal)
 
@@ -288,9 +283,10 @@ scribble, flag the substituted word"), but that's out of scope for the initial r
 
 ## Files to read if you change this
 
-- `src/journal/providers/ocr.py` — the adapter and `load_context_files`
-- `src/journal/config.py` — `ocr_context_dir`, `ocr_context_cache_ttl`
-- `tests/test_providers/test_ocr.py` — full test suite including context composition, cache warning, TTL validation, file
-  loading
-- `context/README.md` — user-facing guidance on what to put in the directory
-- `.env.example` — how to enable the feature via env vars
+- `src/journal/providers/ocr.py` — the adapters and `compose_ocr_system_text`
+- `src/journal/services/user_context.py` — composes an account's files into the glossary text
+- `src/journal/db/context_file_repository.py` — the files, name rules and size caps
+- `src/journal/config.py` — `ocr_context_cache_ttl` (`ocr_context_dir` is only the default for `journal context import`)
+- `tests/test_providers/test_ocr.py` — full test suite including context composition, cache warning, TTL validation
+- `context/README.md` — what the `context/` directory is now for (the one-off import)
+- `.env.example` — the related env vars

@@ -108,6 +108,7 @@ class _ImageIngestMixin:
         if not images:
             raise ValueError("At least one image is required")
         roles = assign_roles(len(images))
+        context = self._ocr_context(user_id)  # type: ignore[attr-defined]
 
         page_results: list[OCRResult] = []
         page_hashes: list[str] = []
@@ -123,7 +124,7 @@ class _ImageIngestMixin:
                 image_data, media_type,
             )
             ocr_result = self._ocr.extract(  # type: ignore[attr-defined]
-                image_data, media_type, roles[i],
+                image_data, media_type, roles[i], context=context,
             )
             if not ocr_result.text.strip():
                 raise ValueError(f"OCR extracted no text from page {i + 1}")
