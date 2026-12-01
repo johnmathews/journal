@@ -513,6 +513,41 @@ class TestRegister:
         assert "session_id" in resp.cookies
         mock_email_service.send_verification_email.assert_awaited_once()
 
+    def test_register_refuses_a_common_password(self, client: TestClient) -> None:
+        resp = client.post(
+            "/api/auth/register",
+            json={"email": "weak@example.com", "password": "password", "display_name": "W"},
+        )
+        assert resp.status_code == 400
+        assert resp.json() == {
+            "error": "weak_password",
+            "message": "Choose a less common password.",
+        }
+
+    def test_register_refuses_a_password_with_the_name_in_it(
+        self, client: TestClient
+    ) -> None:
+        resp = client.post(
+            "/api/auth/register",
+            json={
+                "email": "pepys@demo.example",
+                "password": "pepys-1660-diary",
+                "display_name": "Samuel Pepys",
+            },
+        )
+        assert resp.status_code == 400
+        assert resp.json()["error"] == "weak_password"
+
+    def test_existing_weak_password_still_logs_in(
+        self, client: TestClient, auth_service: AuthService
+    ) -> None:
+        """The policy applies when a password is chosen, never at login."""
+        auth_service.register_user("old@example.com", "password", "Old")
+        resp = client.post(
+            "/api/auth/login", json={"email": "old@example.com", "password": "password"}
+        )
+        assert resp.status_code == 200
+
     def test_register_duplicate_email(
         self,
         client: TestClient,
@@ -708,6 +743,39 @@ class TestResetPassword:
         # Verify new password works
         user = auth_service.authenticate("reset@example.com", "newpassword1")
         assert user.email == "reset@example.com"
+
+    def test_reset_refuses_a_common_password(
+        self, client: TestClient, auth_service: AuthService
+    ) -> None:
+        auth_service.register_user("reset@example.com", "oldpassword1", "Reset")
+        token = auth_service.generate_reset_token("reset@example.com")
+        resp = client.post(
+            "/api/auth/reset-password", json={"token": token, "password": "iloveyou"}
+        )
+        assert resp.status_code == 400
+        assert resp.json()["message"] == "Choose a less common password."
+        assert auth_service.authenticate("reset@example.com", "oldpassword1")
+
+    def test_reset_refuses_a_password_with_the_email_in_it(
+        self, client: TestClient, auth_service: AuthService
+    ) -> None:
+        auth_service.register_user("dorothy@demo.example", "oldpassword1", "Dorothy W")
+        token = auth_service.generate_reset_token("dorothy@demo.example")
+        resp = client.post(
+            "/api/auth/reset-password",
+            json={"token": token, "password": "dorothy-grasmere-1800"},
+        )
+        assert resp.status_code == 400
+        assert resp.json()["error"] == "weak_password"
+
+    def test_reset_with_a_bad_token_and_weak_password_reports_the_token(
+        self, client: TestClient
+    ) -> None:
+        resp = client.post(
+            "/api/auth/reset-password", json={"token": "bogus", "password": "password"}
+        )
+        assert resp.status_code == 400
+        assert resp.json()["error"] == "invalid_token"
 
     def test_reset_password_token_replay_returns_400(
         self,

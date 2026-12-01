@@ -25,6 +25,7 @@ from starlette.responses import JSONResponse
 from journal.api import _runtime_get
 from journal.auth import get_authenticated_user, set_session_cookie
 from journal.auth_api._shared import _services_or_503, _user_to_dict
+from journal.services.password_policy import password_problem
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -87,12 +88,10 @@ def register_account_routes(
                 status_code=400,
             )
 
-        if len(password) < 8 or len(password) > 1024:
+        problem = password_problem(password, email=email, display_name=display_name)
+        if problem is not None:
             return JSONResponse(
-                {
-                    "error": "weak_password",
-                    "message": "Password must be between 8 and 1024 characters",
-                },
+                {"error": "weak_password", "message": problem},
                 status_code=400,
             )
 
@@ -252,12 +251,24 @@ def register_account_routes(
                 status_code=400,
             )
 
-        if len(password) < 8 or len(password) > 1024:
+        # The token names the account, whose email and name the policy
+        # needs, so an invalid token is reported before a weak password.
+        try:
+            email = auth_service.validate_reset_token(token)
+        except ValueError as exc:
             return JSONResponse(
-                {
-                    "error": "weak_password",
-                    "message": "Password must be between 8 and 1024 characters",
-                },
+                {"error": "invalid_token", "message": str(exc)},
+                status_code=400,
+            )
+        account = services["user_repo"].get_user_by_email(email)
+        problem = password_problem(
+            password,
+            email=email,
+            display_name=account.display_name if account else "",
+        )
+        if problem is not None:
+            return JSONResponse(
+                {"error": "weak_password", "message": problem},
                 status_code=400,
             )
 
