@@ -47,7 +47,7 @@ See `docs/security.md` for the threat model and how auth fits in.
 | `MCP_ALLOWED_HOSTS`                 | `127.0.0.1,localhost` | Comma-separated hostnames that DNS rebinding protection will accept as Host headers. Add any externally-facing hostname if you front the service with a reverse proxy. |
 | `SLACK_BOT_TOKEN`                   |                       | Slack bot token for downloading files from Slack URLs. Sent only on an admin user's downloads.                                                                         |
 | `API_CORS_ORIGINS`                  |                       | Comma-separated list of allowed CORS origins for the REST API (e.g., `http://localhost:5173`). Empty disables CORS.                                                    |
-| `JOURNAL_AUTHOR_NAME`               | `John`                | Name the entity extractor uses as the subject of first-person statements. See `docs/entity-tracking.md`.                                                               |
+| `JOURNAL_AUTHOR_NAME`               | `John`                | Name the entity extractor uses as the subject of first-person statements. See `docs/entity-tracking.md`. The storyline narrator does not use it: it takes the account's display name (see `docs/storylines.md`).                                                               |
 | `ENTITY_DEDUP_SIMILARITY_THRESHOLD` | `0.88`                | Cosine similarity threshold for the stage-c embedding dedup fallback. Raise to be stricter, lower to merge more aggressively.                                          |
 | `ENTITY_LLM_CANDIDATE_TOP_K`        | `30`                  | Max number of curated user entities passed to the extraction LLM as `known_entities` per call. See `docs/entity-tracking.md` (stage 0).                                |
 | `ENTITY_LLM_CANDIDATE_THRESHOLD`    | `0.4`                 | Minimum cosine similarity (entry-text vs entity embedding) required for an entity to be included in the per-call `known_entities` candidate set.                       |
@@ -87,7 +87,7 @@ See `docs/architecture.md` → "Chunking Strategies" for the algorithm and trade
 | `OCR_DUAL_PASS`    | `false`      | When `true`, run **both** providers on every page and persist a reconciled `final_text`. **Prod runs `true`.** Doubles per-page cost. Toggleable at runtime via `runtime_settings`.                                                       |
 | `PREPROCESS_IMAGES`| `true`       | Apply Pillow-based deskew/contrast preprocessing before sending to the OCR provider. Toggleable at runtime via `runtime_settings`.                                                                                                       |
 
-Both providers receive the context-priming glossary (`OCR_CONTEXT_DIR`): Anthropic puts the composed system text in the
+Both providers receive the context-priming glossary, built per call from the uploader's context files: Anthropic puts the composed system text in the
 top-level `system` block (with `cache_control` once the system text is large enough); Gemini puts the same composed
 text into `system_instruction` on each call. Voice transcription priming (`TRANSCRIPTION_CONTEXT_ENABLED`) is independent
 of the OCR backend — the glossary is wired into whichever transcription provider is active (Whisper-style `prompt` for
@@ -114,15 +114,16 @@ policy, set the variables below. See `docs/transcription-providers.md` for the a
 
 ## Optional — context files (OCR + voice)
 
-Markdown context files in `OCR_CONTEXT_DIR` prime BOTH the OCR system prompt and the active transcription provider so
-handwritten and spoken proper nouns get correct spellings. See `docs/context-files.md` for the unified reference,
+Each account's markdown context files (stored in the database, managed through `/api/users/me/context-files`) prime
+BOTH the OCR system prompt and the active transcription provider so handwritten and spoken proper nouns get correct
+spellings. They are read on every call; no restart or reload is needed. See `docs/context-files.md` for the unified reference,
 `docs/ocr-context.md` for the OCR-side mechanism, and `docs/transcription-providers.md` for the per-provider wiring.
 
 | Variable                        | Default          | Description                                                                                                                          |
 | ------------------------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `OCR_CONTEXT_DIR`               |                  | Directory of `*.md` files. Unset = no context priming on either pipeline.                                                            |
+| `OCR_CONTEXT_DIR`               |                  | Default `--dir` for `journal context import` (one-off copy of `*.md` files into an account). Not read at runtime.                    |
 | `OCR_CONTEXT_CACHE_TTL`         | `1h`             | Anthropic cache TTL for the OCR system block (`5m` or `1h`).                                                                         |
-| `TRANSCRIPTION_CONTEXT_ENABLED` | `true`           | Wire the glossary into the active transcription provider. OpenAI adapters get the stripped, ~200-token-capped text via the `prompt` parameter; the Gemini adapter gets the full glossary as a system instruction. Set to `false` for OCR priming without transcription priming. |
+| `TRANSCRIPTION_CONTEXT_ENABLED` | `true`           | Wire the glossary into the active transcription provider. OpenAI adapters get the stripped, ~200-token-capped text via the `prompt` parameter; the Gemini adapter gets the full glossary as a system instruction. Set to `false` for OCR priming without transcription priming. Applies per call, so a runtime change takes effect on the next voice note. |
 
 ## Optional — voice transcription post-processing
 
@@ -321,37 +322,25 @@ docker compose up
 
 ## Reloading file-backed config
 
-Four resources are read from disk only at startup and otherwise stay
-cached in memory: the OCR glossary directory (`OCR_CONTEXT_DIR/*.md`),
-the transcription context (same files, different formatter), the
-mood-dimensions TOML (`MOOD_DIMENSIONS_PATH`), and the entity-casing
-exceptions TOML (`ENTITY_CASING_EXCEPTIONS_PATH`, defaults to
-`config/entity-casing-exceptions.toml`). When you edit one of those
-files in production, the server will not see the change until you
-either restart it or hit one of these admin-only endpoints.
+Two resources are read from disk only at startup and otherwise stay
+cached in memory: the mood-dimensions TOML (`MOOD_DIMENSIONS_PATH`) and
+the entity-casing exceptions TOML (`ENTITY_CASING_EXCEPTIONS_PATH`,
+defaults to `config/entity-casing-exceptions.toml`). When you edit one
+of those files in production, the server will not see the change until
+you either restart it or hit one of these admin-only endpoints.
+(Context files are not here: they are per account, in the database, and
+read on every call. See `docs/context-files.md`.)
 
 | Endpoint                                       | Reloads                                                                                |
 | ---------------------------------------------- | -------------------------------------------------------------------------------------- |
-| `POST /api/admin/reload/ocr-context`           | OCR provider (rebuilds with the current glossary)                                      |
-| `POST /api/admin/reload/transcription-context` | Transcription provider stack (Whisper / Gemini, with current context)                  |
 | `POST /api/admin/reload/mood-dimensions`       | `MoodScoringService` (rebuilds from the TOML); 409 if `JOURNAL_ENABLE_MOOD_SCORING` is unset |
 | `POST /api/admin/reload/entity-casing`         | Entity-casing exceptions (rebinds the table on `SQLiteEntityStore` for new writes)     |
 
-All four require an admin session (or admin API key). They take no
+Both require an admin session (or admin API key). They take no
 body, return a small JSON summary describing what was reloaded, and
-don't disturb in-flight requests — callers that already resolved the
-old provider keep using it until they finish; new requests pick up the
-fresh one. See `docs/security.md` for the auth posture.
+don't disturb in-flight requests. See `docs/security.md` for the auth posture.
 
 ```bash
-# After editing OCR_CONTEXT_DIR/*.md
-curl -X POST -b "session_id=$ADMIN_SESSION" \
-  http://localhost:8400/api/admin/reload/ocr-context
-
-# After editing the same files but caring about transcription
-curl -X POST -b "session_id=$ADMIN_SESSION" \
-  http://localhost:8400/api/admin/reload/transcription-context
-
 # After editing MOOD_DIMENSIONS_PATH
 curl -X POST -b "session_id=$ADMIN_SESSION" \
   http://localhost:8400/api/admin/reload/mood-dimensions
@@ -366,13 +355,8 @@ canonical names are normalised at write time (`smart_title_case`).
 Existing rows are not rewritten on reload — see
 `docs/entity-tracking.md` for the algorithm and the no-backfill rule.
 
-OCR and transcription deliberately do not share a reload — although both
-read `OCR_CONTEXT_DIR`, the formatter chains differ and a single reload
-would create an implicit coupling. After editing the glossary, hit both
-endpoints.
-
-The webapp surfaces these as buttons under `/admin/server` for users
-with `is_admin=true`.
+The webapp has a button for the mood-dimensions reload only, under
+`/admin/server` for users with `is_admin=true`.
 
 ## Media VM Deployment
 

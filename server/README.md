@@ -45,6 +45,8 @@ docker run -d --name chromadb -p 8000:8000 -v ./chroma-data:/data chromadb/chrom
 uv run journal ingest page.jpg --date 2026-03-22 --user-id 1
 uv run journal search "meetings with Atlas"
 uv run journal stats
+uv run journal context import --user-id 1   # one-off: copy a directory of *.md context files into an account
+uv run journal users set-pronouns --user-id 1 she   # narrator pronouns: she, he or they
 ```
 
 ### Docker Deployment
@@ -88,6 +90,7 @@ Commit SHAs and PR numbers dated before 2026-11-11 refer to the archived repos `
 
 - [Architecture](docs/architecture.md) — System design and data flow
 - [Configuration](docs/configuration.md) — Environment variables reference
+- [Context Files](docs/context-files.md) — Per-account glossaries that prime OCR and transcription; API, import, caps
 - [Transcription Providers](docs/transcription-providers.md) — Multi-provider stack, retry/fallback, shadow mode
 - [Fitness Pipeline](docs/fitness-pipeline.md) — Strava + Garmin data flow (engineer-facing overview; Strava mothballed via `STRAVA_ENABLED=false`)
 - [Fitness Operations](docs/fitness-operations.md) — Re-auth, backfill, troubleshooting (operator runbook)

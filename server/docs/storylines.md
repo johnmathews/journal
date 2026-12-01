@@ -178,11 +178,17 @@ see [`jobs.md`](jobs.md#jobrunner)):
 
 * `providers/storyline_narrator.py::AnthropicStorylineNarrator` — Citations API, one
   `source="text"` document per entry, two-breakpoint caching (1h system prompt, 5m entry corpus).
-  One method, `generate_narrative(excerpts, name, description, mode=...)`, with three modes:
+  One method, `generate_narrative(excerpts, name, description, mode=..., author=...)`, with three modes:
   `draft` (arc ongoing, no forced resolution), `closure` (ends the arc, returns a parsed
   `# <title>` line as `NarrativeResult.title`), `addendum` (short postscript against
   `prior_narrative`, no retelling). No sectioning prompt, no word-band constants, no
   `prior_narrative` append plumbing — those belonged to the deleted date-window model.
+  `author` is a `NarratorAuthor(name, pronouns)`: the account's display name and its `author_pronouns` preference
+  (`she`, `he` or `they`; unset or any other stored value gives `they`). The system prompt names the author and uses
+  those pronouns. With no display name it says "do not invent a name"; with no `author` at all it says "they". The
+  engine takes an `author_for(user_id)` callable (`services/storylines/author.py::author_resolver`, wired in the server
+  and in the CLI stack) and passes the storyline owner's author on every narration. `JOURNAL_AUTHOR_NAME` is not
+  used here: it is the entity extractor's fallback name only.
 * `providers/storyline_judge.py::AnthropicStorylineJudge` — Haiku, two forced-tool-choice methods
   sharing one system prompt: `judge_extension` (per-update continue-or-break) and `partition`
   (bootstrap). Parsing is defensive by construction: unknown entry ids are dropped, a
@@ -260,6 +266,10 @@ mirrors the REST API 1:1 (fixing, by construction, the round-1 bug where `journa
 passed a storyline id into a chapter-scoped panel lookup — panels don't exist anymore).
 
 ## CLI
+
+`journal users set-pronouns --user-id N {she,he,they}` sets the account's `author_pronouns` preference (the
+narrator's pronouns). A demo account cannot set it through the API, so the operator does. The preference can also be
+set with `PATCH /api/users/me/preferences`.
 
 `journal bootstrap-storylines --user-id N [--storyline-id N] [--mark-read] [--execute]` —
 replaces the round-1 `backfill-storyline-chapters` and `recheck-storylines` commands, neither of

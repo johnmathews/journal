@@ -56,8 +56,10 @@ Server-wide data is returned to admins only: the runtime settings and the owner'
 `GET /api/settings/runtime`), and the query stats and per-table row counts in `GET /api/health`. The owner's
 `SLACK_BOT_TOKEN` is attached only to an admin's URL downloads, and the upload duplicate check compares a file only
 against the uploader's own entries, so it reveals nothing about other accounts.
-Admins can also trigger live reloads of file-backed config — OCR glossary, transcription context, and mood dimensions
-— via `POST /api/admin/reload/{ocr-context,transcription-context,mood-dimensions}` (see `docs/configuration.md`).
+Admins can also trigger live reloads of file-backed config — mood dimensions and entity casing — via
+`POST /api/admin/reload/{mood-dimensions,entity-casing}` (see `docs/configuration.md`).
+Context files (the OCR and transcription glossaries) are user-scoped: their routes take no user id, and OCR and
+transcription read only the uploader's own files (see `docs/context-files.md`).
 Non-admin sessions get 403; unauthenticated requests get 401.
 
 ### Session and API key storage
@@ -82,8 +84,8 @@ email and name. Details: [auth.md](auth.md).
 ### Demo accounts
 
 A demo account (`users.is_demo`) is a login shared by many visitors. They may use the journal but get 403 `demo_locked`
-on account settings: API keys, the display name, notifications, fitness connections, admin and settings routes, `/mcp`,
-and preferences other than appearance. The deny list lives in `src/journal/demo_policy.py`, and a test fails on any new
+on account settings: API keys, the display name, notifications, fitness connections, admin and settings routes, `/mcp`, context-file writes (reading them is
+allowed), and preferences other than appearance. The deny list lives in `src/journal/demo_policy.py`, and a test fails on any new
 mutating route nobody classified. See [auth.md](auth.md#demo-accounts).
 
 ### Loopback port binding + reverse proxy expected
