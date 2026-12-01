@@ -82,6 +82,7 @@ class TestIngestImage:
             image_data=b"fake image data",
             media_type="image/jpeg",
             date="2026-03-22",
+            user_id=1,
         )
 
         assert entry.entry_date == "2026-03-22"
@@ -96,16 +97,16 @@ class TestIngestImage:
         mock_embeddings.embed_texts.assert_called_once()
 
     def test_ingest_image_duplicate(self, ingestion_service):
-        ingestion_service.ingest_image(b"same data", "image/jpeg", "2026-03-22")
+        ingestion_service.ingest_image(b"same data", "image/jpeg", "2026-03-22", user_id=1)
 
         with pytest.raises(ValueError, match="already been uploaded"):
-            ingestion_service.ingest_image(b"same data", "image/jpeg", "2026-03-23")
+            ingestion_service.ingest_image(b"same data", "image/jpeg", "2026-03-23", user_id=1)
 
     def test_ingest_image_empty_text(self, ingestion_service, mock_ocr):
         mock_ocr.extract.return_value = _ocr_result("   ")
 
         with pytest.raises(ValueError, match="no text"):
-            ingestion_service.ingest_image(b"blank page", "image/jpeg", "2026-03-22")
+            ingestion_service.ingest_image(b"blank page", "image/jpeg", "2026-03-22", user_id=1)
 
 
 class TestIngestImageSingleEntry:
@@ -122,6 +123,7 @@ class TestIngestImageSingleEntry:
         before = len(repo.list_entries(limit=100))
         entry = ingestion_service.ingest_image(
             b"single-entry page", "image/jpeg", "2026-03-22",
+            user_id=1,
         )
         after = len(repo.list_entries(limit=100))
         assert after - before == 1
@@ -135,6 +137,7 @@ class TestIngestVoice:
             audio_data=b"fake audio data",
             media_type="audio/mp3",
             date="2026-03-22",
+            user_id=1,
         )
 
         assert entry.entry_date == "2026-03-22"
@@ -145,10 +148,10 @@ class TestIngestVoice:
         mock_embeddings.embed_texts.assert_called_once()
 
     def test_ingest_voice_duplicate(self, ingestion_service):
-        ingestion_service.ingest_voice(b"same audio", "audio/mp3", "2026-03-22")
+        ingestion_service.ingest_voice(b"same audio", "audio/mp3", "2026-03-22", user_id=1)
 
         with pytest.raises(ValueError, match="already been uploaded"):
-            ingestion_service.ingest_voice(b"same audio", "audio/mp3", "2026-03-23")
+            ingestion_service.ingest_voice(b"same audio", "audio/mp3", "2026-03-23", user_id=1)
 
 
 class TestIngestMultiVoice:
@@ -158,6 +161,7 @@ class TestIngestMultiVoice:
         """A single recording should delegate to ingest_voice."""
         entry = ingestion_service.ingest_multi_voice(
             [(b"audio data", "audio/webm")], "2026-03-22",
+            user_id=1,
         )
         assert entry.source_type == "voice"
         mock_transcription.transcribe.assert_called_once()
@@ -172,6 +176,7 @@ class TestIngestMultiVoice:
         entry = ingestion_service.ingest_multi_voice(
             [(b"audio1", "audio/webm"), (b"audio2", "audio/webm")],
             "2026-03-22",
+            user_id=1,
         )
         assert entry.source_type == "voice"
         assert "First recording text." in entry.raw_text
@@ -188,15 +193,17 @@ class TestIngestMultiVoice:
         entry = ingestion_service.ingest_multi_voice(
             [(b"a1", "audio/webm"), (b"a2", "audio/mp3")],
             "2026-03-22",
+            user_id=1,
         )
         assert entry.raw_text == "Part one.\n\nPart two."
 
     def test_duplicate_recording_rejected(self, ingestion_service, mock_transcription):
         mock_transcription.transcribe.return_value = TranscriptionResult(text="text")
-        ingestion_service.ingest_voice(b"same audio", "audio/mp3", "2026-03-20")
+        ingestion_service.ingest_voice(b"same audio", "audio/mp3", "2026-03-20", user_id=1)
         with pytest.raises(ValueError, match="already been uploaded"):
             ingestion_service.ingest_multi_voice(
                 [(b"same audio", "audio/mp3")], "2026-03-22",
+                user_id=1,
             )
 
     def test_empty_transcription_rejected(
@@ -206,6 +213,7 @@ class TestIngestMultiVoice:
         with pytest.raises(ValueError, match="no text"):
             ingestion_service.ingest_multi_voice(
                 [(b"silent audio", "audio/webm")], "2026-03-22",
+                user_id=1,
             )
 
     def test_empty_transcription_multi_rejected(
@@ -219,11 +227,12 @@ class TestIngestMultiVoice:
             ingestion_service.ingest_multi_voice(
                 [(b"audio1", "audio/webm"), (b"audio2", "audio/webm")],
                 "2026-03-22",
+                user_id=1,
             )
 
     def test_empty_recordings_rejected(self, ingestion_service):
         with pytest.raises(ValueError, match="At least one"):
-            ingestion_service.ingest_multi_voice([], "2026-03-22")
+            ingestion_service.ingest_multi_voice([], "2026-03-22", user_id=1)
 
     def test_progress_callback(
         self, ingestion_service, mock_transcription, mock_embeddings,
@@ -237,6 +246,7 @@ class TestIngestMultiVoice:
             [(b"a1", "audio/webm"), (b"a2", "audio/webm")],
             "2026-03-22",
             on_progress=lambda c, t: calls.append((c, t)),
+            user_id=1,
         )
         assert calls == [(1, 2), (2, 2)]
 
@@ -250,6 +260,7 @@ class TestIngestMultiVoice:
         entry = ingestion_service.ingest_multi_voice(
             [(b"a1", "audio/webm"), (b"a2", "audio/webm")],
             "2026-03-22",
+            user_id=1,
         )
         stored = repo.get_chunks(entry.id)
         assert len(stored) == entry.chunk_count
@@ -258,31 +269,31 @@ class TestIngestMultiVoice:
 
 class TestIngestImageUpdates:
     def test_ingest_image_sets_final_text(self, ingestion_service):
-        entry = ingestion_service.ingest_image(b"page data", "image/jpeg", "2026-03-22")
+        entry = ingestion_service.ingest_image(b"page data", "image/jpeg", "2026-03-22", user_id=1)
         assert entry.final_text == entry.raw_text
         assert entry.final_text != ""
 
     def test_ingest_image_sets_chunk_count(self, ingestion_service):
-        entry = ingestion_service.ingest_image(b"page data", "image/jpeg", "2026-03-22")
+        entry = ingestion_service.ingest_image(b"page data", "image/jpeg", "2026-03-22", user_id=1)
         assert entry.chunk_count > 0
 
     def test_ingest_image_creates_page(self, ingestion_service, repo):
-        entry = ingestion_service.ingest_image(b"page data", "image/jpeg", "2026-03-22")
+        entry = ingestion_service.ingest_image(b"page data", "image/jpeg", "2026-03-22", user_id=1)
         pages = repo.get_entry_pages(entry.id)
         assert len(pages) == 1
         assert pages[0].page_number == 1
         assert pages[0].raw_text == entry.raw_text
 
     def test_ingest_voice_sets_final_text(self, ingestion_service):
-        entry = ingestion_service.ingest_voice(b"audio data", "audio/mp3", "2026-03-22")
+        entry = ingestion_service.ingest_voice(b"audio data", "audio/mp3", "2026-03-22", user_id=1)
         assert entry.final_text == entry.raw_text
 
     def test_ingest_voice_sets_chunk_count(self, ingestion_service):
-        entry = ingestion_service.ingest_voice(b"audio data", "audio/mp3", "2026-03-22")
+        entry = ingestion_service.ingest_voice(b"audio data", "audio/mp3", "2026-03-22", user_id=1)
         assert entry.chunk_count > 0
 
     def test_ingest_voice_no_pages(self, ingestion_service, repo):
-        entry = ingestion_service.ingest_voice(b"audio data", "audio/mp3", "2026-03-22")
+        entry = ingestion_service.ingest_voice(b"audio data", "audio/mp3", "2026-03-22", user_id=1)
         pages = repo.get_entry_pages(entry.id)
         assert len(pages) == 0
 
@@ -293,7 +304,7 @@ class TestChunkPersistence:
     them back without re-running the chunker."""
 
     def test_ingest_image_persists_chunks(self, ingestion_service, repo):
-        entry = ingestion_service.ingest_image(b"page data", "image/jpeg", "2026-03-22")
+        entry = ingestion_service.ingest_image(b"page data", "image/jpeg", "2026-03-22", user_id=1)
         stored = repo.get_chunks(entry.id)
         assert len(stored) == entry.chunk_count
         assert len(stored) > 0
@@ -304,18 +315,18 @@ class TestChunkPersistence:
             assert chunk.token_count > 0
 
     def test_ingest_voice_persists_chunks(self, ingestion_service, repo):
-        entry = ingestion_service.ingest_voice(b"audio data", "audio/mp3", "2026-03-22")
+        entry = ingestion_service.ingest_voice(b"audio data", "audio/mp3", "2026-03-22", user_id=1)
         stored = repo.get_chunks(entry.id)
         assert len(stored) == entry.chunk_count
         assert len(stored) > 0
 
     def test_update_entry_text_replaces_chunks(self, ingestion_service, repo):
-        entry = ingestion_service.ingest_image(b"page data", "image/jpeg", "2026-03-22")
+        entry = ingestion_service.ingest_image(b"page data", "image/jpeg", "2026-03-22", user_id=1)
         original_chunks = repo.get_chunks(entry.id)
         assert len(original_chunks) > 0
 
         new_text = "Completely different corrected text for the entry."
-        ingestion_service.update_entry_text(entry.id, new_text)
+        ingestion_service.update_entry_text(entry.id, new_text, user_id=1)
 
         updated_chunks = repo.get_chunks(entry.id)
         # New chunks reflect the new text.
@@ -326,7 +337,7 @@ class TestChunkPersistence:
             assert chunk.char_end <= len(new_text)
 
     def test_delete_entry_removes_chunks(self, ingestion_service, repo):
-        entry = ingestion_service.ingest_image(b"page data", "image/jpeg", "2026-03-22")
+        entry = ingestion_service.ingest_image(b"page data", "image/jpeg", "2026-03-22", user_id=1)
         assert len(repo.get_chunks(entry.id)) > 0
         ingestion_service.delete_entry(entry.id)
         assert repo.get_chunks(entry.id) == []
@@ -346,7 +357,8 @@ class TestUncertainSpansIngestion:
             [(6, 12), (18, 24)],  # "Ritsya" and "Vienna"
         )
         entry = ingestion_service.ingest_image(
-            b"page data", "image/jpeg", "2026-03-22"
+            b"page data", "image/jpeg", "2026-03-22",
+            user_id=1,
         )
         spans = repo.get_uncertain_spans(entry.id)
         assert spans == [(6, 12), (18, 24)]
@@ -357,7 +369,8 @@ class TestUncertainSpansIngestion:
     def test_single_page_no_uncertain_spans(self, ingestion_service, repo, mock_ocr):
         mock_ocr.extract.return_value = _ocr_result("All confident.", [])
         entry = ingestion_service.ingest_image(
-            b"clean data", "image/jpeg", "2026-03-22"
+            b"clean data", "image/jpeg", "2026-03-22",
+            user_id=1,
         )
         assert repo.get_uncertain_spans(entry.id) == []
 
@@ -375,6 +388,7 @@ class TestUncertainSpansIngestion:
         entry = ingestion_service.ingest_multi_page_entry(
             images=[(b"img1", "image/jpeg"), (b"img2", "image/jpeg")],
             date="2026-03-22",
+            user_id=1,
         )
         # Combined text: "First Ritsya line.\nSecond Vienna line."
         expected_text = "First Ritsya line.\nSecond Vienna line."
@@ -409,6 +423,7 @@ class TestUncertainSpansIngestion:
         entry = ingestion_service.ingest_multi_page_entry(
             images=[(b"img1", "image/jpeg"), (b"img2", "image/jpeg")],
             date="2026-03-22",
+            user_id=1,
         )
         # The combined text is "hello world\nsecond" (page 1 stripped).
         assert entry.raw_text == "hello world\nsecond"
@@ -434,6 +449,7 @@ class TestUncertainSpansIngestion:
         entry = ingestion_service.ingest_multi_page_entry(
             images=[(b"img1", "image/jpeg"), (b"img2", "image/jpeg")],
             date="2026-03-22",
+            user_id=1,
         )
         assert entry.raw_text == "hello world\nnext"
         spans = repo.get_uncertain_spans(entry.id)
@@ -451,6 +467,7 @@ class TestUncertainSpansIngestion:
         entry = ingestion_service.ingest_multi_page_entry(
             images=[(b"img1", "image/jpeg"), (b"img2", "image/jpeg")],
             date="2026-03-22",
+            user_id=1,
         )
         expected_text = "All clean page one.\nPage two Atlas here."
         assert entry.raw_text == expected_text
@@ -470,12 +487,13 @@ class TestUncertainSpansIngestion:
             "Hello Ritsya.", [(6, 12)]
         )
         entry = ingestion_service.ingest_image(
-            b"page data", "image/jpeg", "2026-03-22"
+            b"page data", "image/jpeg", "2026-03-22",
+            user_id=1,
         )
         spans_before = repo.get_uncertain_spans(entry.id)
         assert spans_before == [(6, 12)]
 
-        ingestion_service.update_entry_text(entry.id, "Completely different text.")
+        ingestion_service.update_entry_text(entry.id, "Completely different text.", user_id=1)
 
         spans_after = repo.get_uncertain_spans(entry.id)
         assert spans_after == [(6, 12)]
@@ -495,6 +513,7 @@ class TestVoiceUncertainSpans:
         )
         entry = ingestion_service.ingest_voice(
             b"audio data", "audio/mp3", "2026-03-22",
+            user_id=1,
         )
         spans = repo.get_uncertain_spans(entry.id)
         assert spans == [(6, 10)]
@@ -509,6 +528,7 @@ class TestVoiceUncertainSpans:
         )
         entry = ingestion_service.ingest_voice(
             b"audio data", "audio/mp3", "2026-03-22",
+            user_id=1,
         )
         assert repo.get_uncertain_spans(entry.id) == []
 
@@ -528,6 +548,7 @@ class TestVoiceUncertainSpans:
         entry = ingestion_service.ingest_multi_voice(
             [(b"a1", "audio/webm"), (b"a2", "audio/webm")],
             "2026-03-22",
+            user_id=1,
         )
         # Combined: "First wrld text.\n\nSecond badd text."
         # Recording 1: "wrld" at (6, 10) → stays (6, 10)
@@ -551,6 +572,7 @@ class TestVoiceUncertainSpans:
         entry = ingestion_service.ingest_multi_voice(
             [(b"a1", "audio/webm"), (b"a2", "audio/webm")],
             "2026-03-22",
+            user_id=1,
         )
         # Recording 2 offset = len("Clean text.") + 2 = 13
         spans = repo.get_uncertain_spans(entry.id)
@@ -567,6 +589,7 @@ class TestMultiPageIngestion:
         entry = ingestion_service.ingest_multi_page_entry(
             images=[(b"img1", "image/jpeg"), (b"img2", "image/jpeg")],
             date="2026-03-22",
+            user_id=1,
         )
 
         assert entry.entry_date == "2026-03-22"
@@ -589,6 +612,7 @@ class TestMultiPageIngestion:
         entry = ingestion_service.ingest_multi_page_entry(
             images=[(b"img1", "image/jpeg"), (b"img2", "image/jpeg")],
             date="2026-03-22",
+            user_id=1,
         )
 
         pages = repo.get_entry_pages(entry.id)
@@ -600,7 +624,7 @@ class TestMultiPageIngestion:
 
     def test_ingest_multi_page_empty_list(self, ingestion_service):
         with pytest.raises(ValueError, match="At least one image"):
-            ingestion_service.ingest_multi_page_entry(images=[], date="2026-03-22")
+            ingestion_service.ingest_multi_page_entry(images=[], date="2026-03-22", user_id=1)
 
     def test_ingest_multi_page_strips_trailing_whitespace_before_join(
         self, ingestion_service, mock_ocr
@@ -618,6 +642,7 @@ class TestMultiPageIngestion:
         entry = ingestion_service.ingest_multi_page_entry(
             images=[(b"img1", "image/jpeg"), (b"img2", "image/jpeg")],
             date="2026-03-24",
+            user_id=1,
         )
         assert entry.raw_text == "Page one.\nPage two."
         assert "\n\n" not in entry.raw_text
@@ -668,6 +693,7 @@ class TestMultiPageIngestion:
                 (b"img3", "image/jpeg"),
             ],
             date="2026-03-25",
+            user_id=1,
         )
         # With the old "\n\n" join this produced 3 chunks of ~85 tokens
         # each (budget underfilled). With the new "\n" join the chunker
@@ -683,23 +709,24 @@ class TestMultiPageIngestion:
         # But both hashes are checked before OCR in the loop, so the first image
         # passes hash check + OCR, and the second fails at hash check
         mock_ocr.extract.return_value = _ocr_result("Page text.")
-        ingestion_service.ingest_image(b"same", "image/jpeg", "2026-03-22")
+        ingestion_service.ingest_image(b"same", "image/jpeg", "2026-03-22", user_id=1)
 
         mock_ocr.extract.return_value = _ocr_result("Another page.")
         with pytest.raises(ValueError, match="already been uploaded"):
             ingestion_service.ingest_multi_page_entry(
                 images=[(b"same", "image/jpeg")],
                 date="2026-03-23",
+                user_id=1,
             )
 
 
 class TestUpdateEntryText:
     def test_update_entry_text(self, ingestion_service, mock_embeddings):
-        entry = ingestion_service.ingest_image(b"page data", "image/jpeg", "2026-03-22")
+        entry = ingestion_service.ingest_image(b"page data", "image/jpeg", "2026-03-22", user_id=1)
         original_text = entry.final_text
 
         mock_embeddings.embed_texts.reset_mock()
-        updated = ingestion_service.update_entry_text(entry.id, "Corrected text here.")
+        updated = ingestion_service.update_entry_text(entry.id, "Corrected text here.", user_id=1)
 
         assert updated.final_text == "Corrected text here."
         assert updated.raw_text == original_text  # raw_text unchanged
@@ -709,7 +736,7 @@ class TestUpdateEntryText:
 
     def test_update_entry_text_not_found(self, ingestion_service):
         with pytest.raises(ValueError, match="not found"):
-            ingestion_service.update_entry_text(999, "text")
+            ingestion_service.update_entry_text(999, "text", user_id=1)
 
 
 class TestMetadataPrefix:
@@ -748,7 +775,7 @@ class TestMetadataPrefix:
     def test_embed_texts_receives_date_prefix_when_enabled(
         self, service_with_prefix, mock_embeddings
     ):
-        service_with_prefix.ingest_image(b"fake image", "image/jpeg", "2026-02-15")
+        service_with_prefix.ingest_image(b"fake image", "image/jpeg", "2026-02-15", user_id=1)
 
         # Inspect the actual text passed to embed_texts.
         call_args = mock_embeddings.embed_texts.call_args
@@ -760,7 +787,7 @@ class TestMetadataPrefix:
     def test_embed_texts_has_no_prefix_when_disabled(
         self, service_without_prefix, mock_embeddings
     ):
-        service_without_prefix.ingest_image(b"fake image", "image/jpeg", "2026-02-15")
+        service_without_prefix.ingest_image(b"fake image", "image/jpeg", "2026-02-15", user_id=1)
 
         call_args = mock_embeddings.embed_texts.call_args
         embed_inputs = call_args.args[0] if call_args.args else call_args.kwargs["texts"]
@@ -772,7 +799,7 @@ class TestMetadataPrefix:
     ):
         # OCR returns a deterministic string so we can compare exactly.
         mock_ocr.extract.return_value = _ocr_result("This is the raw journal text.")
-        service_with_prefix.ingest_image(b"fake image", "image/jpeg", "2026-02-15")
+        service_with_prefix.ingest_image(b"fake image", "image/jpeg", "2026-02-15", user_id=1)
 
         # Fetch what was stored in the vector store for this entry.
         stored = service_with_prefix.vector_store.get_chunks_for_entry(1) \
@@ -792,7 +819,7 @@ class TestMetadataPrefix:
 
     def test_weekday_calculation(self, service_with_prefix, mock_embeddings):
         # 2026-02-15 is a Sunday.
-        service_with_prefix.ingest_image(b"fake image", "image/jpeg", "2026-02-15")
+        service_with_prefix.ingest_image(b"fake image", "image/jpeg", "2026-02-15", user_id=1)
         embed_inputs = mock_embeddings.embed_texts.call_args.args[0]
         assert "Sunday" in embed_inputs[0]
 
@@ -804,7 +831,8 @@ class TestMetadataPrefix:
         # is created with the provisional date and nothing is embedded
         # until the date is confirmed.
         entry = service_with_prefix.ingest_image(
-            b"fake image", "image/jpeg", "not-a-date"
+            b"fake image", "image/jpeg", "not-a-date",
+            user_id=1,
         )
         assert entry.date_confirmed is False
         assert entry.chunk_count == 0
@@ -812,13 +840,14 @@ class TestMetadataPrefix:
 
 
 class TestRechunkEntry:
-    """WU-D: IngestionService.rechunk_entry() end-to-end test with an in-memory
+    """WU-D: IngestionService.rechunk_entry(user_id=1) end-to-end test with an in-memory
     vector store so we can observe the old → new chunk transition."""
 
     def test_rechunk_replaces_existing_vectors(self, ingestion_service, repo, mock_embeddings):
         # Ingest once with a chunker that produces N chunks.
         entry = ingestion_service.ingest_image(
-            b"fake image", "image/jpeg", "2026-03-22"
+            b"fake image", "image/jpeg", "2026-03-22",
+            user_id=1,
         )
         original_chunks = entry.chunk_count
         assert original_chunks > 0
@@ -826,7 +855,7 @@ class TestRechunkEntry:
         # Reset the embeddings mock so we can assert the rechunk call.
         mock_embeddings.embed_texts.reset_mock()
 
-        new_count = ingestion_service.rechunk_entry(entry.id)
+        new_count = ingestion_service.rechunk_entry(entry.id, user_id=1)
 
         # Rechunk called embed_texts again (one call for the new chunks).
         mock_embeddings.embed_texts.assert_called_once()
@@ -836,13 +865,14 @@ class TestRechunkEntry:
 
     def test_rechunk_missing_entry_raises(self, ingestion_service):
         with pytest.raises(ValueError, match="not found"):
-            ingestion_service.rechunk_entry(999)
+            ingestion_service.rechunk_entry(999, user_id=1)
 
     def test_rechunk_dry_run_does_not_touch_embeddings_or_db(
         self, ingestion_service, repo, mock_embeddings
     ):
         entry = ingestion_service.ingest_image(
-            b"fake image", "image/jpeg", "2026-03-22"
+            b"fake image", "image/jpeg", "2026-03-22",
+            user_id=1,
         )
         original_count = entry.chunk_count
 
@@ -851,7 +881,7 @@ class TestRechunkEntry:
         # was deleted or added.
         before_count = ingestion_service.vector_store.count()
 
-        new_count = ingestion_service.rechunk_entry(entry.id, dry_run=True)
+        new_count = ingestion_service.rechunk_entry(entry.id, dry_run=True, user_id=1)
 
         # Dry run still returns a chunk count.
         assert new_count >= 1
@@ -869,7 +899,7 @@ class TestRechunkEntry:
         entry = repo.create_entry("2026-03-22", "photo", "", 0)
         repo.update_chunk_count(entry.id, 0)
 
-        result = ingestion_service.rechunk_entry(entry.id)
+        result = ingestion_service.rechunk_entry(entry.id, user_id=1)
         assert result == 0
 
 
@@ -894,7 +924,7 @@ class TestPreprocessingIntegration:
             chunker=FixedTokenChunker(max_tokens=150, overlap_tokens=40),
             preprocess_images=True,
         )
-        svc.ingest_image(b"raw image", "image/jpeg", "2026-04-20")
+        svc.ingest_image(b"raw image", "image/jpeg", "2026-04-20", user_id=1)
         spy.assert_called_once_with(b"raw image", "image/jpeg")
         # OCR should receive the preprocessed bytes (third arg is PageRole)
         ocr_call = mock_ocr.extract.call_args
@@ -919,7 +949,7 @@ class TestPreprocessingIntegration:
             chunker=FixedTokenChunker(max_tokens=150, overlap_tokens=40),
             preprocess_images=False,
         )
-        svc.ingest_image(b"raw image", "image/jpeg", "2026-04-20")
+        svc.ingest_image(b"raw image", "image/jpeg", "2026-04-20", user_id=1)
         spy.assert_not_called()
         # OCR receives original bytes (third arg is PageRole)
         ocr_call = mock_ocr.extract.call_args
@@ -955,6 +985,7 @@ class TestPreprocessingIntegration:
         svc.ingest_multi_page_entry(
             [(b"page1", "image/jpeg"), (b"page2", "image/png")],
             "2026-04-20",
+            user_id=1,
         )
         assert spy.call_count == 2
         spy.assert_any_call(b"page1", "image/jpeg")
@@ -997,6 +1028,7 @@ class TestTranscriptFormatting:
         )
         entry = formatting_service.ingest_voice(
             b"audio", "audio/webm", "2026-04-22",
+            user_id=1,
         )
         assert entry.raw_text == "Hello world. Goodbye world."
         assert entry.final_text == "Hello world.\n\nGoodbye world."
@@ -1014,6 +1046,7 @@ class TestTranscriptFormatting:
         entry = formatting_service.ingest_multi_voice(
             [(b"a1", "audio/webm"), (b"a2", "audio/webm")],
             "2026-04-22",
+            user_id=1,
         )
         # raw_text uses \n\n between recordings
         assert "First part. More text.\n\nSecond part." in entry.raw_text
@@ -1030,6 +1063,7 @@ class TestTranscriptFormatting:
         )
         entry = formatting_service.ingest_voice(
             b"audio", "audio/webm", "2026-04-22",
+            user_id=1,
         )
         # Fallback: final_text == raw_text
         assert entry.final_text == entry.raw_text
@@ -1043,6 +1077,7 @@ class TestTranscriptFormatting:
         )
         entry = formatting_service.ingest_voice(
             b"audio", "audio/webm", "2026-04-22",
+            user_id=1,
         )
         spans = formatting_service._repo.get_uncertain_spans(entry.id)
         assert spans == [(6, 10)]
@@ -1055,6 +1090,7 @@ class TestTranscriptFormatting:
         """Without a formatter, final_text == raw_text (existing behaviour)."""
         entry = ingestion_service.ingest_voice(
             b"audio", "audio/webm", "2026-04-22",
+            user_id=1,
         )
         assert entry.final_text == entry.raw_text
 
@@ -1103,6 +1139,7 @@ class TestHeadingDetection:
 
         entry = detection_service.ingest_voice(
             b"audio", "audio/webm", "2026-04-28",
+            user_id=1,
         )
 
         # raw_text preserves the verbatim transcription (audit trail).
@@ -1128,6 +1165,7 @@ class TestHeadingDetection:
 
         entry = detection_service.ingest_voice(
             b"audio", "audio/webm", "2026-04-28",
+            user_id=1,
         )
 
         assert entry.raw_text == raw
@@ -1147,6 +1185,7 @@ class TestHeadingDetection:
 
         entry = detection_service.ingest_image(
             b"page bytes", "image/jpeg", "2026-04-28",
+            user_id=1,
         )
 
         assert entry.raw_text == ocr_text
@@ -1170,6 +1209,7 @@ class TestHeadingDetection:
         entry = detection_service.ingest_multi_page_entry(
             [(b"p1", "image/jpeg"), (b"p2", "image/jpeg")],
             "2026-04-28",
+            user_id=1,
         )
 
         # final_text contains the body verbatim, with no markdown heading.
@@ -1196,6 +1236,7 @@ class TestHeadingDetection:
         entry = detection_service.ingest_multi_voice(
             [(b"a1", "audio/webm"), (b"a2", "audio/webm")],
             "2026-04-28",
+            user_id=1,
         )
 
         assert entry.final_text == "First clip.\n\nSecond clip."
@@ -1210,6 +1251,7 @@ class TestHeadingDetection:
 
         entry = detection_service.ingest_voice(
             b"audio", "audio/webm", "2026-04-28",
+            user_id=1,
         )
 
         # Ingestion does not crash — final_text just falls back to raw_text.
@@ -1224,6 +1266,7 @@ class TestHeadingDetection:
         mock_transcription.transcribe.return_value = TranscriptionResult(text=raw)
         entry = ingestion_service.ingest_voice(
             b"audio", "audio/webm", "2026-04-28",
+            user_id=1,
         )
         assert entry.raw_text == raw
         assert entry.final_text == raw
@@ -1241,6 +1284,7 @@ class TestHeadingDetection:
 
         entry = ingestion_service.ingest_voice(
             b"audio", "audio/webm", date="2026-05-04",
+            user_id=1,
         )
 
         assert entry.entry_date == "2026-01-01"
@@ -1257,6 +1301,7 @@ class TestHeadingDetection:
 
         entry = ingestion_service.ingest_multi_voice(
             [(b"a1", "audio/webm"), (b"a2", "audio/webm")], date="2026-05-04",
+            user_id=1,
         )
 
         assert entry.entry_date == "2026-01-01"
@@ -1279,6 +1324,7 @@ class TestHeadingDetection:
 
         entry = detection_service.ingest_voice(
             b"audio", "audio/webm", date="2026-05-04",
+            user_id=1,
         )
 
         assert entry.entry_date == "2026-01-01"
@@ -1301,6 +1347,7 @@ class TestHeadingDetection:
 
         entry = detection_service.ingest_multi_voice(
             [(b"a1", "audio/webm"), (b"a2", "audio/webm")], date="2026-05-04",
+            user_id=1,
         )
 
         assert entry.entry_date == "2026-01-01"
@@ -1322,6 +1369,7 @@ class TestHeadingDetection:
 
         entry = detection_service.ingest_image(
             b"page", "image/jpeg", date="2026-05-04",
+            user_id=1,
         )
 
         assert entry.entry_date == "2026-05-03"
@@ -1343,6 +1391,7 @@ class TestHeadingDetection:
 
         entry = detection_service.ingest_multi_page_entry(
             [(b"p1", "image/jpeg"), (b"p2", "image/jpeg")], date="2026-05-04",
+            user_id=1,
         )
 
         assert entry.entry_date == "2026-05-03"
@@ -1379,7 +1428,7 @@ class TestHeadingDetection:
         raw = "April 28th. Hello world. Goodbye world."
         mock_transcription.transcribe.return_value = TranscriptionResult(text=raw)
 
-        entry = service.ingest_voice(b"audio", "audio/webm", "2026-04-28")
+        entry = service.ingest_voice(b"audio", "audio/webm", "2026-04-28", user_id=1)
 
         # Formatter must have received only the body, never the heading text.
         formatter.format_paragraphs.assert_called_once_with(
@@ -1490,6 +1539,7 @@ class TestIngestionWithProviderStack:
                 audio_data=b"fake audio",
                 media_type="audio/mp3",
                 date="2026-04-01",
+                user_id=1,
             )
 
         assert entry.raw_text == "success after retry"
@@ -1525,6 +1575,7 @@ class TestIngestionWithProviderStack:
                 audio_data=b"fake audio",
                 media_type="audio/mp3",
                 date="2026-04-01",
+                user_id=1,
             )
 
         assert entry.raw_text == "from whisper fallback"
@@ -1557,6 +1608,7 @@ class TestIngestionWithProviderStack:
             audio_data=b"fake audio",
             media_type="audio/mp3",
             date="2026-04-02",
+            user_id=1,
         )
 
         assert entry.raw_text == "primary text"
@@ -1597,6 +1649,7 @@ class TestIngestionWithProviderStack:
                 audio_data=b"fake audio",
                 media_type="audio/mp3",
                 date="2026-04-03",
+                user_id=1,
             )
 
         assert entry.raw_text == "primary survives"
@@ -1636,6 +1689,7 @@ class TestIngestionWithProviderStack:
                 audio_data=b"fake audio",
                 media_type="audio/mp3",
                 date="2026-04-04",
+                user_id=1,
             )
 
         diff_records = [
@@ -1684,6 +1738,7 @@ class TestIngestionWithProviderStack:
                 audio_data=b"fake audio",
                 media_type="audio/mp3",
                 date="2026-04-05",
+                user_id=1,
             )
 
         assert entry.raw_text == "hello world"
@@ -1701,6 +1756,7 @@ class TestIngestionPublicAPI:
     def test_get_page_count_delegates(self, ingestion_service):
         entry = ingestion_service.ingest_image(
             image_data=b"only-page", media_type="image/jpeg", date="2026-03-22",
+            user_id=1,
         )
         # Single-image ingest creates one page.
         assert ingestion_service.get_page_count(entry.id) == 1
@@ -1709,12 +1765,14 @@ class TestIngestionPublicAPI:
         # Text ingestion creates no pages (pages are an OCR artefact).
         entry = ingestion_service.ingest_text(
             text="hello world", date="2026-03-22", source_type="text_entry",
+            user_id=1,
         )
         assert ingestion_service.get_page_count(entry.id) == 0
 
     def test_store_source_file_inserts_row(self, ingestion_service, repo):
         entry = ingestion_service.ingest_text(
             text="any text", date="2026-03-22", source_type="text_entry",
+            user_id=1,
         )
         source_id = ingestion_service.store_source_file(
             entry.id, "upload:notes.md", "text/markdown", "deadbeef",
@@ -1732,6 +1790,7 @@ class TestIngestionPublicAPI:
     def test_update_entry_date_changes_date(self, ingestion_service):
         entry = ingestion_service.ingest_text(
             text="some text", date="2026-03-22", source_type="text_entry",
+            user_id=1,
         )
         updated, released = ingestion_service.update_entry_date(entry.id, "2026-04-15")
         assert updated is not None
@@ -1750,6 +1809,7 @@ class TestIngestionPublicAPI:
         ``entry_date`` metadata stale in the vector store."""
         entry = ingestion_service.ingest_text(
             text="hello world body", date="2026-07-01", source_type="text_entry",
+            user_id=1,
         )
         updated, released = ingestion_service.update_entry_date(entry.id, "2026-07-02")
         assert updated is not None and released is False
@@ -1777,6 +1837,7 @@ class TestIngestionPublicAPI:
     def test_verify_doubts_marks_entry_verified(self, ingestion_service):
         entry = ingestion_service.ingest_text(
             text="some text", date="2026-03-22", source_type="text_entry",
+            user_id=1,
         )
         assert ingestion_service.verify_doubts(entry.id) is True
 
@@ -1816,6 +1877,7 @@ class TestIngestDateRepair:
         )
         entry = ingestion_service.ingest_image(
             image_data=b"repair-img", media_type="image/jpeg", date="2026-01-15",
+            user_id=1,
         )
         assert entry.entry_date == correct_iso
         assert entry.date_confirmed is True
@@ -1828,6 +1890,7 @@ class TestIngestDateRepair:
         )
         entry = ingestion_service.ingest_image(
             image_data=b"quarantine-img", media_type="image/jpeg", date="2026-01-15",
+            user_id=1,
         )
         assert entry.date_confirmed is False
         assert entry.entry_date == "2019-07-09"  # provisional display value
@@ -1845,6 +1908,7 @@ class TestIngestDateRepair:
         mock_ocr.extract.return_value = _ocr_result(f"{heading}\nA normal day.")
         entry = ingestion_service.ingest_image(
             image_data=b"ok-img", media_type="image/jpeg", date="2026-01-15",
+            user_id=1,
         )
         assert entry.entry_date == today.isoformat()
         assert entry.date_confirmed is True
@@ -1862,6 +1926,7 @@ class TestVoiceDateRepair:
         )
         entry = ingestion_service.ingest_voice(
             b"audio-repair", "audio/mp3", "2026-01-15",
+            user_id=1,
         )
         assert entry.entry_date == correct_iso
         assert entry.date_confirmed is True
@@ -1876,6 +1941,7 @@ class TestVoiceDateRepair:
         )
         entry = ingestion_service.ingest_voice(
             b"audio-quarantine", "audio/mp3", "2026-01-15",
+            user_id=1,
         )
         assert entry.date_confirmed is False
         assert entry.entry_date == "2019-07-09"
@@ -1890,6 +1956,7 @@ class TestVoiceDateRepair:
         entry = ingestion_service.ingest_multi_voice(
             [(b"audio-mv-1", "audio/mp3"), (b"audio-mv-2", "audio/mp3")],
             "2026-01-15",
+            user_id=1,
         )
         assert entry.date_confirmed is False
         assert entry.chunk_count == 0

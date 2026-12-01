@@ -132,8 +132,8 @@ Four common edit patterns, all cheap:
 2. Restart the server. New entries are no longer scored against the removed facet.
 3. Historical scores for the removed facet are preserved by default — they're still in the `mood_scores` table under
    their original `dimension` name, just no longer showing up in the dashboard or being written by new ingestions.
-4. To actually delete them, run `journal backfill-mood --prune-retired`. Off by default because historical mood data has
-   archival value even after a schema change.
+4. To actually delete them, run `journal backfill-mood --prune-retired --user-id N` for each user. Off by default
+   because historical mood data has archival value even after a schema change.
 
 ### Editing a facet's description or labels
 
@@ -152,14 +152,18 @@ Reordering needs no backfill.
 ```
 usage: journal backfill-mood [--force] [--prune-retired] [--dry-run]
                              [--start-date START_DATE] [--end-date END_DATE]
+                             [--user-id USER_ID]
 ```
 
 - `--force` — rescore every entry, not just those missing a currently-configured dimension. Used after editing a facet's
   `notes` / labels.
-- `--prune-retired` — delete `mood_scores` rows whose `dimension` is not in the current config. Off by default.
+- `--prune-retired` — delete one user's `mood_scores` rows whose `dimension` is not in the current config. Off by
+  default. Needs `--user-id`: facet names belong to a user, so an all-users prune would delete scores other users
+  still use. Other users' scores are never touched.
 - `--dry-run` — count what would be scored / pruned without making any LLM calls or DB writes. Combined with
   `--prune-retired`, it reports how many rows would be deleted.
 - `--start-date` / `--end-date` — inclusive ISO-8601 window (optional).
+- `--user-id` — score only this user's entries (default: every user's). Required with `--prune-retired`.
 
 Dry-run is safe to use on a large corpus; the real run prints a per-run cost estimate based on public Sonnet 4.5
 pricing so you can decide whether to proceed.
@@ -191,7 +195,7 @@ analysis questions become:
 3. **Day-of-week patterns** — aggregate by weekday. Does Sunday look different from Tuesday? This is lagged behaviour
    analysis, not a pure mood question, but the mood scores are the right input.
 4. **Prune / merge / rename** facets based on what the data shows. Edit the TOML file and run
-   `journal backfill-mood --prune-retired --force` to regenerate.
+   `journal backfill-mood --prune-retired --force --user-id N` to regenerate.
 
 None of this analysis is built in yet — it lives in a future session as a Tier 3 item. The capture pipeline must run for
 a few weeks first to produce meaningful data.

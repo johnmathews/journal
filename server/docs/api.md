@@ -374,12 +374,14 @@ of the token (e.g. `" world"` above), which matches how the embedding model sees
 
 ### GET /health
 
-Operational health endpoint. **Unauthenticated** — the server binds to loopback only (see `docs/security.md`), so any
-caller that can reach `/health` already has a shell on the box. The field that would worry us most — most-frequent search
-terms — is deliberately **not** exposed. The query stats block carries counts-by-type only, not query strings.
+Operational liveness endpoint. **Unauthenticated**: it returns only `status` and `checks` (`health.py` builds it with
+`include_stats=False`), so it exposes no counts, no query statistics and nothing about any user's journal.
 
-If you ever front this server with a reverse proxy, exclude `/health` from the public route or scrub the
-`queries.by_type` block before serving it outside loopback.
+The example below is the body of the **authenticated** `GET /api/health`, which adds the `ingestion` and `queries`
+blocks. Those blocks are scoped as described under `GET /api/health`: ingestion stats cover only the signed-in user
+(admins see every user's, for the server-wide admin overview), and `row_counts` and `queries` are filled in for admins
+only. `queries.by_type` carries counts by type, never query
+strings.
 
 **Response (200):**
 
@@ -811,7 +813,8 @@ hit:
 **Response (201):** Same shape as `POST /api/entries/ingest/text`.
 
 The file content is stored as both `raw_text` and `final_text`. A `source_files` record is created with the original
-filename and SHA256 hash for duplicate detection.
+filename and its SHA256 hash. Text uploads are not checked for duplicates: duplicate rejection happens only on image and
+audio ingestion, and it compares against the uploader's own entries only, so two users may upload the same file.
 
 **Errors:** 400 (wrong extension, empty file, UTF-8 decode error, no file).
 
@@ -1583,8 +1586,8 @@ non-admin users.
 
 ### GET /api/notifications/status
 
-Return whether the authenticated user has Pushover credentials configured (either via user preferences or server
-defaults).
+Return whether the authenticated user has Pushover credentials configured (their own keys, or, for admin users only,
+the server defaults).
 
 **Response:**
 
@@ -1614,7 +1617,8 @@ Validate Pushover credentials against the Pushover API. If valid, the credential
 
 ### POST /api/notifications/test
 
-Send a test Pushover notification using the authenticated user's saved credentials.
+Send a test Pushover notification using the authenticated user's saved credentials. A user with no keys (non-admins never fall back to the server defaults) gets HTTP 400 with
+`{ "sent": false, "error": "Add your Pushover keys to send a test notification." }`.
 
 **Response:**
 
@@ -2026,11 +2030,15 @@ The `features` block includes `strava_enabled` (bool, from the `STRAVA_ENABLED` 
 mothballed, roadmap D8). The webapp uses it to hide all Strava UI; unlike `mood_scoring` it is frozen config, not a
 runtime setting.
 
+**Admins only:** `runtime` (the runtime settings) and `features.journal_author_name` describe the whole server and its
+owner. A non-admin gets `"runtime": []` and no `journal_author_name` key; every other field is the same for all users.
+
 ---
 
 ### GET /api/settings/runtime
 
-Return all runtime-editable settings with metadata (key, current value, type, description).
+**Admin only** (403 `{"error": "Admin access required"}` otherwise). Return all runtime-editable settings with metadata
+(key, current value, type, description).
 
 **Response (200):**
 
@@ -2153,6 +2161,12 @@ configured:
 
 A source is omitted when the user has no `fitness_auth_state` row and no
 `fitness_sync_runs` rows for it (i.e. never connected).
+
+For a non-admin, the `ingestion` block counts only the signed-in user's entries (`total_entries`, the 7- and 30-day
+counts, `by_source_type`, the averages, `total_chunks` and `last_ingestion_at`). An admin gets every user's, because the
+admin overview is a server-wide page. Two parts describe the whole server and are for admins only:
+`ingestion.row_counts` (per-table row counts across every user) is `{}` for other users, and `queries` (query counts
+and latency across every user) comes back as zero counts with `started_at: null` and an empty `by_type`.
 
 The overall `status` downgrades to `degraded` when any source has been
 `auth_status="broken"` for longer than `FITNESS_HEALTH_BROKEN_DEGRADED_HOURS`
@@ -3085,8 +3099,10 @@ method for MCP clients like Nanoclaw, since it avoids base64-encoding large file
 | `date`        | string | no       | today   | Entry date (ISO 8601)                              |
 | `language`    | string | no       | "en"    | Language for voice transcription                   |
 
-**Slack file URLs** (`files.slack.com`) are automatically authenticated using the `SLACK_BOT_TOKEN` environment variable.
-No auth headers needed in the tool call — just pass the raw `url_private` or `url_private_download` URL from Slack.
+**Slack file URLs** (`files.slack.com`) are automatically authenticated using the `SLACK_BOT_TOKEN` environment variable
+when the calling user is an admin (the token belongs to the owner's Slack workspace). No auth headers needed in the
+tool call — just pass the raw `url_private` or `url_private_download` URL from Slack. For a non-admin the download
+carries no token, so a private Slack file fails to download.
 
 For other URLs, the server makes a plain HTTP GET with no authentication. The URL must be accessible from the journal
 server's network.
@@ -3139,7 +3155,7 @@ combined into one entry. Prefer `journal_ingest_multi_page_from_url` when the im
 ### journal_update_entry_text
 
 Update an entry's `final_text` to correct OCR errors. Triggers re-chunking, re-embedding, and FTS5 rebuild. The original
-`raw_text` is preserved.
+`raw_text` is preserved. Only the caller's own entries can be updated; another user's entry returns "not found".
 
 | Parameter    | Type   | Required | Description        |
 | ------------ | ------ | -------- | ------------------ |

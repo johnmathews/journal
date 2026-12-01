@@ -346,6 +346,8 @@ Entity-reembed jobs (triggered by `PATCH /api/entities/{id}` when the descriptio
 The job recomputes the entity's stored embedding from `f"{canonical_name} {description}"` so the stage-c similarity
 match in entity extraction reflects later edits. Notification topic `notif_job_success_entity_reembed` defaults off
 (these fire on every description edit and are routine); failures still go through the global `notif_job_failed`.
+The per-entry follow-up jobs have success topics too, both default on (so existing pushes continue): `notif_job_success_entity_extraction` and
+`notif_job_success_mood_score`.
 
 `fitness_sync_strava` and `fitness_sync_garmin` jobs store the fetch and normalize summaries:
 

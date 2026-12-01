@@ -1147,6 +1147,9 @@ export interface FitnessSourceHealth {
 }
 /**
  * Corpus statistics: `asdict(journal.models.IngestionStats)`.
+ *
+ * The entry counts, averages and `last_ingestion_at` cover only the
+ * signed-in user's entries.
  */
 export interface IngestionStats {
   avg_chunks_per_entry: number
@@ -1170,7 +1173,9 @@ export interface IngestionStatsError {
   error: string
 }
 /**
- * Query counters since server start (`journal.services.stats`).
+ * Query counters since server start (`journal.services.stats`), across
+ * every user. Admins only: other users get zero counts, `started_at`
+ * null and an empty `by_type`.
  */
 export interface QueryStats {
   by_type: {
@@ -1447,7 +1452,7 @@ export interface ResolveMergeCandidateResponse {
   status: 'accepted' | 'dismissed'
 }
 /**
- * Body of `GET /api/settings/runtime`.
+ * Body of `GET /api/settings/runtime` (admins only; others get 403).
  */
 export interface RuntimeSettingsListResponse {
   settings: RuntimeSetting[]
@@ -1576,7 +1581,7 @@ export interface EntityExtractionSettings {
  * `features` block of `GET /api/settings`.
  */
 export interface FeatureSettings {
-  journal_author_name: string
+  journal_author_name?: string
   mood_scorer_model: string
   mood_scoring: boolean
   strava_enabled: boolean

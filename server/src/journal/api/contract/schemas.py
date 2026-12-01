@@ -1101,7 +1101,10 @@ class ConversationListResponse(TypedDict):
 
 @with_config(CONTRACT_CONFIG)
 class IngestionStats(TypedDict):
-    """Corpus statistics: `asdict(journal.models.IngestionStats)`."""
+    """Corpus statistics: `asdict(journal.models.IngestionStats)`.
+
+    The entry counts, averages and `last_ingestion_at` cover only the
+    signed-in user's entries."""
 
     total_entries: int
     entries_last_7d: int
@@ -1113,7 +1116,8 @@ class IngestionStats(TypedDict):
     last_ingestion_at: str | None
     total_chunks: int
     row_counts: dict[str, int]
-    """Row count per SQLite table."""
+    """Row count per SQLite table, across every user. Admins only: empty
+    for other users."""
 
 
 @with_config(CONTRACT_CONFIG)
@@ -1142,7 +1146,9 @@ class QueryTypeStats(TypedDict):
 
 @with_config(CONTRACT_CONFIG)
 class QueryStats(TypedDict):
-    """Query counters since server start (`journal.services.stats`)."""
+    """Query counters since server start (`journal.services.stats`), across
+    every user. Admins only: other users get zero counts, `started_at`
+    null and an empty `by_type`."""
 
     total_queries: int
     uptime_seconds: float
@@ -1326,7 +1332,8 @@ class FeatureSettings(TypedDict):
     mood_scoring: bool
     """The runtime `enable_mood_scoring` setting."""
     mood_scorer_model: str
-    journal_author_name: str
+    journal_author_name: NotRequired[str]
+    """The server's configured author name. Sent to admins only."""
     strava_enabled: bool
     """False hides all Strava UI (Strava is mothballed, `STRAVA_ENABLED`)."""
 
@@ -1344,13 +1351,13 @@ class ServerSettings(TypedDict):
     search: SearchSettings
     features: FeatureSettings
     runtime: list[RuntimeSetting]
-    """Empty when runtime settings are unavailable."""
+    """Empty for non-admins, and when runtime settings are unavailable."""
     pricing: list[PricingEntry]
 
 
 @with_config(CONTRACT_CONFIG)
 class RuntimeSettingsListResponse(TypedDict):
-    """Body of `GET /api/settings/runtime`."""
+    """Body of `GET /api/settings/runtime` (admins only; others get 403)."""
 
     settings: list[RuntimeSetting]
 

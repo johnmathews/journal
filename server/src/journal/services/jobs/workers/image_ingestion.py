@@ -11,6 +11,7 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Any
 
+from journal.services.ingestion.ownership import require_user_id
 from journal.services.jobs.errors import friendly_error, is_transient
 from journal.services.jobs.retry import run_with_retry
 
@@ -49,12 +50,11 @@ def run_image_ingestion(
         ]
         entry_date = params["entry_date"]
         job_user_id = params.get("user_id")
-        # Resolve the effective user once so the entry and every follow-up
-        # job (mood, entity extraction — which fires the storyline check)
-        # share one attribution. Passing the raw (possibly-None) id to the
-        # follow-ups while attributing the entry to user 1 was how the
-        # storyline extension check got silently dropped (W3).
-        resolved_user_id = job_user_id or 1
+        # The entry and every follow-up job (mood, entity extraction —
+        # which fires the storyline check) share the job's user. A job
+        # with no user fails here: it used to fall back to user 1 and
+        # write into the owner's journal (finding F15).
+        resolved_user_id = require_user_id(job_user_id, "ingest the images")
         total = len(images)
 
         def progress_callback(current: int, _total_pages: int) -> None:

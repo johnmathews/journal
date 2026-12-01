@@ -24,8 +24,8 @@ def _seed_relationship(
     Returns ``(alice_id, cafe_id, entry_id)``.
     """
     entry = repo.create_entry("2026-03-22", "photo", "Alice visited Blue Bottle.", 4)
-    alice = entity_store.create_entity("person", "Alice", "", "2026-03-22")
-    cafe = entity_store.create_entity("place", "Blue Bottle", "", "2026-03-22")
+    alice = entity_store.create_entity("person", "Alice", "", "2026-03-22", user_id=1)
+    cafe = entity_store.create_entity("place", "Blue Bottle", "", "2026-03-22", user_id=1)
     entity_store.create_relationship(
         alice.id, "visited", cafe.id, "Alice visited Blue Bottle", entry.id, 0.88, "run-1",
     )
@@ -138,7 +138,7 @@ class TestEntityMentions:
         self, repo: SQLiteEntryRepository, entity_store: SQLiteEntityStore
     ) -> tuple[int, int]:
         entry = repo.create_entry("2026-03-22", "photo", "Walked with Alice.", 3)
-        alice = entity_store.create_entity("person", "Alice", "", "2026-03-22")
+        alice = entity_store.create_entity("person", "Alice", "", "2026-03-22", user_id=1)
         entity_store.create_mention(
             entity_id=alice.id,
             entry_id=entry.id,

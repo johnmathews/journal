@@ -247,13 +247,13 @@ class TestSendTestNotification:
         self, client: TestClient, notif: MagicMock,
     ) -> None:
         notif.send_test_notification.return_value = NotificationResult(
-            sent=False, error="No Pushover credentials configured",
+            sent=False, error="Add your Pushover keys to send a test notification.",
         )
         resp = client.post("/api/notifications/test")
         assert resp.status_code == 400
         assert resp.json() == {
             "sent": False,
-            "error": "No Pushover credentials configured",
+            "error": "Add your Pushover keys to send a test notification.",
         }
 
     def test_with_credentials_returns_sent_true(

@@ -75,6 +75,7 @@ packages during the 2026-05-07/08 refactor round; references below are to the pa
   `cli/_seed_samples.py`. Subcommands as of 2026-05-09 (16 total): `ingest`, `ingest-multi`, `search`, `list`,
   `stats`, `health`, `backfill-chunks`, `rechunk`, `backfill-mood`, `eval-chunking`, `seed`, `migrate-chromadb`,
   `extract-entities`, `backfill-entity-embeddings`, `repair-entity-names`, `renormalise-entity-casing`.
+  `ingest` and `ingest-multi` take a required `--user-id` (the new entry's owner; no default).
 
 ### Service Layer
 

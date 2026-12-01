@@ -59,7 +59,7 @@ def make_ingestion(factory):
 def test_single_image_only_role_trims_tail_and_next(make_ingestion):
     ocr = _RoleOCR([f"prev tail\n{ENTRY_BEGINS}\nMy entry body\n{ENTRY_ENDS}\nnext"])
     svc = make_ingestion(ocr)
-    entry = svc.ingest_image(b"img", "image/png", "2026-01-01")
+    entry = svc.ingest_image(b"img", "image/png", "2026-01-01", user_id=1)
     assert ocr.roles == [PageRole.ONLY]
     # raw_text keeps everything (markers stripped), window isolates the body
     assert "prev tail" in entry.raw_text and "next" in entry.raw_text
@@ -79,6 +79,7 @@ def test_multi_page_roles_and_first_last_trim(make_ingestion):
     entry = svc.ingest_multi_page_entry(
         [(b"a", "image/png"), (b"b", "image/png"), (b"c", "image/png")],
         "2026-01-01",
+        user_id=1,
     )
     assert ocr.roles == [PageRole.FIRST, PageRole.MIDDLE, PageRole.LAST]
     content = entry.raw_text[entry.content_start_char:entry.content_end_char]
@@ -90,6 +91,6 @@ def test_multi_page_roles_and_first_last_trim(make_ingestion):
 def test_no_markers_leaves_window_null(make_ingestion):
     ocr = _RoleOCR(["just one clean entry"])
     svc = make_ingestion(ocr)
-    entry = svc.ingest_image(b"img", "image/png", "2026-01-01")
+    entry = svc.ingest_image(b"img", "image/png", "2026-01-01", user_id=1)
     assert entry.content_start_char is None
     assert entry.content_end_char is None

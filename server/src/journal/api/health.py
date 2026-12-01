@@ -59,6 +59,8 @@ def register_health_routes(
         *,
         fitness_user_id: int | None,
         include_stats: bool,
+        stats_user_id: int | None = None,
+        is_admin: bool = False,
     ) -> dict[str, Any]:
         """Shared payload builder for `/health` and `/api/health`.
 
@@ -77,6 +79,13 @@ def register_health_routes(
         `auth_broken_since` is per-user state and an anonymous probe
         would be able to enumerate which users have configured
         Strava/Garmin and when their auth broke (W12).
+
+        With `include_stats`, the `ingestion` block covers only
+        `stats_user_id`'s entries (F11), or every user's when it is None
+        (the admin overview). Server-wide data is for admins
+        only: a non-admin gets an empty `row_counts` (per-table counts
+        across every user) and an empty `queries` block (query counts
+        and latency across every user).
         """
         query_svc: QueryService = services["query"]
         config = services.get("config")
@@ -86,13 +95,17 @@ def register_health_routes(
 
         if include_stats:
             try:
-                ingestion = query_svc.get_ingestion_stats(now=datetime.now(UTC))
+                ingestion = query_svc.get_ingestion_stats(
+                    now=datetime.now(UTC), user_id=stats_user_id,
+                )
                 ingestion_dict: dict[str, Any] = asdict(ingestion)
+                if not is_admin:
+                    ingestion_dict["row_counts"] = {}
             except sqlite3.Error as e:
                 log.warning("GET /health — ingestion stats failed: %s", e)
                 ingestion_dict = {"error": str(e)}
 
-            if stats_collector is not None:
+            if stats_collector is not None and is_admin:
                 snap = stats_collector.snapshot()
                 queries_dict: dict[str, Any] = {
                     "total_queries": snap.total_queries,
@@ -208,7 +221,14 @@ def register_health_routes(
         """
         user = get_authenticated_user(request)
         payload = _build_health_payload(
-            services, fitness_user_id=user.user_id, include_stats=True,
+            services,
+            fitness_user_id=user.user_id,
+            include_stats=True,
+            # The admin overview is a server-wide page, so an admin's
+            # ingestion tiles count every user; everyone else sees only
+            # their own entries.
+            stats_user_id=None if user.is_admin else user.user_id,
+            is_admin=user.is_admin,
         )
         log.info(
             "GET /api/health — status=%s user_id=%d fitness_sources=%d",

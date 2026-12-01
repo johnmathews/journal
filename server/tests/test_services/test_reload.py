@@ -373,7 +373,7 @@ class TestReloadEntityCasingExceptions:
         store = services["entity_store"]
 
         # Sanity: the seeded exceptions are in effect.
-        e1 = store.create_entity("topic", "ios", "", "2026-01-01")
+        e1 = store.create_entity("topic", "ios", "", "2026-01-01", user_id=1)
         assert e1.canonical_name == "iOS"
 
         # Operator edits the file to add a new entry (and remove an old one).
@@ -385,9 +385,9 @@ class TestReloadEntityCasingExceptions:
         summary = reload_entity_casing_exceptions(services, cfg)
 
         # New exception is honoured; old one no longer applied.
-        e2 = store.create_entity("organization", "hp", "", "2026-01-01")
+        e2 = store.create_entity("organization", "hp", "", "2026-01-01", user_id=1)
         assert e2.canonical_name == "HP"
-        e3 = store.create_entity("topic", "ios", "", "2026-01-02")
+        e3 = store.create_entity("topic", "ios", "", "2026-01-02", user_id=1)
         # 'iOS' is no longer in the table — but mid-word uppercase fallback
         # only fires for input that has uppercase chars; raw 'ios' falls
         # through to plain title case.

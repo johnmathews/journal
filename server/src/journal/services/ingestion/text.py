@@ -12,6 +12,7 @@ import logging
 from typing import TYPE_CHECKING
 
 from journal.services.entry_dates import validate_entry_date
+from journal.services.ingestion.ownership import require_user_id
 
 if TYPE_CHECKING:
     from journal.models import Entry
@@ -29,7 +30,7 @@ class _TextIngestMixin:
         source_type: str = "text_entry",
         *,
         skip_mood: bool = False,
-        user_id: int = 1,
+        user_id: int,
     ) -> Entry:
         """Ingest a plain-text entry (no OCR, no transcription).
 
@@ -45,6 +46,7 @@ class _TextIngestMixin:
             skip_mood: When True, skip inline mood scoring (caller
                 will handle it separately, e.g. via an async job).
         """
+        user_id = require_user_id(user_id, "save the text entry")
         text = text.strip()
         if not text:
             raise ValueError("Text must not be empty")

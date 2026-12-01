@@ -90,9 +90,13 @@ def cmd_ingest(args, config):
         data, media_type = _convert_heic_to_jpeg(data)
 
     if ext in image_exts:
-        entry = ingestion.ingest_image(data, media_type, entry_date)
+        entry = ingestion.ingest_image(
+            data, media_type, entry_date, user_id=args.user_id,
+        )
     elif ext in audio_exts:
-        entry = ingestion.ingest_voice(data, media_type, entry_date, args.language)
+        entry = ingestion.ingest_voice(
+            data, media_type, entry_date, args.language, user_id=args.user_id,
+        )
     else:
         print(f"Error: Unsupported file type: {ext}", file=sys.stderr)
         sys.exit(1)
@@ -165,7 +169,7 @@ def cmd_ingest_multi(args, config):
         images.append((img_data, media_type))
 
     entry_date = args.date or date.today().isoformat()
-    entry = ingestion.ingest_multi_page_entry(images, entry_date)
+    entry = ingestion.ingest_multi_page_entry(images, entry_date, user_id=args.user_id)
 
     print(f"Ingested multi-page entry {entry.id} for {entry.entry_date}")
     print(f"  Pages: {len(images)}, Words: {entry.word_count}, Chunks: {entry.chunk_count}")
@@ -532,6 +536,12 @@ def main():
     p_ingest.add_argument("file", help="Path to image or audio file")
     p_ingest.add_argument("--date", help="Entry date (ISO 8601, default: today)")
     p_ingest.add_argument("--language", default="en", help="Language for voice transcription")
+    p_ingest.add_argument(
+        "--user-id",
+        type=int,
+        required=True,
+        help="Owner of the new entry (required — no default).",
+    )
 
     # ingest-multi
     p_ingest_multi = subparsers.add_parser(
@@ -539,6 +549,12 @@ def main():
     )
     p_ingest_multi.add_argument("files", nargs="+", help="Paths to image files (in page order)")
     p_ingest_multi.add_argument("--date", help="Entry date (ISO 8601, default: today)")
+    p_ingest_multi.add_argument(
+        "--user-id",
+        type=int,
+        required=True,
+        help="Owner of the new entry (required — no default).",
+    )
 
     # search
     p_search = subparsers.add_parser("search", help="Search entries semantically")
@@ -627,6 +643,15 @@ def main():
     p_backfill_mood.add_argument(
         "--end-date",
         help="Filter entries until this date (inclusive, ISO 8601)",
+    )
+    p_backfill_mood.add_argument(
+        "--user-id",
+        type=int,
+        default=None,
+        help=(
+            "Score only this user's entries (default: all users). "
+            "Required with --prune-retired, which prunes one user's scores."
+        ),
     )
 
     # eval-chunking

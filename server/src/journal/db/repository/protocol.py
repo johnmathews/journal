@@ -201,7 +201,7 @@ class EntryRepository(Protocol):
     ) -> list[int]: ...
 
     def prune_retired_mood_scores(
-        self, current_names: list[str]
+        self, current_names: list[str], *, user_id: int,
     ) -> int: ...
 
     def get_mood_trends(

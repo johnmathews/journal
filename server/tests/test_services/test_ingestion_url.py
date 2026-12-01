@@ -115,6 +115,7 @@ class TestIngestImageFromUrl:
         entry = ingestion_service.ingest_image_from_url(
             url="https://files.slack.com/image.jpg",
             date="2026-03-22",
+            user_id=1,
         )
 
         assert entry.entry_date == "2026-03-22"
@@ -132,6 +133,7 @@ class TestIngestImageFromUrl:
             url="https://example.com/photo.png",
             date="2026-03-22",
             media_type="image/png",
+            user_id=1,
         )
 
         ocr_call = mock_ocr.extract.call_args
@@ -145,6 +147,7 @@ class TestIngestImageFromUrl:
         ingestion_service.ingest_image_from_url(
             url="https://example.com/photo",
             date="2026-03-22",
+            user_id=1,
         )
 
         ocr_call = mock_ocr.extract.call_args
@@ -159,6 +162,7 @@ class TestIngestImageFromUrl:
             ingestion_service.ingest_image_from_url(
                 url="https://example.com/broken",
                 date="2026-03-22",
+                user_id=1,
             )
 
     @patch("journal.services.ingestion.url_sources.urlopen")
@@ -175,6 +179,7 @@ class TestIngestImageFromUrl:
             ingestion_service.ingest_image_from_url(
                 url="https://example.com/forbidden",
                 date="2026-03-22",
+                user_id=1,
             )
 
     @patch("journal.services.ingestion.url_sources.urlopen")
@@ -184,6 +189,7 @@ class TestIngestImageFromUrl:
         ingestion_service.ingest_image_from_url(
             url="https://example.com/page1.jpg",
             date="2026-03-22",
+            user_id=1,
         )
 
         mock_url.return_value = _mock_urlopen(b"same image data")
@@ -192,6 +198,7 @@ class TestIngestImageFromUrl:
             ingestion_service.ingest_image_from_url(
                 url="https://example.com/page1.jpg",
                 date="2026-03-23",
+                user_id=1,
             )
 
 
@@ -205,6 +212,7 @@ class TestSlackUrlAuth:
         ingestion_service_with_slack.ingest_image_from_url(
             url="https://files.slack.com/files-pri/T0X-F0X/journal.jpg",
             date="2026-03-22",
+            user_id=1,
         )
 
         req = mock_url.call_args[0][0]
@@ -219,6 +227,7 @@ class TestSlackUrlAuth:
         ingestion_service_with_slack.ingest_image_from_url(
             url="https://example.com/photo.jpg",
             date="2026-03-22",
+            user_id=1,
         )
 
         req = mock_url.call_args[0][0]
@@ -233,6 +242,7 @@ class TestSlackUrlAuth:
         ingestion_service.ingest_image_from_url(
             url="https://files.slack.com/files-pri/T0X-F0X/journal.jpg",
             date="2026-03-22",
+            user_id=1,
         )
 
         req = mock_url.call_args[0][0]
@@ -256,6 +266,7 @@ class TestSlackTokenScoping:
         ingestion_service_with_slack.ingest_image_from_url(
             url="https://evil.example/photo.jpg?x=files.slack.com",
             date="2026-03-22",
+            user_id=1,
         )
 
         req = mock_url.call_args[0][0]
@@ -270,6 +281,7 @@ class TestSlackTokenScoping:
         ingestion_service_with_slack.ingest_image_from_url(
             url="https://evil.example/files.slack.com/photo.jpg",
             date="2026-03-22",
+            user_id=1,
         )
 
         req = mock_url.call_args[0][0]
@@ -285,6 +297,7 @@ class TestSlackTokenScoping:
         ingestion_service_with_slack.ingest_image_from_url(
             url="http://files.slack.com/files-pri/T0X-F0X/journal.jpg",
             date="2026-03-22",
+            user_id=1,
         )
 
         req = mock_url.call_args[0][0]
@@ -307,6 +320,7 @@ class TestSlackTokenScoping:
         entry = ingestion_service_with_slack.ingest_image_from_url(
             url="https://files.slack.com/files-pri/T0X-F0X/journal.jpg",
             date="2026-03-22",
+            user_id=1,
         )
 
         assert entry.source_type == "photo"
@@ -348,6 +362,7 @@ class TestRedirectHandling:
             ingestion_service.ingest_image_from_url(
                 url="https://example.com/photo.jpg",
                 date="2026-03-22",
+                user_id=1,
             )
 
         # Both the original URL and the redirect target were validated.
@@ -373,6 +388,7 @@ class TestRedirectHandling:
         ingestion_service.ingest_image_from_url(
             url="https://example.com/a/photo.jpg",
             date="2026-03-22",
+            user_id=1,
         )
 
         second_req = mock_url.call_args_list[1][0][0]
@@ -397,6 +413,7 @@ class TestRedirectHandling:
             ingestion_service.ingest_image_from_url(
                 url="https://example.com/hop0",
                 date="2026-03-22",
+                user_id=1,
             )
 
         # Original request + at most 5 followed redirects.
@@ -420,6 +437,7 @@ class TestRedirectHandling:
         ingestion_service.ingest_image_from_url(
             url="https://example.com/hop0",
             date="2026-03-22",
+            user_id=1,
         )
 
         assert mock_url.call_count == 6
@@ -450,6 +468,7 @@ class TestIngestMultiPageFromUrls:
                 "https://example.com/page2.jpg",
             ],
             date="2026-04-10",
+            user_id=1,
         )
 
         assert entry.entry_date == "2026-04-10"
@@ -473,6 +492,7 @@ class TestIngestMultiPageFromUrls:
             urls=["https://example.com/p1", "https://example.com/p2.jpg"],
             date="2026-04-10",
             media_types=["image/png", None],
+            user_id=1,
         )
 
         # First call: explicit override wins.
@@ -487,6 +507,7 @@ class TestIngestMultiPageFromUrls:
         with pytest.raises(ValueError, match="At least one URL"):
             ingestion_service.ingest_multi_page_entry_from_urls(
                 urls=[], date="2026-04-10",
+                user_id=1,
             )
         mock_url.assert_not_called()
 
@@ -499,6 +520,7 @@ class TestIngestMultiPageFromUrls:
                 urls=["https://example.com/p1", "https://example.com/p2"],
                 date="2026-04-10",
                 media_types=["image/jpeg"],
+                user_id=1,
             )
         mock_url.assert_not_called()
 
@@ -511,6 +533,7 @@ class TestIngestMultiPageFromUrls:
         ingestion_service.ingest_image_from_url(
             url="https://example.com/first.jpg",
             date="2026-04-09",
+            user_id=1,
         )
 
         # Now a multi-page batch that includes the same bytes should fail
@@ -528,6 +551,7 @@ class TestIngestMultiPageFromUrls:
                     "https://example.com/p2.jpg",
                 ],
                 date="2026-04-10",
+                user_id=1,
             )
 
     @patch("journal.services.ingestion.url_sources.urlopen")
@@ -545,6 +569,7 @@ class TestIngestMultiPageFromUrls:
                 "https://files.slack.com/files-pri/T0X-F0X/p2.jpg",
             ],
             date="2026-04-10",
+            user_id=1,
         )
 
         for call in mock_url.call_args_list:
@@ -560,6 +585,7 @@ class TestIngestVoiceFromUrl:
         entry = ingestion_service.ingest_voice_from_url(
             url="https://example.com/note.mp3",
             date="2026-03-22",
+            user_id=1,
         )
 
         assert entry.entry_date == "2026-03-22"
@@ -576,6 +602,7 @@ class TestIngestVoiceFromUrl:
             url="https://example.com/note.m4a",
             date="2026-03-22",
             language="nl",
+            user_id=1,
         )
 
         mock_transcription.transcribe.assert_called_once_with(b"audio", "audio/m4a", "nl")

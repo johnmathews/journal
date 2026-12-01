@@ -37,6 +37,58 @@ def test_cli_ingest_multi_help(capsys):
     assert "--date" in captured.out
 
 
+@pytest.mark.parametrize("command", [["ingest", "page.jpg"], ["ingest-multi", "p1.jpg"]])
+def test_cli_ingest_commands_require_user_id(capsys, command):
+    """W1 (F15): an ingest from the CLI names its owner. Without
+    ``--user-id`` argparse refuses; it used to land in user 1."""
+    with pytest.raises(SystemExit) as exc_info:
+        sys.argv = ["journal", *command]
+        main()
+    assert exc_info.value.code == 2
+    assert "--user-id" in capsys.readouterr().err
+
+
+def test_cmd_ingest_passes_user_id_to_ingestion(tmp_path, capsys):
+    """``journal ingest --user-id 2`` writes the entry for user 2."""
+    from unittest.mock import MagicMock, patch
+
+    from journal.cli import cmd_ingest
+
+    page = tmp_path / "page.jpg"
+    page.write_bytes(b"jpeg bytes")
+    ingestion = MagicMock()
+    ingestion.ingest_image.return_value = MagicMock(
+        id=7, entry_date="2026-04-01", word_count=3, final_text="text",
+    )
+    with patch("journal.cli._build_services", return_value=(ingestion, None, None)):
+        cmd_ingest(
+            MagicMock(file=str(page), date="2026-04-01", language="en", user_id=2),
+            MagicMock(),
+        )
+    _args, kwargs = ingestion.ingest_image.call_args
+    assert kwargs["user_id"] == 2
+
+
+def test_cmd_ingest_multi_passes_user_id_to_ingestion(tmp_path, capsys):
+    from unittest.mock import MagicMock, patch
+
+    from journal.cli import cmd_ingest_multi
+
+    page = tmp_path / "page.jpg"
+    page.write_bytes(b"jpeg bytes")
+    ingestion = MagicMock()
+    ingestion.ingest_multi_page_entry.return_value = MagicMock(
+        id=7, entry_date="2026-04-01", word_count=3, chunk_count=1, final_text="text",
+    )
+    with patch("journal.cli._build_services", return_value=(ingestion, None, None)):
+        cmd_ingest_multi(
+            MagicMock(files=[str(page)], date="2026-04-01", user_id=2),
+            MagicMock(),
+        )
+    _args, kwargs = ingestion.ingest_multi_page_entry.call_args
+    assert kwargs["user_id"] == 2
+
+
 def test_cli_backfill_chunks_help(capsys):
     """Test that backfill-chunks subcommand shows help."""
     with pytest.raises(SystemExit) as exc_info:
@@ -210,6 +262,7 @@ notes = "notes"
                 dry_run=True,
                 start_date=None,
                 end_date=None,
+                user_id=None,
             ),
             config,
         )
@@ -217,6 +270,47 @@ notes = "notes"
     out = capsys.readouterr().out
     assert "dry-run" in out.lower() or "Dry run" in out
     assert "Scored:" in out
+
+
+def test_cmd_backfill_mood_prune_needs_a_user(tmp_path, capsys):
+    """W2 (F7): ``--prune-retired`` without ``--user-id`` stops with a
+    plain message instead of pruning every user's scores."""
+    from unittest.mock import MagicMock, patch
+
+    from journal.cli import cmd_backfill_mood
+    from journal.config import Config
+
+    dims_path = tmp_path / "dims.toml"
+    dims_path.write_text(
+        '[[dimension]]\nname = "joy_sadness"\npositive_pole = "joy"\n'
+        'negative_pole = "sadness"\nscale_type = "bipolar"\nnotes = "n"\n'
+    )
+    config = Config(
+        db_path=tmp_path / "prune_cli.db",
+        anthropic_api_key="a" * 40,
+        mood_dimensions_path=dims_path,
+    )
+    with (
+        patch("journal.providers.mood_scorer.AnthropicMoodScorer"),
+        pytest.raises(SystemExit) as exc_info,
+    ):
+        cmd_backfill_mood(
+            MagicMock(
+                force=False, prune_retired=True, dry_run=True,
+                start_date=None, end_date=None, user_id=None,
+            ),
+            config,
+        )
+    assert exc_info.value.code == 1
+    assert "Couldn't prune retired mood scores" in capsys.readouterr().err
+
+
+def test_cli_backfill_mood_accepts_user_id(capsys):
+    with pytest.raises(SystemExit) as exc_info:
+        sys.argv = ["journal", "backfill-mood", "--help"]
+        main()
+    assert exc_info.value.code == 0
+    assert "--user-id" in capsys.readouterr().out
 
 
 def test_cmd_repair_entity_names_dry_run_proposes_fix(tmp_path, capsys):
@@ -595,9 +689,9 @@ def test_cmd_backfill_entity_embeddings_dry_run(tmp_path, capsys):
     conn = factory.get()
     store = SQLiteEntityStore(factory)
     # Two with descriptions, one without — only the two should count.
-    store.create_entity("person", "Sarah", "my mother", "2026-01-01")
-    store.create_entity("place", "Vienna", "city in Austria", "2026-01-01")
-    store.create_entity("person", "Ghost", "", "2026-01-01")
+    store.create_entity("person", "Sarah", "my mother", "2026-01-01", user_id=1)
+    store.create_entity("place", "Vienna", "city in Austria", "2026-01-01", user_id=1)
+    store.create_entity("person", "Ghost", "", "2026-01-01", user_id=1)
     conn.close()
 
     config = Config(db_path=db_path, openai_api_key="sk-test")
@@ -634,9 +728,9 @@ def test_cmd_backfill_entity_embeddings_writes_embeddings(
     run_migrations(factory.get())
     conn = factory.get()
     store = SQLiteEntityStore(factory)
-    sarah = store.create_entity("person", "Sarah", "my mother", "2026-01-01")
-    vienna = store.create_entity("place", "Vienna", "city", "2026-01-01")
-    store.create_entity("person", "Ghost", "", "2026-01-01")
+    sarah = store.create_entity("person", "Sarah", "my mother", "2026-01-01", user_id=1)
+    vienna = store.create_entity("place", "Vienna", "city", "2026-01-01", user_id=1)
+    store.create_entity("person", "Ghost", "", "2026-01-01", user_id=1)
     conn.close()
 
     config = Config(db_path=db_path, openai_api_key="sk-test")
@@ -723,8 +817,8 @@ def test_cmd_backfill_entity_embeddings_continues_on_per_row_failure(
     run_migrations(factory.get())
     conn = factory.get()
     store = SQLiteEntityStore(factory)
-    store.create_entity("person", "Sarah", "first", "2026-01-01")
-    store.create_entity("person", "Bob",   "second", "2026-01-01")
+    store.create_entity("person", "Sarah", "first", "2026-01-01", user_id=1)
+    store.create_entity("person", "Bob",   "second", "2026-01-01", user_id=1)
     conn.close()
 
     config = Config(db_path=db_path, openai_api_key="sk-test")
@@ -752,7 +846,7 @@ def _make_storyline(
     from journal.entitystore.store import SQLiteEntityStore
 
     entity_store = SQLiteEntityStore(factory)
-    entity = entity_store.create_entity("place", anchor, "anchor", "2026-01-01")
+    entity = entity_store.create_entity("place", anchor, "anchor", "2026-01-01", user_id=1)
     storyline_repo = SQLiteStorylineRepository(factory)
     return storyline_repo.create_storyline(user_id, [entity.id], name)
 

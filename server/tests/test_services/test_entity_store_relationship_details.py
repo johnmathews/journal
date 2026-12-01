@@ -20,8 +20,8 @@ def test_details_join_names_types_and_entry_date(factory: ConnectionFactory) -> 
     repo = SQLiteEntryRepository(factory)
     store = SQLiteEntityStore(factory)
     entry = repo.create_entry("2026-03-22", "photo", "Atlas visited Vienna.", 3)
-    atlas = store.create_entity("person", "Atlas", "", "2026-03-22")
-    vienna = store.create_entity("place", "Vienna", "", "2026-03-22")
+    atlas = store.create_entity("person", "Atlas", "", "2026-03-22", user_id=1)
+    vienna = store.create_entity("place", "Vienna", "", "2026-03-22", user_id=1)
     rel = store.create_relationship(
         atlas.id, "visited", vienna.id, "Atlas visited Vienna", entry.id, 0.9, "run-1",
     )
@@ -60,7 +60,7 @@ def test_a_self_relationship_is_both_outgoing_and_incoming(
     repo = SQLiteEntryRepository(factory)
     store = SQLiteEntityStore(factory)
     entry = repo.create_entry("2026-03-22", "photo", "Atlas met Atlas.", 3)
-    atlas = store.create_entity("person", "Atlas", "", "2026-03-22")
+    atlas = store.create_entity("person", "Atlas", "", "2026-03-22", user_id=1)
     store.create_relationship(atlas.id, "met", atlas.id, "q", entry.id, 0.5, "run-1")
 
     outgoing, incoming = store.get_relationship_details_for_entity(atlas.id, user_id=1)

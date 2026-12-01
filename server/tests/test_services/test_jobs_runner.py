@@ -1053,7 +1053,7 @@ class TestImageIngestionProgress:
         runner = runner_factory(ingestion=ingestion)
 
         images = [(b"img1", "image/jpeg", "page1.jpg")]
-        job = runner.submit_image_ingestion(images, "2026-04-13")
+        job = runner.submit_image_ingestion(images, "2026-04-13", user_id=1)
         runner.shutdown(wait=True, cancel_futures=False)
 
         final = jobs_repo.get(job.id)
@@ -1073,7 +1073,7 @@ class TestImageIngestionProgress:
             (b"img2", "image/jpeg", "page2.jpg"),
             (b"img3", "image/jpeg", "page3.jpg"),
         ]
-        job = runner.submit_image_ingestion(images, "2026-04-13")
+        job = runner.submit_image_ingestion(images, "2026-04-13", user_id=1)
         runner.shutdown(wait=True, cancel_futures=False)
 
         final = jobs_repo.get(job.id)
@@ -1110,7 +1110,7 @@ class TestImageIngestionProgress:
             (b"img1", "image/jpeg", "page1.jpg"),
             (b"img2", "image/jpeg", "page2.jpg"),
         ]
-        job = runner.submit_image_ingestion(images, "2026-04-13")
+        job = runner.submit_image_ingestion(images, "2026-04-13", user_id=1)
         runner.shutdown(wait=True, cancel_futures=False)
 
         # Every update should have current <= total
@@ -1296,15 +1296,13 @@ class TestImageIngestionSingleEntryContract:
         assert mood_jobs[0].params["entry_id"] == entry.id
         assert entity_jobs[0].params["entry_id"] == entry.id
 
-    def test_image_ingest_without_user_propagates_default_user(
+    def test_image_ingest_without_user_fails(
         self, jobs_repo, threadsafe_factory
     ) -> None:
-        """W3: when the ingest job carries no user_id, the entry is
-        attributed to user 1 (``job_user_id or 1``) and the follow-up
-        jobs must be queued for user 1 too — not None. A None user_id on
-        the entity-extraction job would make the storyline extension
-        trigger silently skip, since it scopes to a user's storylines."""
-        runner, _, _ = self._make_runner(
+        """W1 (F15): an ingest job with no user_id fails with a clear
+        message. It used to fall back to user 1 (``job_user_id or 1``),
+        writing a stranger's page into the owner's journal."""
+        runner, repo, _ = self._make_runner(
             jobs_repo, threadsafe_factory,
             ocr_text="3 June 2026\n\nEntry body.",
         )
@@ -1314,13 +1312,15 @@ class TestImageIngestionSingleEntryContract:
         _wait_terminal(jobs_repo, parent.id)
         runner.shutdown(wait=True, cancel_futures=False)
 
+        final = jobs_repo.get(parent.id)
+        assert final is not None
+        assert final.status == "failed"
+        assert final.error_message.startswith("Couldn't ingest the images: no user")
+        assert repo.list_entries(limit=10) == []
         entity_jobs, _ = jobs_repo.list_jobs(job_type="entity_extraction")
         mood_jobs, _ = jobs_repo.list_jobs(job_type="mood_score_entry")
-        assert len(entity_jobs) == 1
-        assert entity_jobs[0].user_id == 1
-        assert entity_jobs[0].params.get("user_id") == 1
-        assert len(mood_jobs) == 1
-        assert mood_jobs[0].user_id == 1
+        assert entity_jobs == []
+        assert mood_jobs == []
 
     def test_single_image_sends_one_combined_notification(
         self, jobs_repo, threadsafe_factory
@@ -1360,7 +1360,7 @@ class TestAudioIngestion:
         runner = runner_factory(ingestion=ingestion)
 
         recordings = [(b"audio1", "audio/webm", "rec1.webm")]
-        job = runner.submit_audio_ingestion(recordings, "2026-04-14")
+        job = runner.submit_audio_ingestion(recordings, "2026-04-14", user_id=1)
         runner.shutdown(wait=True, cancel_futures=False)
 
         final = jobs_repo.get(job.id)
@@ -1382,7 +1382,7 @@ class TestAudioIngestion:
             (b"audio1", "audio/webm", "rec1.webm"),
             (b"audio2", "audio/webm", "rec2.webm"),
         ]
-        job = runner.submit_audio_ingestion(recordings, "2026-04-14")
+        job = runner.submit_audio_ingestion(recordings, "2026-04-14", user_id=1)
         runner.shutdown(wait=True, cancel_futures=False)
 
         final = jobs_repo.get(job.id)
@@ -1394,7 +1394,7 @@ class TestAudioIngestion:
     def test_empty_recordings_raises(self, runner_factory):
         runner = runner_factory()
         with pytest.raises(ValueError, match="At least one"):
-            runner.submit_audio_ingestion([], "2026-04-14")
+            runner.submit_audio_ingestion([], "2026-04-14", user_id=1)
         runner.shutdown()
 
     def test_job_type_is_ingest_audio(self, runner_factory, jobs_repo):
@@ -1402,7 +1402,7 @@ class TestAudioIngestion:
         runner = runner_factory(ingestion=ingestion)
 
         recordings = [(b"audio1", "audio/webm", "rec.webm")]
-        job = runner.submit_audio_ingestion(recordings, "2026-04-14")
+        job = runner.submit_audio_ingestion(recordings, "2026-04-14", user_id=1)
         assert job.type == "ingest_audio"
         runner.shutdown(wait=True, cancel_futures=False)
 
@@ -1414,16 +1414,34 @@ class TestAudioIngestion:
             (b"a1", "audio/webm", "r1.webm"),
             (b"a2", "audio/mp3", "r2.mp3"),
         ]
-        job = runner.submit_audio_ingestion(recordings, "2026-04-14")
+        job = runner.submit_audio_ingestion(recordings, "2026-04-14", user_id=1)
         assert job.params["recording_count"] == 2
         runner.shutdown(wait=True, cancel_futures=False)
+
+    def test_audio_ingest_without_user_fails(self, runner_factory, jobs_repo):
+        """W1 (F15): no user, no entry — the job fails instead of
+        writing the recording into user 1's journal."""
+        ingestion = FakeIngestionService()
+        runner = runner_factory(ingestion=ingestion)
+
+        recordings = [(b"audio1", "audio/webm", "rec1.webm")]
+        job = runner.submit_audio_ingestion(recordings, "2026-04-14")  # no user_id
+        runner.shutdown(wait=True, cancel_futures=False)
+
+        final = jobs_repo.get(job.id)
+        assert final is not None
+        assert final.status == "failed"
+        assert final.error_message.startswith(
+            "Couldn't ingest the recordings: no user",
+        )
+        assert ingestion.multi_voice_calls == []
 
     def test_no_ingestion_service_fails(self, runner_factory, jobs_repo):
         # No ingestion= kwarg → JobRunner gets ingestion_service=None.
         runner = runner_factory()
 
         recordings = [(b"audio1", "audio/webm", "rec.webm")]
-        job = runner.submit_audio_ingestion(recordings, "2026-04-14")
+        job = runner.submit_audio_ingestion(recordings, "2026-04-14", user_id=1)
         runner.shutdown(wait=True, cancel_futures=False)
 
         final = jobs_repo.get(job.id)
@@ -1442,7 +1460,7 @@ class TestReprocessEmbeddings:
         ingestion = FakeIngestionService()
         runner = runner_factory(ingestion=ingestion)
 
-        job = runner.submit_reprocess_embeddings(42)
+        job = runner.submit_reprocess_embeddings(42, user_id=1)
         runner.shutdown(wait=True, cancel_futures=False)
 
         final = jobs_repo.get(job.id)
@@ -1452,6 +1470,23 @@ class TestReprocessEmbeddings:
         assert final.progress_total == 1
         assert final.result == {"entry_id": 42, "chunk_count": 5}
         assert ingestion.reprocess_calls == [(42, 1)]
+
+    def test_reprocess_without_user_fails(self, runner_factory, jobs_repo):
+        """W1 (F15): a re-embed job with no user fails rather than
+        tagging the entry's fresh vectors as user 1's."""
+        ingestion = FakeIngestionService()
+        runner = runner_factory(ingestion=ingestion)
+
+        job = runner.submit_reprocess_embeddings(42)  # no user_id
+        runner.shutdown(wait=True, cancel_futures=False)
+
+        final = jobs_repo.get(job.id)
+        assert final is not None
+        assert final.status == "failed"
+        assert final.error_message.startswith(
+            "Couldn't re-embed the entry: no user",
+        )
+        assert ingestion.reprocess_calls == []
 
     def test_reprocess_forwards_user_id(
         self, runner_factory, jobs_repo, threadsafe_factory,
@@ -1481,7 +1516,7 @@ class TestReprocessEmbeddings:
         # No ingestion= kwarg → JobRunner gets ingestion_service=None.
         runner = runner_factory()
 
-        job = runner.submit_reprocess_embeddings(1)
+        job = runner.submit_reprocess_embeddings(1, user_id=1)
         runner.shutdown(wait=True, cancel_futures=False)
 
         final = jobs_repo.get(job.id)

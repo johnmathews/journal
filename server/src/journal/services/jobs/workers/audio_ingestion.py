@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Any
 
+from journal.services.ingestion.ownership import require_user_id
 from journal.services.jobs.errors import friendly_error, is_transient
 from journal.services.jobs.retry import run_with_retry
 
@@ -40,10 +41,10 @@ def run_audio_ingestion(
         ]
         entry_date = params["entry_date"]
         job_user_id = params.get("user_id")
-        # Resolve the effective user once so the entry and every follow-up
-        # (mood, entity extraction → storyline check) share one attribution
-        # and the storyline trigger is never silently dropped (W3).
-        resolved_user_id = job_user_id or 1
+        # The entry and every follow-up (mood, entity extraction →
+        # storyline check) share the job's user. A job with no user fails
+        # here instead of writing into user 1's journal (finding F15).
+        resolved_user_id = require_user_id(job_user_id, "ingest the recordings")
         total = len(recordings)
 
         def progress_callback(current: int, _total_recs: int) -> None:

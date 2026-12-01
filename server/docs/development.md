@@ -257,7 +257,8 @@ still show stale values until you reload.
 
 Unlike `backfill-chunks`, which only updates the `chunk_count` column, `rechunk` deletes each entry's existing vectors
 from ChromaDB and regenerates them using the currently-configured strategy. Use this when you've changed
-`CHUNKING_STRATEGY` or any semantic chunker parameter and want the stored chunks to match.
+`CHUNKING_STRATEGY` or any semantic chunker parameter and want the stored chunks to match. It covers every user's
+entries; each entry's new vectors keep that entry's owner in their `user_id` metadata.
 
 ```bash
 # Re-chunk every entry using the current config.
