@@ -1,12 +1,12 @@
 # Mood Scoring
 
-Per-entry emotional scoring against a user-configurable set of facets. On by default. Opt out explicitly via
+Per-entry emotional scoring against one set of facets, configured by the operator and shared by every user. On by default. Opt out explicitly via
 `JOURNAL_ENABLE_MOOD_SCORING=false` at startup, or toggle at runtime from the webapp's Settings page without restarting
 the server.
 
 The pipeline sits at the tail of `IngestionService._process_text`: after chunks + embeddings are persisted, the
 `MoodScoringService` is called with the entry's final text and the currently-loaded dimensions. The scorer (default:
-Claude Sonnet 4.5 via the Anthropic Messages tool-use API) returns one score per facet; the service writes them to the
+Claude Sonnet 4.6, `claude-sonnet-4-6`, via the Anthropic Messages tool-use API) returns one score per facet; the service writes them to the
 `mood_scores` table via `replace_mood_scores`. Scoring failures are logged but never propagate back into ingestion — an
 entry is always saved even if scoring fails.
 
@@ -158,15 +158,14 @@ usage: journal backfill-mood [--force] [--prune-retired] [--dry-run]
 - `--force` — rescore every entry, not just those missing a currently-configured dimension. Used after editing a facet's
   `notes` / labels.
 - `--prune-retired` — delete one user's `mood_scores` rows whose `dimension` is not in the current config. Off by
-  default. Needs `--user-id`: facet names belong to a user, so an all-users prune would delete scores other users
-  still use. Other users' scores are never touched.
+  default. Needs `--user-id`, so one prune touches one account. Other users' scores are never touched.
 - `--dry-run` — count what would be scored / pruned without making any LLM calls or DB writes. Combined with
   `--prune-retired`, it reports how many rows would be deleted.
 - `--start-date` / `--end-date` — inclusive ISO-8601 window (optional).
 - `--user-id` — score only this user's entries (default: every user's). Required with `--prune-retired`.
 
-Dry-run is safe to use on a large corpus; the real run prints a per-run cost estimate based on public Sonnet 4.5
-pricing so you can decide whether to proceed.
+Dry-run is safe to use on a large corpus; the real run prints a per-run cost estimate based on public Sonnet pricing
+(4.5 and 4.6 cost the same) so you can decide whether to proceed.
 
 ## Cost
 

@@ -121,7 +121,7 @@ spellings. They are read on every call; no restart or reload is needed. See `doc
 
 | Variable                        | Default          | Description                                                                                                                          |
 | ------------------------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `OCR_CONTEXT_DIR`               |                  | Default `--dir` for `journal context import` (one-off copy of `*.md` files into an account). Not read at runtime.                    |
+| `OCR_CONTEXT_DIR`               |                  | Default `--dir` for `journal context import` (one-off copy of `*.md` files into an account). At startup the server only logs a warning when the directory holds `*.md` files and no account has context files yet. |
 | `OCR_CONTEXT_CACHE_TTL`         | `1h`             | Anthropic cache TTL for the OCR system block (`5m` or `1h`).                                                                         |
 | `TRANSCRIPTION_CONTEXT_ENABLED` | `true`           | Wire the glossary into the active transcription provider. OpenAI adapters get the stripped, ~200-token-capped text via the `prompt` parameter; the Gemini adapter gets the full glossary as a system instruction. Set to `false` for OCR priming without transcription priming. Applies per call, so a runtime change takes effect on the next voice note. |
 

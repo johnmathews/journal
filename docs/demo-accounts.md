@@ -47,7 +47,7 @@ same mood scoring, entity extraction and storyline checks as one typed into the 
    the webapp's refreshing page relies on. The cycle waits up to 120 s for requests already running.
 2. **Quiesce.** Wait for the account's queued and running jobs.
 3. **Restore** last night's snapshot (`services/demo/snapshot.py`): every row of the account's journal tables, with
-   its original ids, in one SQLite transaction, then its chunk vectors in ChromaDB. The search cache is cleared.
+   its original ids, in one SQLite transaction, then its chunk vectors in ChromaDB.
 4. **Seed the glossary.** The account's context files are made identical to the seeds
    (`server/src/journal/demo/seeds/<corpus>/context/`).
 5. **Publish** every due entry not in the account's `demo_feed_ledger`, oldest first, at most one a minute, waiting for
@@ -55,7 +55,8 @@ same mood scoring, entity extraction and storyline checks as one typed into the 
    queued jobs) gets them queued again.
 6. **Seed storylines.** Each seed storyline (`seeds/<corpus>/storylines.json`) the account lacks is created on the
    entities its anchor names match, and bootstrapped once.
-7. **Snapshot and reopen.** The new snapshot replaces the old, which is kept as `.prev`.
+7. **Snapshot and reopen.** The new snapshot replaces the old, which is kept as `.prev`. When the cycle restored or
+   published anything, the search cache is cleared just before the account reopens.
 
 A normal night publishes one entry and takes a few minutes. The first cycle has no snapshot, so step 5 is the backfill:
 about 335 entries for Pepys and 265 for Dorothy as of December 2026 (one more a day), at most one a minute, so about
@@ -108,7 +109,7 @@ mail reaches anyone. `DEMO_FEED_ENABLED` lives in the infra repo's compose templ
 
 ## 5. Credentials
 
-The two logins are meant to be shared. Invitees still need a Cloudflare Access invitation to reach the instance.
-Because a demo account can never be locked out by wrong passwords, its password is the only thing between a visitor
+The two logins are meant to be shared. Public access to the demo is not set up yet: how visitors reach it is being
+decided after a security review. Because a demo account can never be locked out by wrong passwords, its password is the only thing between a visitor
 and the account. That is acceptable because the account holds nothing but public-domain text and resets every night.
 An account can never be both admin and demo (migration 0039's triggers).

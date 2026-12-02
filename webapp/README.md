@@ -186,6 +186,9 @@ See [../docs/api-contract.md](../docs/api-contract.md) for the API contract: the
 
 See [docs/deployment.md](docs/deployment.md) for Docker, nginx, and production deployment.
 
+See [../docs/demo-accounts.md](../docs/demo-accounts.md) for the shared demo accounts; the webapp's demo mode is in
+[docs/auth.md](docs/auth.md#demo-accounts).
+
 Commit SHAs and PR numbers dated before 2026-11-11 refer to the archived repos `johnmathews/journal-server` and `johnmathews/journal-webapp`.
 
 ## Docker (production)
