@@ -507,7 +507,7 @@ operational runbooks, see [`fitness-pipeline.md`](fitness-pipeline.md) and
   daily-cadence pipeline sits well inside that envelope; no rate-limit cliff hit
   during the W13 backfill of 80 activities.
 - **Reliability:** Strava's API is stable; OAuth shape has not shifted in years.
-  The library (`stravalib==2.4`, last updated 2026-01-23) is actively maintained.
+  The library (`stravalib`, pinned `~=2.6`) is actively maintained.
 - **API agreement note:** Strava's third-party app agreement (Nov 2024 update)
   restricts data display to the user's own data and prohibits AI/ML training on
   the data. Compliant for the single-user personal pipeline; flag if scope
@@ -670,18 +670,7 @@ Not every task needs a frontier model:
 
 ## Provider SDK Versions
 
-Current dependencies from `pyproject.toml`:
-
-```
-anthropic>=0.87,<1          # OCR (dual-pass primary), entity extraction, mood scoring
-google-genai>=1,<2          # OCR (dual-pass secondary), alt transcription
-openai>=2.29,<3             # Transcription, embeddings
-chromadb-client>=1.5,<2     # Vector store
-mcp[cli]>=1.26,<2           # MCP server framework
-tiktoken>=0.9,<1            # Token counting (cl100k_base)
-stravalib~=2.2              # Strava activity ingestion (OAuth + rate limiting)
-garminconnect==0.3.3        # Garmin Connect (exact pin per reliability research)
-```
+The pins, and why each sits where it does, are in [Provider SDK pins](#provider-sdk-pins). `server/pyproject.toml` is the source of truth.
 
 ---
 

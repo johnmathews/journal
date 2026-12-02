@@ -111,7 +111,7 @@ Garmin Connect dict payloads via `garminconnect`). Token refresh and
 auth-state mutation flow back through `persist_tokens` callbacks. The
 provider layer is the only place that knows about upstream schemas.
 
-Pinned dependencies: `stravalib==2.4` (semver-loose pin), `garminconnect`
+Pinned dependencies: `stravalib~=2.6` (compatible-release pin), `garminconnect`
 exact-pinned (per W2 reliability research). `garth` (Garmin's transitive auth
 library) follows `garminconnect`'s pin — never pinned separately.
 

@@ -27,3 +27,20 @@ Actions majors landed earlier in #83 (`webapp/journal/261202-dependency-backlog-
 - **mcp 2** (#13): the v2 SDK renames FastMCP and rebuilds the server that carries all 112 REST routes. It is a
   migration, tracked in #84. 1.x still gets security fixes.
 - **TypeScript 7** (#15): vue-tsc 3.3.14 can't load it, and typescript-eslint supports TypeScript below 6.1 only.
+
+## After the merge (same session)
+
+- Confirmed: `main` CI green for #85. Prod `journal-server` runs aadb415 with anthropic 2.16.0, openai 3.62.2,
+  google-genai 3.0.0 and mcp 1.30.0, and started without errors. `journal-webapp` serves the new bundle.
+- Confirmed: with the production key, `/v1/models` accepts `Authorization: Bearer` with
+  `anthropic-version: 2026-10-21` (200), and rejects a bogus version (400) and a bogus key (401). A real Messages call
+  was not possible at the time, so the 2026-10-21 request-body rules rest on the code review only.
+- Confirmed: GitHub marked alerts #25 and #28 to #31 fixed about an hour after #83 landed.
+- The wrap-up docs audit found four stale version claims: an old "Provider SDK Versions" block in
+  `external-services.md`, two `stravalib==2.4` mentions, and the transient-error list in
+  `transcription-providers.md`. A follow-up docs PR fixes them.
+
+## What is deliberately not done
+
+- Moving the Gemini adapters from `v1beta` to `v1`: it needs a live check of structured output first.
+- The mcp 2 migration (#84) and TypeScript 7 (see "Not taken" above).
