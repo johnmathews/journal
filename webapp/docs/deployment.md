@@ -29,6 +29,8 @@ The `nginx.conf` handles these concerns:
     burst of 5, across those paths together. Other methods there, such as `GET /api/auth/me`, are not counted.
   - `api`: every `/api/` request, 20 a second with a burst of 100, wide enough for a page load's parallel requests
     and the jobs page's polling.
+  - `search`: `GET /api/search`, 10 a minute with a burst of 10. Each query costs an embedding and a reranker call,
+    and it is the one paid call a demo account can make. The webapp searches on submit, sort change and paging only.
   - The server keeps its own limit on the four anonymous auth POSTs
     ([`server/docs/auth.md`](../../server/docs/auth.md)); nginx's applies first.
 - **Security headers** on every response: `X-Frame-Options: DENY`, `Content-Security-Policy: frame-ancestors 'none'`,
