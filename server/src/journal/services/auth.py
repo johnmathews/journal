@@ -3,6 +3,8 @@
 import hashlib
 import logging
 import secrets
+import threading
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 
 from argon2 import PasswordHasher
@@ -11,6 +13,7 @@ from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 
 from journal.db.user_repository import UserRepository
 from journal.models import ApiKeyInfo, User
+from journal.services.password_policy import password_problem
 
 log = logging.getLogger(__name__)
 
@@ -20,6 +23,12 @@ _MAX_FAILED_ATTEMPTS = 5
 _LOCKOUT_MINUTES = 15
 # The one message login gives for every failure (F21).
 _INVALID_CREDENTIALS = "Invalid email or password"
+
+#: Cookie holding a browser's signed device token for the login route (W23).
+LOGIN_DEVICE_COOKIE = "login_device"
+#: How long a device token is honoured, and the cookie's Max-Age.
+LOGIN_DEVICE_MAX_AGE_S = 365 * 24 * 60 * 60
+_DEVICE_TOKEN_SALT = "login-device"
 
 
 class AuthService:
@@ -35,12 +44,19 @@ class AuthService:
         user_repo: UserRepository,
         secret_key: str,
         session_expiry_days: int = 7,
+        clock: Callable[[], datetime] | None = None,
     ) -> None:
         self._repo = user_repo
         self._ph = PasswordHasher()
         self._serializer = URLSafeTimedSerializer(secret_key)
         self._session_expiry_days = session_expiry_days
         self._dummy_hash: str | None = None
+        self._clock = clock or (lambda: datetime.now(UTC))
+        # Failures per known device: (user_id, device nonce) -> (count, locked_until).
+        # In memory on purpose: a restart only forgives a few failures, and only
+        # holders of a signed token can add entries.
+        self._device_failures: dict[tuple[int, str], tuple[int, datetime | None]] = {}
+        self._device_lock = threading.Lock()
 
     # ── Password hashing ────────────────────────────────────────────────
 
@@ -82,7 +98,9 @@ class AuthService:
 
     # ── Authentication ──────────────────────────────────────────────────
 
-    def authenticate(self, email: str, password: str) -> User:
+    def authenticate(
+        self, email: str, password: str, *, device_token: str | None = None
+    ) -> User:
         """Verify email + password and return the authenticated user.
 
         Raises ``ValueError("Invalid email or password")`` on every failure:
@@ -90,10 +108,20 @@ class AuthService:
         message for all of them keeps login from revealing which emails exist
         (F21); the real reason goes to the log.
 
-        Five wrong passwords lock a normal account for 15 minutes. A demo
-        account is never locked: many visitors share its login, so a lockout
-        would let one of them shut out everyone else (F3). Rate limiting
-        still applies per client.
+        Lockout (W23) has two kinds of client:
+
+        - A **known device** presents ``device_token``, a signed token this
+          service issued to that browser after a successful login to this
+          account (:meth:`issue_device_token`). Its failures count on their
+          own: five lock that device out for 15 minutes, nobody else.
+        - Every **other** client shares the account's counter in the
+          database: five failures lock all unknown clients out for 15
+          minutes. That keeps guessing bounded however many addresses an
+          attacker uses, and it can never lock out a known device.
+
+        A demo account is never locked: many visitors share its login, so a
+        lockout would let one of them shut out everyone else (F3). Rate
+        limiting still applies per client.
         """
         invalid = ValueError(_INVALID_CREDENTIALS)
         user = self._repo.get_user_by_email(email)
@@ -101,10 +129,22 @@ class AuthService:
             self._equalise_timing(password)
             raise invalid
 
-        if not user.is_demo:
+        device = None if user.is_demo else self._device_key(user.id, device_token)
+
+        if device is not None:
+            locked_until = self._device_locked_until(device)
+            if locked_until is not None:
+                log.info(
+                    "Login refused for user %d on a known device: locked until %s",
+                    user.id,
+                    locked_until.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                )
+                self._equalise_timing(password)
+                raise invalid
+        elif not user.is_demo:
             locked_until = self._repo.get_lock_status(user.id)
             if locked_until:
-                now = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+                now = self._clock().strftime("%Y-%m-%dT%H:%M:%SZ")
                 if locked_until > now:
                     log.info("Login refused for user %d: locked until %s", user.id, locked_until)
                     self._equalise_timing(password)
@@ -124,15 +164,95 @@ class AuthService:
             raise invalid
 
         if not self.verify_password(stored_hash, password):
-            if not user.is_demo:
+            if device is not None:
+                self._record_device_failure(device)
+            elif not user.is_demo:
                 self._repo.increment_failed_logins(user.id)
                 self._maybe_lock_after_failure(user.id)
             raise invalid
 
-        # Success — reset any accumulated failures
-        self._repo.reset_failed_logins(user.id)
+        # Success — reset the failures of the client that just succeeded. A
+        # known device leaves the unknown clients' counter alone, so logging
+        # in during an attack does not hand the attacker fresh guesses.
+        if device is not None:
+            with self._device_lock:
+                self._device_failures.pop(device, None)
+        else:
+            self._repo.reset_failed_logins(user.id)
         log.info("User %d (%s) authenticated successfully", user.id, user.email)
+
+        # Passwords set before the policy existed (W6) are re-checked when
+        # used. The reason is logged, never the password.
+        if not user.is_demo:
+            problem = password_problem(
+                password, email=user.email, display_name=user.display_name
+            )
+            if problem:
+                log.warning(
+                    "User %d's password fails the password policy (%s); "
+                    "ask them to change it",
+                    user.id,
+                    problem,
+                )
         return user
+
+    # ── Known devices (W23) ─────────────────────────────────────────────
+
+    def issue_device_token(self, user_id: int) -> str:
+        """A signed token naming this browser as a known device of ``user_id``.
+
+        The login route sets it as the ``login_device`` cookie after every
+        successful login, so the token renews itself while the browser is used.
+        """
+        return self._serializer.dumps(
+            {"u": user_id, "d": secrets.token_urlsafe(12)}, salt=_DEVICE_TOKEN_SALT
+        )
+
+    def _device_key(self, user_id: int, token: str | None) -> tuple[int, str] | None:
+        """``(user_id, nonce)`` for a valid token issued to this user, else None."""
+        if not token:
+            return None
+        try:
+            data = self._serializer.loads(
+                token, salt=_DEVICE_TOKEN_SALT, max_age=LOGIN_DEVICE_MAX_AGE_S
+            )
+        except (BadSignature, SignatureExpired):
+            return None
+        if not isinstance(data, dict) or data.get("u") != user_id:
+            return None
+        nonce = data.get("d")
+        if not isinstance(nonce, str) or not nonce:
+            return None
+        return (user_id, nonce)
+
+    def _device_locked_until(self, device: tuple[int, str]) -> datetime | None:
+        now = self._clock()
+        with self._device_lock:
+            entry = self._device_failures.get(device)
+            if entry is None:
+                return None
+            _count, locked_until = entry
+            if locked_until is None:
+                return None
+            if locked_until > now:
+                return locked_until
+            # Lock expired: start counting again.
+            del self._device_failures[device]
+            return None
+
+    def _record_device_failure(self, device: tuple[int, str]) -> None:
+        with self._device_lock:
+            count, _ = self._device_failures.get(device, (0, None))
+            count += 1
+            locked_until = None
+            if count >= _MAX_FAILED_ATTEMPTS:
+                locked_until = self._clock() + timedelta(minutes=_LOCKOUT_MINUTES)
+                log.warning(
+                    "Locked a known device of user %d until %s",
+                    device[0],
+                    locked_until.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                )
+            self._device_failures[device] = (count, locked_until)
 
     def _maybe_lock_after_failure(self, user_id: int) -> None:
         """Lock the account if failed attempts have reached the threshold.
@@ -145,7 +265,7 @@ class AuthService:
         conditional UPDATE that only sets ``locked_until`` when the
         counter >= threshold.
         """
-        lock_until = datetime.now(UTC) + timedelta(minutes=_LOCKOUT_MINUTES)
+        lock_until = self._clock() + timedelta(minutes=_LOCKOUT_MINUTES)
         lock_until_str = lock_until.strftime("%Y-%m-%dT%H:%M:%SZ")
         self._repo.lock_user(user_id, lock_until_str)
 
