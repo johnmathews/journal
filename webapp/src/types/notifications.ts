@@ -12,7 +12,4 @@ export type {
 } from './generated/api'
 
 export type PushoverValidationStatus =
-  | 'unchecked'
-  | 'validating'
-  | 'valid'
-  | 'invalid'
+  'unchecked' | 'validating' | 'valid' | 'invalid'

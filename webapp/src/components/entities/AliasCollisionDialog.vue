@@ -83,8 +83,9 @@ async function confirmMerge(): Promise<void> {
         Do you want to merge
         <strong>{{ currentEntityName }}</strong>
         into it? The combined entity will keep the name
-        <strong v-if="collision">{{ collision.existing_canonical_name }}</strong
-        >, and all mentions and relationships from
+        <strong v-if="collision">{{
+          collision.existing_canonical_name
+        }}</strong>, and all mentions and relationships from
         <strong>{{ currentEntityName }}</strong> will move across.
       </p>
       <div

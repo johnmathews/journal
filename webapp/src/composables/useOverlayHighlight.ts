@@ -19,12 +19,7 @@ export type OverlayMode = 'off' | 'chunks' | 'tokens'
  * kinds alternate per token index.
  */
 export type OverlayKind =
-  | 'plain'
-  | 'chunk-a'
-  | 'chunk-b'
-  | 'chunk-overlap'
-  | 'token-a'
-  | 'token-b'
+  'plain' | 'chunk-a' | 'chunk-b' | 'chunk-overlap' | 'token-a' | 'token-b'
 
 export interface OverlaySegment {
   kind: OverlayKind

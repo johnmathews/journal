@@ -114,8 +114,7 @@ const formatted = computed<string>(() => {
         </div>
         <pre
           class="text-xs text-gray-700 dark:text-gray-200 whitespace-pre-wrap break-words font-mono leading-relaxed"
-          >{{ formatted }}</pre
-        >
+          >{{ formatted }}</pre>
       </div>
     </Teleport>
   </span>

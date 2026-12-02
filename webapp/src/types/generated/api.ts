@@ -9,12 +9,7 @@
  */
 
 export type EntityType =
-  | 'person'
-  | 'place'
-  | 'activity'
-  | 'organization'
-  | 'topic'
-  | 'other'
+  'person' | 'place' | 'activity' | 'organization' | 'topic' | 'other'
 export type SqliteBool = 0 | 1
 export type ApiKeysResponse = ApiKeyListResponse | ApiKeyCreatedResponse
 export type ConversationRole = 'user' | 'assistant'
@@ -26,9 +21,7 @@ export type MoodScaleType = 'bipolar' | 'unipolar'
 export type MoodBin = 'day' | 'week' | 'month' | 'quarter' | 'year'
 export type JobStatus = 'queued' | 'running' | 'succeeded' | 'failed'
 export type EntryDetailResponse =
-  | EntryDetail
-  | EntryUpdateResponse
-  | EntryDeleteResponse
+  EntryDetail | EntryUpdateResponse | EntryDeleteResponse
 export type SourceType =
   | 'photo'
   | 'voice'
@@ -41,18 +34,10 @@ export type DivergenceQuadrant =
   | 'congruent_fatigue'
   | 'congruent_ok'
 export type GarminConnectResponse =
-  | ConnectedAccountResponse
-  | GarminMfaPendingResponse
+  ConnectedAccountResponse | GarminMfaPendingResponse
 export type FitnessSource = 'strava' | 'garmin'
 export type FitnessActivityType =
-  | 'run'
-  | 'ride'
-  | 'swim'
-  | 'walk'
-  | 'hike'
-  | 'row'
-  | 'strength'
-  | 'other'
+  'run' | 'ride' | 'swim' | 'walk' | 'hike' | 'row' | 'strength' | 'other'
 export type FitnessAuthStatus = 'unknown' | 'ok' | 'broken'
 export type FitnessSyncRunStatus =
   | 'running'
