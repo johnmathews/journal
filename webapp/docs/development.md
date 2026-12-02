@@ -28,6 +28,19 @@ npm ci
 
 A lockfile written by npm 11 alone fails npm 10's `npm ci` with `Missing: @emnapi/core@...`.
 
+#### Overrides
+
+`package.json` has an `overrides` block for dev-only packages whose parents still pin an older major with a security
+advisory:
+
+| Override | Pulled in by | Advisory | Drop it when |
+| --- | --- | --- | --- |
+| `minimatch` `^11.0.8` | `@vue/test-utils` → `js-beautify` → `editorconfig` and `glob` | GHSA-c859-jr93-m5j4 | `js-beautify` depends on `editorconfig` ≥ 4 and `glob` ≥ 14 |
+| `glob` `^14.0.2` | `@vue/test-utils` → `js-beautify` | GHSA-3g3m-2fjr-6pw4 | `js-beautify` depends on `glob` ≥ 14.0.2 |
+
+To check whether one is still needed, delete the entry, run `npm install`, and look at `npm ls minimatch glob` and
+`npm audit`. Keep an override only while the full suite stays green with it.
+
 ## Development Server
 
 ```bash
