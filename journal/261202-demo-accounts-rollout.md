@@ -23,6 +23,13 @@ Tracking issue #65, units W7, W18 and W19. Every prod step ran on the owner's go
   cycle's stale-only mood backfill before it writes the snapshot.
 - **The baseline was mislabelled.** Earlier notes said the owner has 115 entries; that was the total. User 1 has 77.
 - **zsh on `media`.** A command stored in a shell variable is not word-split, so a loop over `$cmd` ran nothing.
+- **Pausing Dorothy's backfill made the retry loop spin (08:20 CET).** At the owner's request Dorothy's
+  `demo_corpus` was deleted and `journal-server` restarted. The cycle stopped after 129 entries as intended, but the
+  account still had its unfinished-cycle marker. Each retry was skipped ("no demo_corpus") without touching the
+  marker, and `request_run` sets the wake event, so the daemon re-queued it on every pass with no wait: about 10,000
+  log lines in 30 seconds. No API calls were made. The owner then asked to continue, `demo set-corpus` was run again,
+  and the cycle resumed at the next unpublished day (26 May) with nothing lost. Fix: `queue_retries` also waits
+  `retry_delay_s` since the account's last retry, with a regression test.
 
 ## 3. Docs
 

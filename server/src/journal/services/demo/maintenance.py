@@ -138,6 +138,8 @@ class DemoMaintenance:
         self._lock = threading.Lock()
         self._queue: deque[int] = deque()
         self._current: int | None = None
+        # When each account's unfinished cycle was last retried (epoch s).
+        self._last_retry: dict[int, float] = {}
         self._thread: threading.Thread | None = None
 
     # ── Accounts ──────────────────────────────────────────────────────
@@ -323,16 +325,20 @@ class DemoMaintenance:
 
     def queue_retries(self) -> list[int]:
         """Queue each account whose last cycle failed after its restore began,
-        once ``retry_delay_s`` has passed since that cycle started."""
+        once ``retry_delay_s`` has passed since that cycle started and since
+        the last retry. A retry that cannot run (the account lost its corpus)
+        leaves the marker untouched, so without the second clock the daemon
+        would re-queue it on every pass."""
         now = time.time()
         queued: list[int] = []
         for uid in self.demo_user_ids():
             since = self._store.in_progress_since(uid)
-            if (
-                since is not None
-                and now - since >= self._settings.retry_delay_s
-                and self.request_run(uid)
-            ):
+            if since is None:
+                self._last_retry.pop(uid, None)
+                continue
+            last = max(since, self._last_retry.get(uid, 0.0))
+            if now - last >= self._settings.retry_delay_s and self.request_run(uid):
+                self._last_retry[uid] = now
                 queued.append(uid)
         if queued:
             log.warning("Demo maintenance: retrying the unfinished cycle of users %s", queued)

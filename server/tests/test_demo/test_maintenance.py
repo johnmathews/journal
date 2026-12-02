@@ -608,6 +608,31 @@ def test_a_cycle_that_fails_after_the_restore_began_is_retried(world: World) -> 
     assert m.queue_retries() == []
 
 
+def test_a_retry_that_cannot_run_waits_for_the_retry_delay(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Prod 2026-12-02: a skipped retry leaves the marker as it was, so it must
+    not be queued again until ``retry_delay_s`` has passed. Before the fix
+    the daemon re-queued it on every pass, logging ~10,000 lines in 30s."""
+    started = time.time() - 3600
+    world.store.mark_in_progress(PEPYS)  # a backfill stopped mid-way
+    os.utime(world.store._marker(PEPYS), (started, started))
+    world.conn.execute(
+        "DELETE FROM user_preferences WHERE user_id = ? AND key = 'demo_corpus'", (PEPYS,)
+    )
+    world.conn.commit()
+    m = world.maintenance(settings=MaintenanceSettings(retry_delay_s=600))
+
+    assert m.queue_retries() == [PEPYS]
+    [result] = m.drain_requests()
+    assert result.status == "skipped"
+    assert m.queue_retries() == []  # not again straight away
+
+    now = time.time()
+    monkeypatch.setattr("journal.services.demo.maintenance.time.time", lambda: now + 601)
+    assert m.queue_retries() == [PEPYS]
+
+
 def test_a_cycle_killed_mid_way_is_resumed_at_startup(world: World) -> None:
     world.maintenance().run_cycle(PEPYS)
     world.maintenance().run_cycle(DOROTHY)

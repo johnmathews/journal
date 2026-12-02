@@ -76,7 +76,8 @@ restored, so an operator's change to `demo_corpus` or `author_pronouns` survives
 A cycle that cannot finish (jobs still running after `DEMO_JOB_TIMEOUT_S`, an error, a restart) writes no snapshot and
 reopens the account. The ledger (`demo_feed_ledger`, migration 0041) is part of the snapshot, so the next cycle
 restores the old state and publishes the same days again, once each. A cycle that failed after its restore began
-leaves `user-N.cycle` beside the snapshot and is retried every 10 minutes until one completes; at startup the server
+leaves `user-N.cycle` beside the snapshot and is retried every 10 minutes until one completes, including when a retry
+is skipped because the account has no `demo_corpus`; at startup the server
 also runs every account with such a marker and every account whose snapshot predates the last nightly run. A snapshot
 is replaced in one atomic rename, so a crash while saving keeps the last good one. An account with no snapshot yet (a backfill that a restart cut short) starts again as soon
 as the server starts; a day stored just before the crash but missing from the ledger is recorded, not stored twice,
@@ -93,6 +94,7 @@ All server commands run inside the container: `docker exec journal-server uv run
 | Name its diary | `journal demo set-corpus --user-id N {pepys,dorothy}` (before any cycle: without it a cycle is skipped) |
 | Author pronouns | `journal users set-pronouns --user-id N {he,she}` |
 | Turn the feed on | `DEMO_FEED_ENABLED=true`, restart; accounts without a snapshot start their backfill |
+| Pause one account's backfill | Delete its `demo_corpus` row from `user_preferences`, then `docker restart journal-server`. The cycle stops; the account is retried (and skipped) every 10 minutes. `journal demo set-corpus` resumes it at the next unpublished day |
 | Run a cycle now | `JOURNAL_API_KEY=<admin key> journal demo run-now --user-id N [--url http://host:8400]`, or `POST /api/admin/demo/run-now` |
 | Turn it off | `DEMO_FEED_ENABLED=false`, restart; the accounts stay as they are |
 | Roll back a bad night | Stop the server, replace `user-N.json.gz` with `user-N.json.gz.prev` in the snapshot directory, start it, run a cycle |
