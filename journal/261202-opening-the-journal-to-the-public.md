@@ -52,10 +52,20 @@ and comes after this.
   `/api/auth/config` returned `false` and a register POST got 403 `registration_disabled`; `journal-server` has
   `TRUSTED_PROXY_CIDRS=172.30.84.0/29` and sits on `media_default` and `media_journal-proxy`, while `journal-webapp`
   is on `media_journal-proxy` alone; the server log showed no errors.
+- After the owner signed in through the public URL, nginx's log held public client addresses again (counted, not
+  printed), so the visitor's address still reaches nginx. Server side: the server trusts the webapp's peer by config
+  and tests; its limiter keys are not logged, so that half was not observed.
+- W24's login burst, 16:55 CET, on the owner's go: 8 login POSTs for a non-existent `.invalid` email from the VM to
+  `localhost:8402` got `401` six times from the app, then `429` twice as nginx's own HTML page.
+- home-server#521 merged as `6876730` at 16:55 CET, so the infra `main` matches what was applied.
+- This PR's predecessor, #77, merged as `231ff2f` at 17:37 CET. `journal-server` redeployed on it at 17:45 CET, and
+  What's Up Docker's recreate kept both networks, `TRUSTED_PROXY_CIDRS` and registration off.
 
-## 4. Not done here
+## 4. What is deliberately not done
 
 - Opening the host (W27): the owner's Cloudflare change, then a check from outside.
 - Before it opens, the owner signs in once on each device, so every browser holds the new login cookie.
+- The webapp image still has no revision label (#28), so a webapp deploy is confirmed by its start time and config,
+  not its commit.
 - The rest of the Content Security Policy (`security-roadmap.md` #9), a `Permissions-Policy`, and per-user spend
   quotas.
