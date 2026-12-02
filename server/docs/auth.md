@@ -43,12 +43,14 @@ working; a successful login whose password fails it logs a WARNING naming the us
 Registration is controlled by the `registration_enabled` runtime setting, which is persisted in
 the `runtime_settings` table and editable via `PATCH /api/settings/runtime` (admin only). The
 initial seed value is taken from the `REGISTRATION_ENABLED` environment variable (default:
-`false`); after the first start, the runtime-settings row wins, so changing the variable later does nothing. In
-production registration is closed: switch it on briefly in Admin → Runtime to add an account (there is no CLI that
-creates users), then off again. The frontend checks
-`GET /api/auth/config` to show/hide the registration link, and the `POST /api/auth/register`
-handler reads the runtime value on every request (`auth_api/account.py`). In prod (2026-05-09)
-this is set to `true`.
+`false`); after the first start, the runtime-settings row wins, so changing the variable later does nothing. The
+frontend checks `GET /api/auth/config` to show/hide the registration link, and the `POST /api/auth/register`
+handler reads the runtime value on every request (`auth_api/account.py`) and answers 403 `registration_disabled`
+when it is off.
+
+In production registration has been closed since 2026-12-02: the Admin toggle is off and the env var is `false`
+(verified live: `GET /api/auth/config` returns `false`, a register POST gets 403). To add an account, switch it on
+briefly in Admin → Runtime (there is no CLI that creates users), then off again.
 
 ## Login Flow (Web)
 

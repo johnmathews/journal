@@ -46,8 +46,12 @@ and comes after this.
   `journal-webapp` recreated at 14:13 CET.
 - W24 live at 15:54 CET: on `media`, `nginx -T` in `journal-webapp` shows the three zones, `limit_req_status 429` and
   `server_tokens off`, and `curl -D -` on `:8402` returns the four headers, on a page and on `/api/`, with `Server: nginx`.
-- W22 + W25: `make check --diff` showed exactly the compose, `.env` and restart changes; `make ci-offline` passed.
-  The apply restarts the whole media stack, so it waits for the owner's moment.
+- W22 + W25: `make check --diff` showed exactly the compose, `.env` and restart changes, and `make ci-offline`
+  passed. The owner switched the Admin toggle off, then `make media LIMIT=media-vm TAGS=journal` ran from 16:45 to
+  16:46 CET (failed=0, the same three changes). Afterwards all 21 containers on `media` were up again;
+  `/api/auth/config` returned `false` and a register POST got 403 `registration_disabled`; `journal-server` has
+  `TRUSTED_PROXY_CIDRS=172.30.84.0/29` and sits on `media_default` and `media_journal-proxy`, while `journal-webapp`
+  is on `media_journal-proxy` alone; the server log showed no errors.
 
 ## 4. Not done here
 
