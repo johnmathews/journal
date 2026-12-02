@@ -546,8 +546,13 @@ operational runbooks, see [`fitness-pipeline.md`](fitness-pipeline.md) and
 
 | Package | Pin | Why |
 |---|---|---|
-| `stravalib` | `~=2.2` | Pydantic 2.x, Python 3.13 support, OAuth refresh + rate limiting built in. |
-| `garminconnect` | `==0.3.3` | Reliability research mandates an exact pin so an upstream change cannot break prod silently. Upgrades go through dev-environment dry run before pinning forward. |
+| `anthropic` | `>=2.6.0,<3` | 2.x sends API version `2026-10-21`, which rejects `temperature`, `top_p` and `top_k` on every model. Never add them to an Anthropic call. It sends the key as `Authorization: Bearer`. |
+| `openai` | `>=3.0.0,<4` | Transcription and embeddings. |
+| `google-genai` | `==3.0.0` | Gemini OCR and transcription. 3.x defaults to the `v1` API; both adapters pass `HttpOptions(api_version="v1beta")` to stay on the API they were verified on. Move them to `v1` only after a live check of structured output and system instructions. |
+| `httpx2`, `httpx` | `>=2.0,<3`, `>=0.28,<1` | The SDKs above use `httpx2`. `_is_transient` in `providers/transcription.py` treats timeouts and connection errors from either library as retryable. |
+| `mcp[cli]` | `>=1.28.1,<2` | v2 is a migration of the web server (#84), so the server stays on 1.x, which still gets security fixes. |
+| `stravalib` | `~=2.6` | Pydantic 2.x, Python 3.13 support, OAuth refresh + rate limiting built in. |
+| `garminconnect` | `==0.3.21` | Reliability research mandates an exact pin so an upstream change cannot break prod silently. Upgrades go through dev-environment dry run before pinning forward. |
 | (transitive) `garth` | follow `garminconnect`'s pin | Don't pin separately — `garminconnect` controls the version that matches its expectations. |
 
 ---
