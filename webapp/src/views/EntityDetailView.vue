@@ -2,6 +2,8 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useEntitiesStore } from '@/stores/entities'
+import { useAuthStore } from '@/stores/auth'
+import LockLine from '@/components/LockLine.vue'
 import {
   ENTITY_TYPES,
   type AliasCollisionResponse,
@@ -19,6 +21,9 @@ const props = defineProps<{
 
 const router = useRouter()
 const store = useEntitiesStore()
+// A demo account is read-only (W21): the server refuses every entity edit.
+const authStore = useAuthStore()
+const locked = computed(() => authStore.isDemo)
 
 // Group mentions by entry for a cleaner presentation
 interface EntryGroup {
@@ -98,7 +103,7 @@ const editDescription = ref('')
 const saving = ref(false)
 
 function startEditing() {
-  if (!store.currentEntity) return
+  if (locked.value || !store.currentEntity) return
   editName.value = store.currentEntity.canonical_name
   editType.value = store.currentEntity.entity_type
   editDescription.value = store.currentEntity.description
@@ -142,7 +147,7 @@ async function saveEdit() {
 const releasing = ref(false)
 
 async function releaseFromQuarantine() {
-  if (!store.currentEntity) return
+  if (locked.value || !store.currentEntity) return
   releasing.value = true
   try {
     await store.releaseEntityQuarantine(store.currentEntity.id)
@@ -178,6 +183,7 @@ const collision = ref<AliasCollisionResponse | null>(null)
 const collisionDialogOpen = ref(false)
 
 async function addAlias(): Promise<void> {
+  if (locked.value) return
   const trimmed = newAliasInput.value.trim()
   if (!trimmed) return
   if (!store.currentEntity) return
@@ -200,7 +206,7 @@ async function addAlias(): Promise<void> {
 }
 
 async function removeAlias(alias: string): Promise<void> {
-  if (!store.currentEntity) return
+  if (locked.value || !store.currentEntity) return
   removingAlias.value = alias
   aliasError.value = null
   try {
@@ -227,7 +233,7 @@ const mergeIntoDialogOpen = ref(false)
 const deleting = ref(false)
 
 async function confirmDelete() {
-  if (!store.currentEntity) return
+  if (locked.value || !store.currentEntity) return
   const confirmed = window.confirm(
     `Delete entity "${store.currentEntity.canonical_name}"? This will remove all its mentions and relationships.`,
   )
@@ -291,15 +297,17 @@ async function confirmDelete() {
 
             <div class="ml-auto flex items-center gap-2">
               <button
-                class="btn bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700/60 text-gray-600 dark:text-gray-300 hover:text-gray-800 dark:hover:text-gray-100"
+                class="btn bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700/60 text-gray-600 dark:text-gray-300 hover:text-gray-800 dark:hover:text-gray-100 disabled:opacity-50 disabled:cursor-not-allowed"
                 data-testid="merge-into-button"
+                :disabled="locked"
                 @click="mergeIntoDialogOpen = true"
               >
                 Merge into…
               </button>
               <button
-                class="btn bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700/60 text-gray-600 dark:text-gray-300 hover:text-gray-800 dark:hover:text-gray-100"
+                class="btn bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700/60 text-gray-600 dark:text-gray-300 hover:text-gray-800 dark:hover:text-gray-100 disabled:opacity-50 disabled:cursor-not-allowed"
                 data-testid="edit-button"
+                :disabled="locked"
                 @click="startEditing"
               >
                 <svg
@@ -316,9 +324,9 @@ async function confirmDelete() {
                 Edit
               </button>
               <button
-                class="btn border-red-300 dark:border-red-700/60 text-error-ink hover:bg-red-50 dark:hover:bg-red-900/20"
+                class="btn border-red-300 dark:border-red-700/60 text-error-ink hover:bg-red-50 dark:hover:bg-red-900/20 disabled:opacity-50 disabled:cursor-not-allowed"
                 data-testid="delete-button"
-                :disabled="deleting"
+                :disabled="locked || deleting"
                 @click="confirmDelete"
               >
                 <svg
@@ -337,6 +345,11 @@ async function confirmDelete() {
             </div>
           </template>
         </div>
+
+        <LockLine v-if="locked" class="mb-4" data-testid="entity-locked">
+          Editing is locked in the demo account. In your own account you can
+          rename, merge, delete and add aliases here.
+        </LockLine>
 
         <!-- Inline edit form -->
         <div
@@ -448,7 +461,7 @@ async function confirmDelete() {
           <button
             type="button"
             class="btn text-xs py-1 bg-amber-500 hover:bg-amber-600 text-white disabled:opacity-50 disabled:cursor-not-allowed"
-            :disabled="releasing"
+            :disabled="locked || releasing"
             data-testid="release-quarantine-button"
             @click="releaseFromQuarantine"
           >
@@ -485,7 +498,7 @@ async function confirmDelete() {
                   type="button"
                   class="text-gray-400 hover:text-red-500 disabled:opacity-50"
                   :aria-label="`Remove alias ${alias}`"
-                  :disabled="removingAlias === alias"
+                  :disabled="locked || removingAlias === alias"
                   data-testid="entity-alias-remove"
                   @click="removeAlias(alias)"
                 >
@@ -503,13 +516,13 @@ async function confirmDelete() {
                 type="text"
                 placeholder="Add alias…"
                 class="form-input form-input-sm flex-1 min-w-0"
-                :disabled="addingAlias"
+                :disabled="locked || addingAlias"
                 data-testid="entity-alias-input"
               />
               <button
                 type="submit"
                 class="btn-sm bg-accent-500 text-white hover:bg-accent-600 disabled:opacity-50"
-                :disabled="addingAlias || !newAliasInput.trim()"
+                :disabled="locked || addingAlias || !newAliasInput.trim()"
                 data-testid="entity-alias-add"
               >
                 {{ addingAlias ? 'Adding…' : 'Add' }}

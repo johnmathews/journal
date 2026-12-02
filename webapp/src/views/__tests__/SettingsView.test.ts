@@ -733,6 +733,25 @@ describe('SettingsView', () => {
       }
     })
 
+    it('locks the Maintenance jobs, which call a paid model (W21)', async () => {
+      const wrapper = await mountView(makeSettings(), { demo: true })
+
+      const tab = wrapper.find('[data-testid="settings-tab-maintenance"]')
+      expect(tab.find('[data-testid="lock-icon"]').exists()).toBe(true)
+      expect(wrapper.find('[data-testid="jobs-locked"]').text()).toContain(
+        'locked in the demo account',
+      )
+      for (const id of [
+        'run-mood-backfill-button',
+        'run-entity-extraction-button',
+      ]) {
+        expect(
+          wrapper.find(`[data-testid="${id}"]`).attributes('disabled'),
+          id,
+        ).toBeDefined()
+      }
+    })
+
     it('leaves an ordinary account unlocked', async () => {
       const wrapper = await mountView()
 

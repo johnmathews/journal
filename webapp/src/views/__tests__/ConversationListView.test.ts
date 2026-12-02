@@ -3,6 +3,7 @@ import { mount, flushPromises, enableAutoUnmount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createRouter, createWebHistory } from 'vue-router'
 import ConversationListView from '../ConversationListView.vue'
+import { demoPinia } from '@/__tests__/fixtures/demo-account'
 
 vi.mock('@/api/conversations', () => ({
   listConversations: vi.fn(),
@@ -32,11 +33,11 @@ const router = createRouter({
   ],
 })
 
-async function mountView() {
+async function mountView(pinia = createPinia()) {
   router.push('/conversations')
   await router.isReady()
   return mount(ConversationListView, {
-    global: { plugins: [createPinia(), router] },
+    global: { plugins: [pinia, router] },
   })
 }
 
@@ -91,6 +92,45 @@ describe('ConversationListView', () => {
     await flushPromises()
     expect(mDelete).toHaveBeenCalledWith(1)
     expect(wrapper.find('[data-testid="conversation-row"]').exists()).toBe(
+      false,
+    )
+  })
+})
+
+describe('ConversationListView in a demo account', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('lists conversations but locks deleting them', async () => {
+    mList.mockResolvedValue({
+      conversations: [
+        {
+          id: 1,
+          title: 'first thread',
+          updated_at: '2026-06-17T00:00:00Z',
+          message_count: 4,
+        },
+      ],
+    })
+    const wrapper = await mountView(demoPinia())
+    await flushPromises()
+    expect(wrapper.text()).toContain('first thread')
+    expect(
+      wrapper.find('[data-testid="conversations-locked"]').text(),
+    ).toContain('locked in the demo account')
+    const del = wrapper.find('[data-testid="delete-conversation"]')
+    expect(del.attributes('disabled')).toBeDefined()
+    await del.trigger('click')
+    await flushPromises()
+    expect(mDelete).not.toHaveBeenCalled()
+  })
+
+  it('shows no lock line in a normal account', async () => {
+    mList.mockResolvedValue({ conversations: [] })
+    const wrapper = await mountView()
+    await flushPromises()
+    expect(wrapper.find('[data-testid="conversations-locked"]').exists()).toBe(
       false,
     )
   })

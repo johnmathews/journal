@@ -410,6 +410,16 @@ describe('AppSidebar', () => {
     wrapper.unmount()
   })
 
+  it('marks New Entry and Conversations with a lock in a demo account (W21)', async () => {
+    const wrapper = await mountSidebar(true, { demo: true })
+    for (const id of ['sidebar-new-entry-link', 'sidebar-conversations-link']) {
+      const link = wrapper.find(`[data-testid="${id}"]`)
+      expect(link.find('[data-testid="lock-icon"]').exists(), id).toBe(true)
+      expect(link.text()).toContain('(locked in the demo account)')
+    }
+    wrapper.unmount()
+  })
+
   it('shows no lock on the API Keys link in an ordinary account', async () => {
     const wrapper = await mountSidebar()
     const link = wrapper.find('[data-testid="sidebar-api-keys-link"]')

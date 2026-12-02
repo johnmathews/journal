@@ -2,6 +2,8 @@
 import { computed, onMounted, onBeforeUnmount, ref, nextTick, watch } from 'vue'
 import { useRoute, useRouter, onBeforeRouteLeave } from 'vue-router'
 import { useEntriesStore } from '@/stores/entries'
+import { useAuthStore } from '@/stores/auth'
+import LockLine from '@/components/LockLine.vue'
 import { useJobsStore } from '@/stores/jobs'
 import { useToast } from '@/composables/useToast'
 import { isTerminal } from '@/types/job'
@@ -59,12 +61,18 @@ watch(
   },
 )
 
+// A demo account is read-only (W21): the server refuses every edit, so the
+// editing controls are locked (design system: Locked) and the text read-only.
+const authStore = useAuthStore()
+const locked = computed(() => authStore.isDemo)
+
 // Date editing
 const editingDate = ref(false)
 const editedDate = ref('')
 const savingDate = ref(false)
 
 function startEditDate() {
+  if (locked.value) return
   if (store.currentEntry) {
     editedDate.value = store.currentEntry.entry_date
     editingDate.value = true
@@ -843,8 +851,12 @@ onBeforeUnmount(() => {
             </template>
             <h1
               v-else
-              class="text-2xl md:text-3xl text-gray-800 dark:text-gray-100 font-bold cursor-pointer hover:text-accent-600 dark:hover:text-accent-400 transition-colors"
-              title="Click to edit date"
+              class="text-2xl md:text-3xl text-gray-800 dark:text-gray-100 font-bold"
+              :class="
+                !locked &&
+                'cursor-pointer hover:text-accent-600 dark:hover:text-accent-400 transition-colors'
+              "
+              :title="locked ? undefined : 'Click to edit date'"
               data-testid="entry-date-heading"
               @click="startEditDate"
             >
@@ -863,6 +875,7 @@ onBeforeUnmount(() => {
               class="inline-flex text-xs font-medium bg-yellow-100 text-yellow-700 dark:bg-yellow-500/20 dark:text-yellow-400 rounded-full px-2.5 py-0.5 hover:bg-yellow-200 dark:hover:bg-yellow-500/30 transition-colors"
               title="This entry's date failed validation and is excluded from search and storylines. Click to set the correct date."
               data-testid="unconfirmed-date-pill"
+              :disabled="locked"
               @click="startEditDate"
             >
               Unconfirmed date — click to fix
@@ -980,6 +993,10 @@ onBeforeUnmount(() => {
 
       <!-- ============ EDIT MODE ============ -->
       <template v-else>
+        <LockLine v-if="locked" class="mb-4" data-testid="entry-edit-locked">
+          Editing is locked in the demo account. In your own account you can
+          correct the text, the date and the page boundary, or delete the entry.
+        </LockLine>
         <!-- Save error banner -->
         <div
           v-if="saveError"
@@ -1022,6 +1039,7 @@ onBeforeUnmount(() => {
           <button
             class="btn bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700/60 text-gray-600 dark:text-gray-300 hover:text-gray-800 dark:hover:text-gray-100 text-xs px-2 py-1"
             data-testid="boundary-reset-btn"
+            :disabled="locked"
             @click="saveBoundary(null, null)"
           >
             Use full page
@@ -1034,6 +1052,7 @@ onBeforeUnmount(() => {
               :value="effectiveStartBreakIdx"
               class="form-select text-xs rounded bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-200 py-0.5 pl-1 pr-6"
               data-testid="boundary-start-select"
+              :disabled="locked"
               @change="onStartBreakChange"
             >
               <option v-for="(brk, i) in paragraphBreaks" :key="i" :value="i">
@@ -1049,6 +1068,7 @@ onBeforeUnmount(() => {
               :value="effectiveEndBreakIdx"
               class="form-select text-xs rounded bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-200 py-0.5 pl-1 pr-6"
               data-testid="boundary-end-select"
+              :disabled="locked"
               @change="onEndBreakChange"
             >
               <option v-for="(brk, i) in paragraphBreaks" :key="i" :value="i">
@@ -1174,7 +1194,7 @@ onBeforeUnmount(() => {
           <div class="flex items-center gap-2">
             <button
               class="btn bg-white dark:bg-gray-800 border-red-200 dark:border-red-800/60 text-error-ink hover:bg-red-50 dark:hover:bg-red-900/20 disabled:opacity-50 disabled:cursor-not-allowed"
-              :disabled="saving || deleting"
+              :disabled="locked || saving || deleting"
               data-testid="delete-button"
               @click="confirmDelete"
             >
@@ -1187,7 +1207,7 @@ onBeforeUnmount(() => {
             </button>
             <button
               class="btn bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700/60 text-gray-600 dark:text-gray-300 hover:text-gray-800 dark:hover:text-gray-100 disabled:opacity-50 disabled:cursor-not-allowed"
-              :disabled="!isDirty || saving"
+              :disabled="locked || !isDirty || saving"
               data-testid="reset-button"
               @click="reset"
             >
@@ -1200,7 +1220,7 @@ onBeforeUnmount(() => {
             </button>
             <button
               class="btn bg-accent-500 hover:bg-accent-600 text-white disabled:opacity-50 disabled:cursor-not-allowed"
-              :disabled="!isDirty || saving"
+              :disabled="locked || !isDirty || saving"
               data-testid="save-button"
               @click="save"
             >
@@ -1257,7 +1277,7 @@ onBeforeUnmount(() => {
             <button
               class="px-2 py-1 rounded bg-emerald-500 text-white hover:bg-emerald-600 disabled:opacity-50 disabled:cursor-not-allowed text-xs font-medium"
               data-testid="verify-all-doubts"
-              :disabled="verifyingDoubts"
+              :disabled="locked || verifyingDoubts"
               @click="confirmVerifyDoubts"
             >
               {{ verifyingDoubts ? 'Verifying...' : 'All Verified' }}
@@ -1312,6 +1332,7 @@ onBeforeUnmount(() => {
                 <!-- eslint-enable vue/no-v-html -->
                 <textarea
                   v-model="editedText"
+                  :readonly="locked"
                   spellcheck="false"
                   class="diff-surface [grid-area:1/1] w-full overflow-hidden border-0 bg-transparent text-transparent caret-gray-900 dark:caret-white resize-none focus:outline-none focus:ring-2 focus:ring-accent-fg rounded-md px-3 py-2"
                   data-testid="corrected-textarea"

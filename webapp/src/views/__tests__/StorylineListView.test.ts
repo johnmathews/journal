@@ -3,6 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createRouter, createWebHistory } from 'vue-router'
 import StorylineListView from '../StorylineListView.vue'
+import { demoPinia } from '@/__tests__/fixtures/demo-account'
 
 vi.mock('@/api/storylines', () => ({
   fetchStorylines: vi.fn(),
@@ -56,9 +57,9 @@ const router = createRouter({
   ],
 })
 
-function mountComponent() {
+function mountComponent(pinia = createPinia()) {
   return mount(StorylineListView, {
-    global: { plugins: [createPinia(), router] },
+    global: { plugins: [pinia, router] },
   })
 }
 
@@ -494,5 +495,38 @@ describe('StorylineListView', () => {
     expect(confirmSpy).toHaveBeenCalled()
     expect(mockDeleteStoryline).toHaveBeenCalledWith(1)
     vi.unstubAllGlobals()
+  })
+})
+
+describe('StorylineListView in a demo account', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockFetchStorylines.mockResolvedValue({
+      items: [mockSummary({ id: 1, name: 'Running' })],
+      total: 1,
+      limit: 20,
+      offset: 0,
+    })
+  })
+
+  it('lists storylines but locks creating and deleting them', async () => {
+    window.confirm = vi
+      .fn()
+      .mockReturnValue(true) as unknown as typeof window.confirm
+    const wrapper = mountComponent(demoPinia())
+    await flushPromises()
+
+    expect(wrapper.findAll('[data-testid="storyline-row"]')).toHaveLength(1)
+    expect(wrapper.find('[data-testid="storylines-locked"]').text()).toContain(
+      'locked in the demo account',
+    )
+    const create = wrapper.find('[data-testid="new-storyline-button"]')
+    expect(create.attributes('disabled')).toBeDefined()
+    const del = wrapper.find('[data-testid="row-delete-button"]')
+    expect(del.attributes('disabled')).toBeDefined()
+
+    await del.trigger('click')
+    await flushPromises()
+    expect(mockDeleteStoryline).not.toHaveBeenCalled()
   })
 })

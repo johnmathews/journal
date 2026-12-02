@@ -3,6 +3,7 @@ import { mount, flushPromises, enableAutoUnmount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createRouter, createWebHistory } from 'vue-router'
 import CreateEntryView from '../CreateEntryView.vue'
+import { demoPinia } from '@/__tests__/fixtures/demo-account'
 import { useEntriesStore } from '@/stores/entries'
 
 const router = createRouter({
@@ -21,10 +22,10 @@ const router = createRouter({
   ],
 })
 
-function mountView() {
+function mountView(pinia = createPinia()) {
   return mount(CreateEntryView, {
     global: {
-      plugins: [createPinia(), router],
+      plugins: [pinia, router],
       stubs: {
         TextEntryPanel: {
           template: '<div data-testid="text-entry-panel" />',
@@ -175,5 +176,31 @@ describe('CreateEntryView', () => {
     expect(tabLabels).toContain('Upload Files')
     expect(tabLabels).toContain('Write Entry')
     expect(tabLabels).toContain('Record Voice')
+  })
+})
+
+describe('CreateEntryView in a demo account', () => {
+  it('locks the date and every way to add an entry', () => {
+    const wrapper = mountView(demoPinia())
+    expect(
+      wrapper.find('[data-testid="create-entry-locked"]').text(),
+    ).toContain('locked in the demo account')
+    for (const id of ['create-entry-date-fieldset', 'create-entry-panels']) {
+      const fieldset = wrapper.find(`[data-testid="${id}"]`)
+      expect(fieldset.attributes('disabled')).toBeDefined()
+      expect(fieldset.classes()).toContain('opacity-50')
+    }
+  })
+
+  it('leaves the page open in a normal account', () => {
+    const wrapper = mountView()
+    expect(wrapper.find('[data-testid="create-entry-locked"]').exists()).toBe(
+      false,
+    )
+    expect(
+      wrapper
+        .find('[data-testid="create-entry-panels"]')
+        .attributes('disabled'),
+    ).toBeUndefined()
   })
 })

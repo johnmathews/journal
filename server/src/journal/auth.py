@@ -218,8 +218,10 @@ class RequireAuthMiddleware:
     4. Authenticated but **inactive** users receive a **403**.
     5. Authenticated but **email-unverified** users receive a **403**
        unless the path is in :data:`VERIFICATION_EXEMPT_PATHS`.
-    6. **Demo** users receive a **403** ``demo_locked`` on the account-settings
-       routes in :mod:`journal.demo_policy`.
+    6. **Demo** users receive a **403** ``demo_locked`` on every write but
+       logout and the appearance preferences, and on the reads denied in
+       :mod:`journal.demo_policy` (W21). This comes before the refresh gate:
+       a refused write is refused for good, not "try again in a minute".
     7. **Demo** users whose account is refreshing (``refresh_gate``, the
        nightly maintenance window) receive a **503** ``demo_refreshing`` on
        every route except ``GET /api/auth/me`` and ``POST /api/auth/logout``.
@@ -297,7 +299,7 @@ class RequireAuthMiddleware:
             await response(scope, receive, send)
             return
 
-        # 6. Shared demo login on an account-settings route
+        # 6. Shared demo login on a route it may not use (every write but two)
         if getattr(user, "is_demo", False) and is_demo_denied(method, path):
             response = JSONResponse(DEMO_LOCKED_BODY, status_code=403)
             await response(scope, receive, send)

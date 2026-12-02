@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { onMounted, ref, computed, watch } from 'vue'
 import { useEntitiesStore } from '@/stores/entities'
+import { useAuthStore } from '@/stores/auth'
+import LockLine from '@/components/LockLine.vue'
 import {
   ENTITY_TYPES,
   type EntityType,
@@ -14,6 +16,10 @@ import BatchJobModal from '@/components/BatchJobModal.vue'
 import BaseModal from '@/components/BaseModal.vue'
 
 const store = useEntitiesStore()
+// A demo account is read-only (W21): extraction, merges and dismissals are
+// refused by the server, and extraction calls a paid model.
+const authStore = useAuthStore()
+const locked = computed(() => authStore.isDemo)
 
 // Active vs Quarantined view. The two modes load different
 // endpoints — the regular /api/entities call hides quarantined
@@ -455,14 +461,20 @@ async function deleteRow(entity: EntitySummary) {
         />
         <button
           type="button"
-          class="btn bg-accent-500 hover:bg-accent-600 text-white"
+          class="btn bg-accent-500 hover:bg-accent-600 text-white disabled:opacity-50 disabled:cursor-not-allowed"
           data-testid="run-extraction-button"
+          :disabled="locked"
           @click="showBatchModal = true"
         >
           Run extraction
         </button>
       </div>
     </div>
+
+    <LockLine v-if="locked" class="mb-4" data-testid="entities-locked">
+      Extraction, merges and dismissals are locked in the demo account. In your
+      own account you can run them here.
+    </LockLine>
 
     <!-- Merge review banner -->
     <div
@@ -553,8 +565,9 @@ async function deleteRow(entity: EntitySummary) {
               </span>
             </div>
             <button
-              class="btn text-xs py-1 bg-accent-500 hover:bg-accent-600 text-white"
+              class="btn text-xs py-1 bg-accent-500 hover:bg-accent-600 text-white disabled:opacity-50 disabled:cursor-not-allowed"
               data-testid="accept-candidate"
+              :disabled="locked"
               @click="
                 acceptCandidate(
                   candidate.id,
@@ -568,6 +581,7 @@ async function deleteRow(entity: EntitySummary) {
             <button
               class="btn text-xs py-1 bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700/60 text-gray-600 dark:text-gray-300"
               data-testid="dismiss-candidate"
+              :disabled="locked"
               @click="dismissCandidate(candidate.id)"
             >
               Dismiss
@@ -741,6 +755,7 @@ async function deleteRow(entity: EntitySummary) {
             <button
               class="btn text-xs py-1 bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700/60 text-gray-600 dark:text-gray-300"
               :data-testid="`undo-dismissal-${decision.id}`"
+              :disabled="locked"
               @click="undoDismissal(decision.id)"
             >
               Undo
@@ -761,7 +776,7 @@ async function deleteRow(entity: EntitySummary) {
       </span>
       <button
         class="btn bg-accent-500 hover:bg-accent-600 text-white text-xs py-1"
-        :disabled="!canMerge"
+        :disabled="locked || !canMerge"
         data-testid="merge-button"
         @click="openMergeModal"
       >

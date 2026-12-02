@@ -3,6 +3,7 @@ import { mount, flushPromises, enableAutoUnmount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createRouter, createWebHistory } from 'vue-router'
 import ConversationView from '../ConversationView.vue'
+import { demoPinia } from '@/__tests__/fixtures/demo-account'
 
 vi.mock('@/api/conversations', () => ({
   getConversation: vi.fn(),
@@ -33,11 +34,11 @@ const router = createRouter({
   ],
 })
 
-async function mountAt(id: number) {
+async function mountAt(id: number, pinia = createPinia()) {
   router.push(`/conversations/${id}`)
   await router.isReady()
   return mount(ConversationView, {
-    global: { plugins: [createPinia(), router] },
+    global: { plugins: [pinia, router] },
   })
 }
 
@@ -105,5 +106,45 @@ describe('ConversationView', () => {
     await flushPromises()
     expect(mSend).toHaveBeenCalledWith(5, 'follow up')
     expect(wrapper.text()).toContain('reply')
+  })
+})
+
+describe('ConversationView in a demo account', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('shows the conversation but locks replying', async () => {
+    mGet.mockResolvedValue({
+      id: 5,
+      title: 'q',
+      created_at: 't',
+      updated_at: 't',
+      messages: [
+        {
+          id: 1,
+          role: 'assistant',
+          content: 'On 2026-02-14.',
+          citations: [],
+          created_at: 't',
+        },
+      ],
+    })
+    const wrapper = await mountAt(5, demoPinia())
+    await flushPromises()
+    expect(wrapper.text()).toContain('On 2026-02-14.')
+    expect(wrapper.find('[data-testid="conversation-locked"]').exists()).toBe(
+      true,
+    )
+    const input = wrapper.find('[data-testid="conversation-input"]')
+    expect(input.attributes('readonly')).toBeDefined()
+    expect(
+      wrapper.find('[data-testid="conversation-send"]').attributes('disabled'),
+    ).toBeDefined()
+
+    await input.setValue('follow up')
+    await wrapper.find('[data-testid="conversation-form"]').trigger('submit')
+    await flushPromises()
+    expect(mSend).not.toHaveBeenCalled()
   })
 })

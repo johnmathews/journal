@@ -3,6 +3,8 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useSearchStore } from '@/stores/search'
 import { useConversationsStore } from '@/stores/conversations'
+import { useAuthStore } from '@/stores/auth'
+import LockLine from '@/components/LockLine.vue'
 import { renderSnippetHtml } from '@/utils/searchSnippet'
 import {
   ALL_TIME_START,
@@ -16,6 +18,10 @@ import type { SearchResultItem, SearchSort } from '@/types/search'
 const store = useSearchStore()
 const router = useRouter()
 const conversationsStore = useConversationsStore()
+// A demo account searches but gets no written answers (W21): an answer calls
+// a paid model, and the server refuses it.
+const authStore = useAuthStore()
+const answersLocked = computed(() => authStore.isDemo)
 
 const conversationError = ref<string | null>(null)
 
@@ -124,7 +130,7 @@ async function submit(): Promise<void> {
   // query (cheap) and synthesize an answer if it's a question. Keyword
   // searches return immediately with no answer. The list is already
   // shown; the answer (if any) streams into the tile above it.
-  if (store.hasRun && !store.error) {
+  if (store.hasRun && !store.error && !answersLocked.value) {
     store.runAnswer()
   }
 }
@@ -339,6 +345,15 @@ function matchExplanation(item: SearchResultItem): string {
         {{ store.loading ? 'Searching…' : 'Search' }}
       </button>
     </form>
+
+    <LockLine
+      v-if="answersLocked && store.hasRun && looksLikeQuestion"
+      class="mb-4"
+      data-testid="answer-locked"
+    >
+      Answers are locked in the demo account. The matching entries are below. In
+      your own account, a question also gets a written answer here.
+    </LockLine>
 
     <!-- Answer tile — auto-generated for question-shaped searches.
          Deliberately distinct from result cards: thicker violet accent

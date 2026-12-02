@@ -3,6 +3,7 @@ import { mount, flushPromises, enableAutoUnmount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createRouter, createWebHistory } from 'vue-router'
 import SearchView from '../SearchView.vue'
+import { demoPinia } from '@/__tests__/fixtures/demo-account'
 
 vi.mock('@/api/search', () => ({
   searchEntries: vi.fn(),
@@ -38,10 +39,10 @@ const router = createRouter({
   ],
 })
 
-function mountView() {
+function mountView(pinia = createPinia()) {
   return mount(SearchView, {
     global: {
-      plugins: [createPinia(), router],
+      plugins: [pinia, router],
     },
   })
 }
@@ -827,5 +828,43 @@ describe('SearchView', () => {
 
     const call = mockSearch.mock.calls[0][0]
     expect(call.offset).toBe(20)
+  })
+})
+
+describe('SearchView in a demo account', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('searches but never asks for an answer, and says why', async () => {
+    mockSearch.mockResolvedValue({
+      ...fakeResponse([fakeItem({ snippet: 'back' })]),
+      query: 'when did my back start hurting?',
+    })
+    const wrapper = mountView(demoPinia())
+
+    await wrapper
+      .find('[data-testid="search-query-input"]')
+      .setValue('when did my back start hurting?')
+    await wrapper.find('[data-testid="search-form"]').trigger('submit')
+    await flushPromises()
+
+    expect(mockSearch).toHaveBeenCalled()
+    expect(mockAnswer).not.toHaveBeenCalled()
+    expect(wrapper.find('[data-testid="answer-locked"]').text()).toContain(
+      'locked in the demo account',
+    )
+    expect(wrapper.find('[data-testid="answer-panel"]').exists()).toBe(false)
+  })
+
+  it('shows no lock line for a keyword search', async () => {
+    mockSearch.mockResolvedValue(fakeResponse([]))
+    const wrapper = mountView(demoPinia())
+
+    await wrapper.find('[data-testid="search-query-input"]').setValue('vienna')
+    await wrapper.find('[data-testid="search-form"]').trigger('submit')
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="answer-locked"]').exists()).toBe(false)
   })
 })

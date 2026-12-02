@@ -75,9 +75,9 @@ def client(auth: AuthService, gate: DemoRefreshGate) -> Generator[TestClient]:
 
 _DATA_ROUTES = [
     ("GET", "/api/users/me/preferences"),
+    ("PATCH", "/api/users/me/preferences"),
     ("GET", "/api/entries"),
-    ("PATCH", "/api/entries/1"),
-    ("POST", "/api/conversations"),
+    ("GET", "/api/search"),
     ("GET", "/api/storylines"),
     ("GET", "/api/jobs/abc"),
 ]
@@ -94,6 +94,20 @@ def test_closed_demo_account_gets_503_refreshing(
     assert resp.json() == DEMO_REFRESHING_BODY
     assert resp.json()["message"] == "This demo is refreshing. Try again in a few minutes."
     assert resp.headers["retry-after"] == "60"
+
+
+@pytest.mark.parametrize(
+    ("method", "path"), [("PATCH", "/api/entries/1"), ("POST", "/api/conversations")]
+)
+def test_a_refused_write_stays_refused_while_refreshing(
+    client: TestClient, auth: AuthService, gate: DemoRefreshGate, method: str, path: str
+) -> None:
+    """A demo write is never allowed (W21), so the window doesn't say "try again"."""
+    uid, session = _session(auth, "pepys@demo.example", is_demo=True)
+    gate.close(uid)
+    resp = client.request(method, path, cookies={"session_id": session})
+    assert resp.status_code == 403
+    assert resp.json()["error"] == "demo_locked"
 
 
 @pytest.mark.parametrize(

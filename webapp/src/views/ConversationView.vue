@@ -1,10 +1,16 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
+import LockLine from '@/components/LockLine.vue'
+import { useAuthStore } from '@/stores/auth'
 import { useConversationsStore } from '@/stores/conversations'
 
 const route = useRoute()
 const store = useConversationsStore()
+// A demo account may read a conversation but not reply (W21): a reply calls
+// a paid model, and the server refuses it.
+const authStore = useAuthStore()
+const locked = computed(() => authStore.isDemo)
 const draft = ref('')
 
 const conversationId = computed(() => Number(route.params.id))
@@ -18,7 +24,7 @@ watch(conversationId, load)
 
 async function submit() {
   const text = draft.value.trim()
-  if (!text || store.sending) return
+  if (locked.value || !text || store.sending) return
   draft.value = ''
   await store.reply(text)
 }
@@ -98,6 +104,11 @@ async function submit() {
       </p>
     </div>
 
+    <LockLine v-if="locked" class="mt-4" data-testid="conversation-locked">
+      Replies are locked in the demo account. In your own account you can ask a
+      follow-up here.
+    </LockLine>
+
     <!-- Sticky input form -->
     <form
       class="mt-4 flex gap-2"
@@ -110,11 +121,14 @@ async function submit() {
         placeholder="Ask a follow-up…"
         class="flex-1 rounded border bg-white dark:bg-gray-900 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-accent-fg border-control-border"
         data-testid="conversation-input"
+        :readonly="locked"
+        :class="locked && 'opacity-50'"
       />
       <button
         type="submit"
         class="rounded bg-accent-600 hover:bg-accent-700 px-4 py-2 text-sm font-medium text-white disabled:opacity-50 disabled:cursor-not-allowed"
-        :disabled="store.sending || !draft.trim()"
+        :disabled="locked || store.sending || !draft.trim()"
+        data-testid="conversation-send"
       >
         Send
       </button>

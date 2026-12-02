@@ -56,3 +56,16 @@ describe('DraftBlock', () => {
     expect(busy.find('[data-testid="draft-updating"]').exists()).toBe(true)
   })
 })
+
+describe('DraftBlock locked (demo account, W21)', () => {
+  it('disables Refresh', () => {
+    const wrapper = mount(DraftBlock, {
+      props: { meta, chapter: null, updating: false, locked: true },
+    })
+    expect(
+      wrapper
+        .find('[data-testid="draft-refresh-button"]')
+        .attributes('disabled'),
+    ).toBeDefined()
+  })
+})

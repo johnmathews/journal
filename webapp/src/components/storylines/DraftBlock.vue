@@ -15,6 +15,8 @@ const props = defineProps<{
   meta: ChapterMeta
   chapter: ChapterDetail | null
   updating: boolean
+  /** A demo account may not refresh (W21): the button shows disabled. */
+  locked?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -43,7 +45,7 @@ const registry = computed(() =>
       <button
         type="button"
         class="btn-sm bg-white dark:bg-gray-800 border-accent-200 dark:border-accent-800/60 text-accent-600 dark:text-accent-400 hover:bg-accent-50 dark:hover:bg-accent-900/20 disabled:opacity-50 disabled:cursor-not-allowed"
-        :disabled="updating"
+        :disabled="locked || updating"
         data-testid="draft-refresh-button"
         @click="emit('refresh')"
       >

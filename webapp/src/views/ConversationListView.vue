@@ -1,9 +1,15 @@
 <script setup lang="ts">
-import { onMounted } from 'vue'
+import { computed, onMounted } from 'vue'
 import { RouterLink } from 'vue-router'
+import LockLine from '@/components/LockLine.vue'
+import { useAuthStore } from '@/stores/auth'
 import { useConversationsStore } from '@/stores/conversations'
 
 const store = useConversationsStore()
+// A demo account may read conversations but not start, continue or delete
+// them (W21): a reply calls a paid model.
+const authStore = useAuthStore()
+const locked = computed(() => authStore.isDemo)
 
 onMounted(() => store.loadList())
 
@@ -26,6 +32,7 @@ function relativeFromNow(iso: string): string {
 }
 
 async function onDelete(id: number) {
+  if (locked.value) return
   if (!window.confirm('Delete this conversation?')) return
   await store.remove(id)
 }
@@ -40,6 +47,11 @@ async function onDelete(id: number) {
         Conversations
       </h1>
     </div>
+
+    <LockLine v-if="locked" class="mb-4" data-testid="conversations-locked">
+      Conversations are locked in the demo account. You can read the ones here.
+      In your own account you can start and continue them from Search.
+    </LockLine>
 
     <div
       v-if="store.listLoading && store.summaries.length === 0"
@@ -87,8 +99,9 @@ async function onDelete(id: number) {
           </RouterLink>
           <button
             type="button"
-            class="ml-4 text-xs text-error-ink hover:text-red-700 dark:hover:text-red-300 shrink-0"
+            class="ml-4 text-xs text-error-ink hover:text-red-700 dark:hover:text-red-300 shrink-0 disabled:opacity-50 disabled:cursor-not-allowed"
             data-testid="delete-conversation"
+            :disabled="locked"
             @click="onDelete(c.id)"
           >
             Delete
