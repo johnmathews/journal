@@ -7,9 +7,9 @@ and [`auth.md`](auth.md) for the auth flow walkthrough.
 
 This document describes the security posture of journal-server: what it protects, what it does not, and how to deploy it
 safely. The server supports multiple users with per-user data isolation. The deployment is a single VM on a home LAN,
-served to the internet through a Cloudflare Tunnel. Two shared demo accounts are meant for the public
-([`../../docs/demo-accounts.md`](../../docs/demo-accounts.md)), so the defences below assume any stranger can reach the
-login page. Registration is closed: a stranger can use a demo account or nothing.
+served to the internet through a Cloudflare Tunnel. Since 2026-12-02 the host is open to the public with no
+Cloudflare Access gate, for two shared demo accounts ([`../../docs/demo-accounts.md`](../../docs/demo-accounts.md)), so
+the defences below assume any stranger can reach the login page. Registration is closed: a stranger can use a demo account or nothing.
 
 ## Threat model
 
@@ -101,8 +101,9 @@ search, which nginx rate-limits. Everything a visitor sees resets every night. S
 ### Response headers
 
 nginx sends `X-Frame-Options: DENY`, `Content-Security-Policy: frame-ancestors 'none'`, `X-Content-Type-Options:
-nosniff` and `Referrer-Policy: same-origin` on every response, and does not name its version. A full Content Security
-Policy is still open ([`security-roadmap.md`](security-roadmap.md) #9).
+nosniff` and `Referrer-Policy: same-origin` on every response, and does not name its version. Cloudflare adds
+`Strict-Transport-Security` on the journal hostname only, and rate-limits `POST /api/*` and `GET /api/search` there per
+visitor, ahead of nginx's own limits. A full Content Security Policy is still open ([`security-roadmap.md`](security-roadmap.md) #9).
 
 ### Loopback port binding + reverse proxy expected
 

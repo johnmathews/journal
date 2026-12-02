@@ -61,10 +61,17 @@ and comes after this.
 - This PR's predecessor, #77, merged as `231ff2f` at 17:37 CET. `journal-server` redeployed on it at 17:45 CET, and
   What's Up Docker's recreate kept both networks, `TRUSTED_PROXY_CIDRS` and registration off.
 
+- W27, later the same day, made in Cloudflare by the owner and the coordinator: a rate-limiting rule on `POST /api/*` and
+  `GET /api/search` for the host, HSTS on that host only, and an Access application of its own for the journal host that lets everyone through,
+  leaving the wildcard application untouched. Checked from this Mac at 20:58–21:05 CET with no Access cookie
+  (`strongly supported`, since a bypass rule for this machine's address cannot be ruled out from here): `/` and
+  `/api/auth/config` answer 200 from the app, `/api/auth/me` gets the app's 401, and `Strict-Transport-Security:
+  max-age=15552000` is on the response. The coordinator's outside checks are on #65.
+
 ## 4. What is deliberately not done
 
-- Opening the host (W27): the owner's Cloudflare change, then a check from outside.
-- Before it opens, the owner signs in once on each device, so every browser holds the new login cookie.
+- The owner signed in again on two browsers before the host opened; other devices (the phone) pick up the new login
+  cookie at their next sign-in.
 - The webapp image still has no revision label (#28), so a webapp deploy is confirmed by its start time and config,
   not its commit.
 - The rest of the Content Security Policy (`security-roadmap.md` #9), a `Permissions-Policy`, and per-user spend

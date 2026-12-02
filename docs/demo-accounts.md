@@ -116,8 +116,8 @@ mail reaches anyone. `DEMO_FEED_ENABLED` lives in the infra repo's compose templ
 
 ## 5. Credentials
 
-The two logins are meant to be shared, with the journal host open to the public so that anyone with a demo login can
-sign in (opening the host is the last step of issue #65). Registration stays closed, so a stranger can use a demo
-account or nothing. Because a demo account can never be locked out by wrong passwords, its password is the only thing between a visitor
+The two logins are meant to be shared. Since 2026-12-02 the journal host is open to the public, with no Cloudflare
+Access gate in front of it, so anyone with a demo login can sign in (issue #65). Registration stays closed, so a
+stranger can use a demo account or nothing. Because a demo account can never be locked out by wrong passwords, its password is the only thing between a visitor
 and the account. That is acceptable because the account holds nothing but public-domain text and resets every night.
 An account can never be both admin and demo (migration 0039's triggers).
