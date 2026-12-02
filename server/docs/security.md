@@ -95,12 +95,10 @@ with the in-repo compose the port is only reachable from the VM itself. External
 Tunnel that fronts the webapp on `:8402`, which proxies `/api/*` to `journal-server` over the compose-internal
 network — `journal-server`'s host port doesn't need LAN exposure for normal use.
 
-> **Drift note (2026-05-09):** the production compose at `/srv/media/docker-compose.yml` on `media` currently exposes
-> `8400:8400` (LAN-reachable, not loopback). Public access still goes via the Cloudflare Tunnel on `:8402`, but the
-> defence-in-depth posture documented here only holds when the prod compose is brought back in line with the in-repo
-> file. Corroborated by `MCP_ALLOWED_HOSTS=192.168.2.105:*,localhost:*` in prod env (the LAN host would not need to
-> be in the allowlist if the bind were loopback-only). Tracked as
-> [`security-roadmap.md`](security-roadmap.md) Tier 2 item 2b.
+Production differs on purpose: it publishes `8400:8400` on the LAN, because the owner's MCP clients reach
+`192.168.2.105:8400/mcp` directly (`MCP_ALLOWED_HOSTS=192.168.2.105:*,localhost:*`). Public traffic still comes only
+through the Cloudflare Tunnel on `:8402`. The server trusts `X-Real-IP` only from `TRUSTED_PROXY_CIDRS`, so a LAN client
+on `:8400` cannot choose its rate-limit bucket. See [`security-roadmap.md`](security-roadmap.md) Tier 2 item 2b.
 
 The expected stance for any LAN-exposed deployment: a reverse proxy (Caddy, Traefik, nginx) on the same host that
 (1) terminates TLS with a real certificate, (2) optionally adds a second layer of auth, and (3) forwards decrypted
@@ -116,9 +114,10 @@ and stores chunk text in cleartext alongside the vectors, so publishing its port
 exfiltration path. The `journal` service reaches it via compose-internal DNS (`journal-chromadb:8000`) which is only
 resolvable inside the compose network.
 
-> **Drift note (2026-12-01):** production publishes ChromaDB as `8401:8000` on all interfaces, so it is reachable from
-> the LAN without authentication. The live compose is generated from the infra repo (`proxmox-setup`,
-> `roles/media_vm/templates/docker-compose.yml.j2`); a loopback bind (`127.0.0.1:8401:8000`) is planned there.
+Production differs: it publishes ChromaDB as `127.0.0.1:8401:8000`, loopback only, so `ssh media` plus
+`curl localhost:8401` still works for debugging and nothing on the LAN can reach it. Until 2026-12-02 it was
+`8401:8000` on every interface. The live compose is generated from the infra repo (`proxmox-setup`,
+`roles/media_vm/templates/docker-compose.yml.j2`).
 
 ### DNS rebinding protection always on
 
@@ -193,8 +192,10 @@ gone. Recommended: add an external host-level backup of that directory, encrypte
 cron that runs `sqlite3 journal.db ".backup '/backup/journal-$(date +%F).db'"` and pipes the result through `age` or
 `gpg` before writing it to the backup volume.
 
-Note: ChromaDB does not need separate backup. Vectors are recomputed on re-ingest from the source files in the bind
-mount, so the SQLite database plus the bind-mount media files are the full restore set. Backup integrity verification
+Note: ChromaDB does not need separate backup. The server keeps no uploaded images or audio, only the text it extracted,
+and `journal rechunk` re-chunks and re-embeds every entry from that text in SQLite. So the SQLite database is the
+full restore set; a rebuild costs one embeddings call per chunk. The demo accounts' nightly snapshots
+(`demo-snapshots/` beside the database) are in the same bind mount. Backup integrity verification
 and a documented restore drill are tracked in [`security-roadmap.md`](security-roadmap.md) Tier 3 item 15.
 
 ## What is NOT protected

@@ -138,8 +138,8 @@ curl -X PUT -b "session_id=$SESSION" -H 'Content-Type: application/json' \
 curl -X DELETE -b "session_id=$SESSION" http://localhost:8400/api/users/me/context-files/people
 ```
 
-An edit applies to the account's next upload. There is nothing to reload. There is no webapp
-screen for this yet; use the API.
+An edit applies to the account's next upload. There is nothing to reload. In the webapp the files are edited in
+Settings → Context files ([`webapp/docs/architecture.md`](../../webapp/docs/architecture.md)).
 
 **Demo accounts** may read their files (`GET`) but not change them: `PUT` and `DELETE` return
 `403 demo_locked`.

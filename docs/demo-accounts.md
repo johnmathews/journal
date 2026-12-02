@@ -47,7 +47,7 @@ same mood scoring, entity extraction and storyline checks as one typed into the 
    the webapp's refreshing page relies on. The cycle waits up to 120 s for requests already running.
 2. **Quiesce.** Wait for the account's queued and running jobs.
 3. **Restore** last night's snapshot (`services/demo/snapshot.py`): every row of the account's journal tables, with
-   its original ids, in one SQLite transaction, then its chunk vectors in ChromaDB. The search cache is cleared.
+   its original ids, in one SQLite transaction, then its chunk vectors in ChromaDB.
 4. **Seed the glossary.** The account's context files are made identical to the seeds
    (`server/src/journal/demo/seeds/<corpus>/context/`).
 5. **Publish** every due entry not in the account's `demo_feed_ledger`, oldest first, at most one a minute, waiting for
@@ -55,7 +55,8 @@ same mood scoring, entity extraction and storyline checks as one typed into the 
    queued jobs) gets them queued again.
 6. **Seed storylines.** Each seed storyline (`seeds/<corpus>/storylines.json`) the account lacks is created on the
    entities its anchor names match, and bootstrapped once.
-7. **Snapshot and reopen.** The new snapshot replaces the old, which is kept as `.prev`.
+7. **Snapshot and reopen.** The new snapshot replaces the old, which is kept as `.prev`. When the cycle restored or
+   published anything, the search cache is cleared just before the account reopens.
 
 A normal night publishes one entry and takes a few minutes. The first cycle has no snapshot, so step 5 is the backfill:
 about 335 entries for Pepys and 265 for Dorothy as of December 2026 (one more a day), at most one a minute, so about
@@ -76,7 +77,8 @@ restored, so an operator's change to `demo_corpus` or `author_pronouns` survives
 A cycle that cannot finish (jobs still running after `DEMO_JOB_TIMEOUT_S`, an error, a restart) writes no snapshot and
 reopens the account. The ledger (`demo_feed_ledger`, migration 0041) is part of the snapshot, so the next cycle
 restores the old state and publishes the same days again, once each. A cycle that failed after its restore began
-leaves `user-N.cycle` beside the snapshot and is retried every 10 minutes until one completes; at startup the server
+leaves `user-N.cycle` beside the snapshot and is retried every 10 minutes until one completes, including when a retry
+is skipped because the account has no `demo_corpus`; at startup the server
 also runs every account with such a marker and every account whose snapshot predates the last nightly run. A snapshot
 is replaced in one atomic rename, so a crash while saving keeps the last good one. An account with no snapshot yet (a backfill that a restart cut short) starts again as soon
 as the server starts; a day stored just before the crash but missing from the ledger is recorded, not stored twice,
@@ -93,6 +95,7 @@ All server commands run inside the container: `docker exec journal-server uv run
 | Name its diary | `journal demo set-corpus --user-id N {pepys,dorothy}` (before any cycle: without it a cycle is skipped) |
 | Author pronouns | `journal users set-pronouns --user-id N {he,she}` |
 | Turn the feed on | `DEMO_FEED_ENABLED=true`, restart; accounts without a snapshot start their backfill |
+| Pause one account's backfill | Delete its `demo_corpus` row from `user_preferences`, then `docker restart journal-server`. The cycle stops; the account is retried (and skipped) every 10 minutes. `journal demo set-corpus` resumes it at the next unpublished day |
 | Run a cycle now | `JOURNAL_API_KEY=<admin key> journal demo run-now --user-id N [--url http://host:8400]`, or `POST /api/admin/demo/run-now` |
 | Turn it off | `DEMO_FEED_ENABLED=false`, restart; the accounts stay as they are |
 | Roll back a bad night | Stop the server, replace `user-N.json.gz` with `user-N.json.gz.prev` in the snapshot directory, start it, run a cycle |
@@ -100,9 +103,13 @@ All server commands run inside the container: `docker exec journal-server uv run
 Settings (`DEMO_*`): [`server/docs/configuration.md`](../server/docs/configuration.md#optional--demo-accounts).
 Snapshots live in `DEMO_SNAPSHOT_DIR`, by default `demo-snapshots/` beside the database.
 
+In production the accounts are users 4 (Pepys) and 5 (Dorothy), with emails on the reserved `.invalid` domain, so no
+mail reaches anyone. `DEMO_FEED_ENABLED` lives in the infra repo's compose template, not on the VM:
+[`server/docs/production-deployment.md`](../server/docs/production-deployment.md#demo-accounts-migration-0041).
+
 ## 5. Credentials
 
-The two logins are meant to be shared. Invitees still need a Cloudflare Access invitation to reach the instance.
-Because a demo account can never be locked out by wrong passwords, its password is the only thing between a visitor
+The two logins are meant to be shared. Public access to the demo is not set up yet: how visitors reach it is being
+decided after a security review. Because a demo account can never be locked out by wrong passwords, its password is the only thing between a visitor
 and the account. That is acceptable because the account holds nothing but public-domain text and resets every night.
 An account can never be both admin and demo (migration 0039's triggers).

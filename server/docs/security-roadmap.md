@@ -1,11 +1,10 @@
 # Security Hardening Roadmap
 
-**Status:** active. **Last updated:** 2026-05-09 (post-audit pass; statuses re-verified against
-`src/journal/services/auth.py`, `src/journal/auth_api/`, `src/journal/auth.py`, and prod ground
-truth on `media`).
-**Supersedes:** none. Created 2026-04-14. Tier 1 completed 2026-04-15. Tier 2 partially shipped
-(see per-item status). Tiers 3 and 4 remain.
-**Scope:** single-VM home server, two users (per prod), no public internet exposure beyond a
+**Status:** active. **Last updated:** 2026-12-02 (Tier 2 re-stamped after the demo-accounts run, #65: items checked
+against `ratelimit.py`, `auth_api/account.py`, `services/password_policy.py` and the live compose on `media`).
+**Supersedes:** none. Created 2026-04-14. Tier 1 completed 2026-04-15. Tier 2: #3, #4, #5 and #6 shipped, 2b closed
+(8400 stays on the LAN, ChromaDB moved to loopback); #7 (ZDR) open. Tiers 3 and 4 remain.
+**Scope:** single-VM home server, a few invited users plus two shared demo accounts, no public internet exposure beyond a
 Cloudflare Tunnel that fronts the webapp on `:8402`. Items that imply enterprise scale
 (SSO, fine-grained RBAC, SOC2 controls) are explicitly out of scope and not enumerated here.
 
@@ -64,7 +63,13 @@ API-key pattern.
 
 ## Tier 2 — High (do before exposing to the internet long-term)
 
-### 2b. Bring prod compose back to loopback bind for `journal-server` — OPEN
+### 2b. Bring prod compose back to loopback bind for `journal-server` — CLOSED (2026-12-02)
+
+**Status:** closed without the loopback bind for 8400. The owner's MCP clients reach
+`http://192.168.2.105:8400/mcp` across the LAN, so 8400 stays published (decision D8 of the demo-accounts run, #65).
+Instead, the server trusts `X-Real-IP` only from `TRUSTED_PROXY_CIDRS` (stage B), so a LAN client cannot pick its
+rate-limit bucket, and the unauthenticated ChromaDB port moved to loopback: production publishes
+`127.0.0.1:8401:8000` since 2026-12-02 (infra repo `home-server` PR #509). The text below is the original plan.
 
 The repo's `compose.yml` pins `journal-server` host port to `127.0.0.1:8400`, but the prod compose
 on `media` (`/srv/media/docker-compose.yml`) currently exposes `0.0.0.0:8400` (LAN-reachable).
@@ -101,7 +106,11 @@ the LAN-exposed `:8400` directly, until 2b lands).
 **Options:** `slowapi` library (wraps `limits` for Starlette), or a simple in-memory counter with
 TTL. For two users, an in-memory dict is sufficient and avoids a Redis dependency.
 
-### 4. Mask email existence on registration — OPEN
+### 4. ~~Mask email existence on registration~~ DONE
+
+**Status:** shipped in PR #27: a failed registration answers 400 "Unable to register with the provided details"
+whatever the reason, and the reason stays in the server log (`auth_api/account.py`). The text below is the original
+plan.
 
 `/api/auth/register` returns `"Email already registered"` (`auth_api/account.py` line ~104,
 `services/auth.py` line ~64) which enables email enumeration. Forgot-password is already masked.
