@@ -19,6 +19,8 @@ import { isSufficientlyVisible } from '@/composables/visibility'
 const props = defineProps<{
   chapter: ChapterDetail
   isNewest: boolean
+  /** A demo account may not rename, mark unread or unpublish (W21). */
+  locked?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -194,7 +196,8 @@ function saveRename(): void {
       <div class="relative shrink-0">
         <button
           type="button"
-          class="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 px-1"
+          class="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 px-1 disabled:opacity-50 disabled:cursor-not-allowed"
+          :disabled="locked"
           aria-haspopup="true"
           :aria-expanded="menuOpen"
           aria-label="Chapter actions"

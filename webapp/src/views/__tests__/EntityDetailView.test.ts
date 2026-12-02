@@ -3,6 +3,7 @@ import { mount, flushPromises, enableAutoUnmount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createRouter, createWebHistory } from 'vue-router'
 import EntityDetailView from '../EntityDetailView.vue'
+import { demoPinia } from '@/__tests__/fixtures/demo-account'
 import type {
   Entity,
   EntityMentionsResponse,
@@ -100,11 +101,11 @@ const router = createRouter({
   ],
 })
 
-function mountView() {
+function mountView(pinia = createPinia()) {
   return mount(EntityDetailView, {
     props: { id: '42' },
     global: {
-      plugins: [createPinia(), router],
+      plugins: [pinia, router],
     },
   })
 }
@@ -744,5 +745,42 @@ describe('EntityDetailView', () => {
     // loadEntity is fired via the props.id watcher (line 22-23),
     // which pulls fetchEntity through.
     expect(spy).toHaveBeenCalled()
+  })
+})
+
+describe('EntityDetailView in a demo account', () => {
+  it('shows the entity but locks every change to it', async () => {
+    const wrapper = mountView(demoPinia())
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Ritsya')
+    expect(wrapper.find('[data-testid="entity-locked"]').text()).toContain(
+      'locked in the demo account',
+    )
+    for (const id of [
+      'merge-into-button',
+      'edit-button',
+      'delete-button',
+      'entity-alias-input',
+      'entity-alias-add',
+      'entity-alias-remove',
+    ]) {
+      expect(
+        wrapper.find(`[data-testid="${id}"]`).attributes('disabled'),
+        id,
+      ).toBeDefined()
+    }
+
+    await wrapper.find('[data-testid="edit-button"]').trigger('click')
+    expect(wrapper.find('[data-testid="edit-form"]').exists()).toBe(false)
+  })
+
+  it('shows no lock line in a normal account', async () => {
+    const wrapper = mountView()
+    await flushPromises()
+    expect(wrapper.find('[data-testid="entity-locked"]').exists()).toBe(false)
+    expect(
+      wrapper.find('[data-testid="edit-button"]').attributes('disabled'),
+    ).toBeUndefined()
   })
 })

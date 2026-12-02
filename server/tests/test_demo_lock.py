@@ -1,11 +1,13 @@
-"""Demo accounts: shared logins that visitors may use but not reconfigure (W4).
+"""Demo accounts: shared logins that visitors may read but not change (W4, W21).
 
-A demo account is a normal user with ``users.is_demo = 1``. Many visitors
-share its login, so:
+A demo account is a normal user with ``users.is_demo = 1``. Anyone with the
+password shares its login, so:
 
-- ``RequireAuthMiddleware`` answers 403 ``demo_locked`` on the account-settings
-  routes listed in ``journal.demo_policy`` (API keys, profile, notifications,
-  fitness connections, admin, ``/mcp``), and lets everything else through.
+- ``RequireAuthMiddleware`` answers 403 ``demo_locked`` on every write except
+  logout and the appearance preferences, and on the reads listed in
+  ``journal.demo_policy`` (fitness connections, admin, ``/mcp``). Every other
+  read passes. ``tests/test_demo_free.py`` checks no allowed route pays a
+  model provider, except search.
 - ``PATCH /api/users/me/preferences`` accepts only the appearance keys.
 - ``GET /api/users/me/preferences`` never shows Pushover keys.
 - Wrong passwords never lock a demo account, so one visitor cannot keep the
@@ -29,9 +31,9 @@ from journal.db.migrations import run_migrations
 from journal.db.user_repository import SQLiteUserRepository
 from journal.demo_policy import (
     DEMO_ALLOWED_MUTATIONS,
+    DEMO_ALLOWED_WRITES,
     DEMO_PREFERENCE_KEYS,
     is_demo_denied,
-    unclassified_routes,
 )
 from journal.services.auth import AuthService
 from tests.contract_check import ContractTestClient
@@ -254,19 +256,22 @@ def test_demo_user_gets_403_on_locked_routes(
     ("method", "path"),
     [
         ("GET", "/api/entries"),
-        ("PATCH", "/api/entries/1"),
-        ("POST", "/api/entries/ingest/text"),
-        ("POST", "/api/conversations"),
-        ("POST", "/api/search/answer"),
-        ("POST", "/api/storylines"),
-        ("PATCH", "/api/users/me/preferences"),
+        ("GET", "/api/entries/1"),
+        ("GET", "/api/search"),
+        ("GET", "/api/entities"),
+        ("GET", "/api/storylines"),
+        ("GET", "/api/conversations"),
+        ("GET", "/api/dashboard/mood-trends"),
+        ("GET", "/api/jobs"),
         ("GET", "/api/auth/me"),
         ("GET", "/api/auth/api-keys"),
         ("GET", "/api/fitness/sync/status"),
+        ("GET", "/api/users/me/context-files"),
+        ("PATCH", "/api/users/me/preferences"),
         ("POST", "/api/auth/logout"),
     ],
 )
-def test_demo_user_may_use_the_journal(
+def test_demo_user_may_read_the_journal(
     echo_client: TestClient,
     auth: AuthService,
     user_repo: SQLiteUserRepository,
@@ -278,25 +283,80 @@ def test_demo_user_may_use_the_journal(
     assert resp.status_code == 200, (method, path)
 
 
+#: Writes a demo visitor could make before W21; all are now refused.
+_FORMER_DEMO_WRITES: list[tuple[str, str]] = [
+    ("PATCH", "/api/entries/1"),
+    ("DELETE", "/api/entries/1"),
+    ("POST", "/api/entries/1/verify-doubts"),
+    ("POST", "/api/entries/ingest/text"),
+    ("POST", "/api/entries/ingest/file"),
+    ("POST", "/api/entries/ingest/images"),
+    ("POST", "/api/entries/ingest/audio"),
+    ("POST", "/api/conversations"),
+    ("POST", "/api/conversations/1/messages"),
+    ("DELETE", "/api/conversations/1"),
+    ("POST", "/api/search/answer"),
+    ("POST", "/api/mood/backfill"),
+    ("POST", "/api/entities/extract"),
+    ("PATCH", "/api/entities/1"),
+    ("DELETE", "/api/entities/1"),
+    ("POST", "/api/entities/1/aliases"),
+    ("POST", "/api/entities/merge"),
+    ("POST", "/api/entities/1/quarantine"),
+    ("POST", "/api/storylines"),
+    ("PATCH", "/api/storylines/1"),
+    ("DELETE", "/api/storylines/1"),
+    ("PUT", "/api/storylines/1/anchors"),
+    ("POST", "/api/storylines/1/refresh"),
+    ("POST", "/api/storylines/1/chapters/1/read"),
+]
+
+
+@pytest.mark.parametrize(("method", "path"), _FORMER_DEMO_WRITES)
+def test_demo_user_may_not_write(
+    echo_client: TestClient,
+    auth: AuthService,
+    user_repo: SQLiteUserRepository,
+    method: str,
+    path: str,
+) -> None:
+    """W21: the demo is read-only, so a visitor cannot change it or cause costs."""
+    _, demo_session = _make_user(auth, user_repo, "pepys@demo.example", is_demo=True)
+    _, normal_session = _make_user(auth, user_repo, "owner@example.com")
+
+    demo = echo_client.request(method, path, cookies={"session_id": demo_session})
+    assert demo.status_code == 403, (method, path)
+    assert demo.json()["error"] == "demo_locked"
+
+    normal = echo_client.request(method, path, cookies={"session_id": normal_session})
+    assert normal.status_code == 200, (method, path)
+
+
+def test_the_only_demo_writes_are_logout_and_preferences() -> None:
+    assert {"api_auth_logout", "api_preferences_patch"} == DEMO_ALLOWED_MUTATIONS
+
+
+def test_every_real_write_is_denied_to_a_demo_account_but_the_allowed_two() -> None:
+    allowed = [
+        (name, method, path)
+        for name, method, path in _real_routes()
+        if method in {"POST", "PUT", "PATCH", "DELETE"} and not is_demo_denied(method, path)
+    ]
+    assert sorted(name for name, _, _ in allowed) == [
+        "api_auth_logout",
+        "api_preferences_patch",
+    ]
+
+
+@pytest.mark.parametrize(
+    "path", ["/api/auth/logout/", "/api/users/me/preferences/x", "/api/new-thing"]
+)
+def test_an_unknown_write_path_is_denied_by_default(path: str) -> None:
+    assert is_demo_denied("POST", path)
+    assert is_demo_denied("PATCH", path)
+
+
 # ── Route classification ────────────────────────────────────────────
-
-
-def test_every_mutating_route_is_classified() -> None:
-    """A new POST/PUT/PATCH/DELETE route must be denied or knowingly allowed.
-
-    Add it to a deny rule in ``journal.demo_policy`` (account settings) or to
-    ``DEMO_ALLOWED_MUTATIONS`` (journal content a visitor may change).
-    """
-    missing = unclassified_routes(_real_routes())
-    assert not missing, (
-        f"Mutating routes with no demo-account decision: {missing}. "
-        "Classify each in journal/demo_policy.py."
-    )
-
-
-def test_classification_flags_an_unlisted_mutating_route() -> None:
-    routes = [*_real_routes(), ("api_new_thing", "POST", "/api/new-thing")]
-    assert unclassified_routes(routes) == ["api_new_thing"]
 
 
 def test_allowed_mutations_are_real_routes_and_not_denied() -> None:
@@ -309,6 +369,8 @@ def test_allowed_mutations_are_real_routes_and_not_denied() -> None:
         if name in DEMO_ALLOWED_MUTATIONS and is_demo_denied(method, path)
     )
     assert contradictions == []
+    real_writes = {(method, path) for _, method, path in real}
+    assert sorted(DEMO_ALLOWED_WRITES - real_writes) == []
 
 
 def test_every_denied_sample_is_a_real_route() -> None:

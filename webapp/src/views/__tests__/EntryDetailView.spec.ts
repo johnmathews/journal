@@ -9,6 +9,7 @@ import { mount, flushPromises, enableAutoUnmount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createRouter, createMemoryHistory } from 'vue-router'
 import EntryDetailView from '../EntryDetailView.vue'
+import { demoPinia } from '@/__tests__/fixtures/demo-account'
 
 // --- Module mocks ---------------------------------------------------------
 
@@ -100,14 +101,17 @@ function makeEntry(overrides: Record<string, unknown> = {}) {
   }
 }
 
-async function mountWithEntry(entryOverrides: Record<string, unknown> = {}) {
+async function mountWithEntry(
+  entryOverrides: Record<string, unknown> = {},
+  pinia = createPinia(),
+) {
   const { fetchEntry } = await import('@/api/entries')
   vi.mocked(fetchEntry).mockResolvedValue(makeEntry(entryOverrides) as never)
 
   const wrapper = mount(EntryDetailView, {
     props: { id: '1' },
     global: {
-      plugins: [createPinia(), router],
+      plugins: [pinia, router],
     },
   })
   await flushPromises()
@@ -454,6 +458,50 @@ describe('unconfirmed-date pill', () => {
 
     expect(toastSuccessSpy).not.toHaveBeenCalledWith(
       'Date confirmed — reprocessing queued.',
+    )
+  })
+})
+
+describe('EntryDetailView in a demo account', () => {
+  it('keeps the text readable but locks every edit, with the reason', async () => {
+    const wrapper = await mountWithEntry(
+      { content_boundary: { char_start: 0, char_end: 17 } },
+      demoPinia(),
+    )
+    await switchToEditMode(wrapper)
+
+    expect(wrapper.find('[data-testid="entry-edit-locked"]').text()).toContain(
+      'locked in the demo account',
+    )
+    expect(
+      wrapper.find('[data-testid="corrected-textarea"]').attributes('readonly'),
+    ).toBeDefined()
+    for (const id of [
+      'delete-button',
+      'reset-button',
+      'save-button',
+      'boundary-reset-btn',
+      'boundary-start-select',
+      'boundary-end-select',
+    ]) {
+      expect(
+        wrapper.find(`[data-testid="${id}"]`).attributes('disabled'),
+        id,
+      ).toBeDefined()
+    }
+  })
+
+  it('does not open the date editor', async () => {
+    const wrapper = await mountWithEntry({}, demoPinia())
+    await wrapper.find('[data-testid="entry-date-heading"]').trigger('click')
+    expect(wrapper.find('[data-testid="date-input"]').exists()).toBe(false)
+  })
+
+  it('shows no lock line in a normal account', async () => {
+    const wrapper = await mountWithEntry()
+    await switchToEditMode(wrapper)
+    expect(wrapper.find('[data-testid="entry-edit-locked"]').exists()).toBe(
+      false,
     )
   })
 })

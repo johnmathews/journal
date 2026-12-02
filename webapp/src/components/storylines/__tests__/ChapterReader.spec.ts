@@ -200,3 +200,15 @@ describe('ChapterReader — edge branches', () => {
     expect(footer.text()).not.toContain('entr')
   })
 })
+
+describe('ChapterReader locked (demo account, W21)', () => {
+  it('disables the chapter menu, so rename, unread and unpublish stay shut', async () => {
+    const wrapper = mount(ChapterReader, {
+      props: { chapter: chapter(), isNewest: true, locked: true },
+    })
+    const button = wrapper.find('[data-testid="chapter-menu-button"]')
+    expect(button.attributes('disabled')).toBeDefined()
+    await button.trigger('click')
+    expect(wrapper.find('[data-testid="chapter-menu"]').exists()).toBe(false)
+  })
+})

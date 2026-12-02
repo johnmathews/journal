@@ -2,6 +2,8 @@
 import { computed, onMounted, ref, nextTick, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useStorylinesStore } from '@/stores/storylines'
+import { useAuthStore } from '@/stores/auth'
+import LockLine from '@/components/LockLine.vue'
 import { useToast } from '@/composables/useToast'
 import StorylineAnchorEditor from '@/components/StorylineAnchorEditor.vue'
 import ChapterToc from '@/components/storylines/ChapterToc.vue'
@@ -22,6 +24,10 @@ const props = defineProps<{
 const router = useRouter()
 const store = useStorylinesStore()
 const toast = useToast()
+// A demo account is read-only (W21): the server refuses every storyline
+// write, read-marks included, and a refresh calls a paid model.
+const authStore = useAuthStore()
+const locked = computed(() => authStore.isDemo)
 
 const deleting = ref(false)
 const deleteError = ref<string | null>(null)
@@ -71,6 +77,7 @@ function formatDateTime(dateStr: string | null): string {
 const goBack = useBackNavigation({ name: 'storylines' })
 
 function startEditName(): void {
+  if (locked.value) return
   if (!store.currentStoryline) return
   nameDraft.value = store.currentStoryline.name
   editingName.value = true
@@ -112,7 +119,7 @@ async function onAnchorsSaved(payload: { refresh: boolean }): Promise<void> {
 }
 
 async function confirmDelete(): Promise<void> {
-  if (!store.currentStoryline || deleting.value) return
+  if (locked.value || !store.currentStoryline || deleting.value) return
   const name = store.currentStoryline.name
   const ok = window.confirm(
     `Delete the storyline "${name}"? Chapters are removed but the source journal entries are untouched.`,
@@ -131,7 +138,7 @@ async function confirmDelete(): Promise<void> {
 }
 
 async function refreshDraft(): Promise<void> {
-  if (!store.currentStoryline) return
+  if (locked.value || !store.currentStoryline) return
   try {
     await store.refresh(store.currentStoryline.id)
     toast.success('Draft refresh queued.')
@@ -141,7 +148,7 @@ async function refreshDraft(): Promise<void> {
 }
 
 async function onUnpublish(): Promise<void> {
-  if (!store.currentStoryline) return
+  if (locked.value || !store.currentStoryline) return
   const ok = window.confirm(
     'Unpublish the newest chapter? Its entries fold back into the draft ' +
       'and the chapter text is re-judged as the draft evolves.',
@@ -157,6 +164,7 @@ async function onUnpublish(): Promise<void> {
 
 function onChapterVisible(chapterId: number): void {
   activeChapterId.value = chapterId
+  if (locked.value) return // read state is shared by every visitor
   const sid = Number(props.id)
   void store.markRead(sid, chapterId)
 }
@@ -262,8 +270,9 @@ watch(() => props.id, loadAll)
               </h1>
               <button
                 type="button"
-                class="text-gray-400 hover:text-accent-600 dark:hover:text-accent-400"
+                class="text-gray-400 hover:text-accent-600 dark:hover:text-accent-400 disabled:opacity-50 disabled:cursor-not-allowed"
                 data-testid="edit-name-button"
+                :disabled="locked"
                 aria-label="Edit title"
                 title="Edit title"
                 @click="startEditName"
@@ -319,7 +328,7 @@ watch(() => props.id, loadAll)
             </span>
             <button
               class="btn bg-white dark:bg-gray-800 border-red-200 dark:border-red-800/60 text-error-ink hover:bg-red-50 dark:hover:bg-red-900/20 disabled:opacity-50 disabled:cursor-not-allowed"
-              :disabled="deleting"
+              :disabled="locked || deleting"
               data-testid="delete-button"
               @click="confirmDelete"
             >
@@ -350,8 +359,9 @@ watch(() => props.id, loadAll)
             </RouterLink>
             <button
               type="button"
-              class="text-xs text-accent-600 dark:text-accent-400 hover:underline ml-1"
+              class="text-xs text-accent-600 dark:text-accent-400 hover:underline ml-1 disabled:opacity-50 disabled:cursor-not-allowed disabled:no-underline"
               data-testid="edit-anchors-button"
+              :disabled="locked"
               @click="editingAnchors = !editingAnchors"
             >
               {{ editingAnchors ? 'Close editor' : 'Edit anchors' }}
@@ -377,6 +387,10 @@ watch(() => props.id, loadAll)
         >
           {{ store.actionError }}
         </div>
+        <LockLine v-if="locked" class="mt-3" data-testid="storyline-locked">
+          Changes are locked in the demo account. In your own account you can
+          rename, re-anchor, refresh and delete a storyline here.
+        </LockLine>
         <div
           v-if="store.nameError"
           class="mt-3 bg-red-50 dark:bg-red-900/20 text-error-ink border border-red-200 dark:border-red-800/40 rounded-lg px-4 py-3 text-sm"
@@ -424,6 +438,7 @@ watch(() => props.id, loadAll)
               :meta="draftMeta"
               :chapter="chapterDetail(draftMeta.id)"
               :updating="store.updating"
+              :locked="locked"
               @refresh="refreshDraft"
             />
           </div>
@@ -434,6 +449,7 @@ watch(() => props.id, loadAll)
                 v-if="chapterDetail(c.id)"
                 :chapter="chapterDetail(c.id)!"
                 :is-newest="c.id === newestPublishedId"
+                :locked="locked"
                 @visible="onChapterVisible"
                 @rename="onRenameChapter"
                 @mark-unread="onMarkUnread"

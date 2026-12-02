@@ -2,6 +2,8 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useStorylinesStore } from '@/stores/storylines'
+import { useAuthStore } from '@/stores/auth'
+import LockLine from '@/components/LockLine.vue'
 import { useToast } from '@/composables/useToast'
 import { useInfiniteList } from '@/composables/useInfiniteList'
 import StorylineCreateModal from '@/components/StorylineCreateModal.vue'
@@ -10,6 +12,10 @@ import type { StorylineSummary } from '@/types/storyline'
 const router = useRouter()
 const store = useStorylinesStore()
 const toast = useToast()
+// A demo account is read-only (W21): creating a storyline calls a paid model
+// and deleting one changes the shared demo, so the server refuses both.
+const authStore = useAuthStore()
+const locked = computed(() => authStore.isDemo)
 
 const PAGE_SIZE = 20
 
@@ -117,6 +123,7 @@ function formatDateTime(dateStr: string | null): string {
 const createModalOpen = ref(false)
 
 function openCreateModal(): void {
+  if (locked.value) return
   createModalOpen.value = true
 }
 
@@ -167,6 +174,7 @@ const selectedCount = computed<number>(() => selectedIds.value.size)
 const deleteError = ref<string | null>(null)
 
 async function onDeleteRow(storyline: StorylineSummary): Promise<void> {
+  if (locked.value) return
   const ok = window.confirm(
     `Delete storyline "${storyline.name}"? This cannot be undone.`,
   )
@@ -187,6 +195,7 @@ async function onDeleteRow(storyline: StorylineSummary): Promise<void> {
 }
 
 async function onBulkDelete(): Promise<void> {
+  if (locked.value) return
   const ids = [...selectedIds.value]
   if (ids.length === 0) return
   const ok = window.confirm(
@@ -246,14 +255,20 @@ async function onBulkDelete(): Promise<void> {
         />
         <button
           type="button"
-          class="btn bg-accent-500 hover:bg-accent-600 text-white"
+          class="btn bg-accent-500 hover:bg-accent-600 text-white disabled:opacity-50 disabled:cursor-not-allowed"
           data-testid="new-storyline-button"
+          :disabled="locked"
           @click="openCreateModal"
         >
           New storyline
         </button>
       </div>
     </div>
+
+    <LockLine v-if="locked" class="mb-4" data-testid="storylines-locked">
+      New storylines and deleting are locked in the demo account. In your own
+      account you can follow anyone in your journal here.
+    </LockLine>
 
     <!-- Error banner -->
     <div
@@ -284,8 +299,9 @@ async function onBulkDelete(): Promise<void> {
       </span>
       <button
         type="button"
-        class="btn bg-red-500 hover:bg-red-600 text-white text-xs py-1"
+        class="btn bg-red-500 hover:bg-red-600 text-white text-xs py-1 disabled:opacity-50 disabled:cursor-not-allowed"
         data-testid="bulk-delete-button"
+        :disabled="locked"
         @click="onBulkDelete"
       >
         Delete {{ selectedCount }} selected
@@ -475,8 +491,9 @@ async function onBulkDelete(): Promise<void> {
                 <td class="px-4 py-3 whitespace-nowrap text-right space-x-2">
                   <button
                     type="button"
-                    class="text-xs text-error-ink hover:text-red-700 dark:text-red-400 dark:hover:text-red-300"
+                    class="text-xs text-error-ink hover:text-red-700 dark:text-red-400 dark:hover:text-red-300 disabled:opacity-50 disabled:cursor-not-allowed"
                     data-testid="row-delete-button"
+                    :disabled="locked"
                     :title="`Delete ${storyline.name}`"
                     @click.stop="onDeleteRow(storyline)"
                   >
@@ -555,8 +572,9 @@ async function onBulkDelete(): Promise<void> {
                 <div class="mt-3 flex items-center gap-4">
                   <button
                     type="button"
-                    class="text-xs font-medium text-error-ink hover:text-red-700 dark:text-red-400 dark:hover:text-red-300"
+                    class="text-xs font-medium text-error-ink hover:text-red-700 dark:text-red-400 dark:hover:text-red-300 disabled:opacity-50 disabled:cursor-not-allowed"
                     data-testid="card-delete-button"
+                    :disabled="locked"
                     :title="`Delete ${storyline.name}`"
                     @click.stop="onDeleteRow(storyline)"
                   >

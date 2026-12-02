@@ -50,14 +50,14 @@ type TabId =
   | 'appearance'
 
 // In a demo account the shared login may not change notifications or
-// fitness connections (server: demo_policy.py). Those tabs stay, marked with
-// a lock, and their controls show disabled (mockup pick 5b-B).
+// fitness connections, or run jobs (server: demo_policy.py). Those tabs stay,
+// marked with a lock, and their controls show disabled (mockup pick 5b-B).
 const tabs: { id: TabId; label: string; demoLocked?: boolean }[] = [
   { id: 'profile', label: 'Profile' },
   { id: 'context', label: 'Context files' },
   { id: 'notifications', label: 'Notifications', demoLocked: true },
   { id: 'fitness', label: 'Fitness', demoLocked: true },
-  { id: 'maintenance', label: 'Maintenance' },
+  { id: 'maintenance', label: 'Maintenance', demoLocked: true },
   { id: 'appearance', label: 'Appearance' },
 ]
 
@@ -378,6 +378,10 @@ async function onMoodJobSucceeded(): Promise<void> {
       <p class="text-xs text-gray-600 dark:text-gray-300 mb-3">
         These jobs operate only on your own entries.
       </p>
+      <LockLine v-if="isDemo" class="mb-4" data-testid="jobs-locked">
+        Jobs are locked in the demo account. In your own account you can score
+        moods and extract entities here.
+      </LockLine>
       <div class="space-y-4">
         <div
           class="p-4 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700/60 rounded-xl shadow-xs"
@@ -395,8 +399,8 @@ async function onMoodJobSucceeded(): Promise<void> {
             </div>
             <button
               type="button"
-              class="btn-sm bg-accent-500 hover:bg-accent-600 text-white"
-              :disabled="!moodScoringEnabled"
+              class="btn-sm bg-accent-500 hover:bg-accent-600 text-white disabled:opacity-50 disabled:cursor-not-allowed"
+              :disabled="isDemo || !moodScoringEnabled"
               :title="
                 moodScoringEnabled
                   ? 'Run mood backfill'
@@ -425,7 +429,8 @@ async function onMoodJobSucceeded(): Promise<void> {
             </div>
             <button
               type="button"
-              class="btn-sm bg-accent-500 hover:bg-accent-600 text-white"
+              class="btn-sm bg-accent-500 hover:bg-accent-600 text-white disabled:opacity-50 disabled:cursor-not-allowed"
+              :disabled="isDemo"
               data-testid="run-entity-extraction-button"
               @click="showEntityExtractionModal = true"
             >

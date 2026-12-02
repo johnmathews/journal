@@ -1,6 +1,8 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
+import LockLine from '@/components/LockLine.vue'
+import { useAuthStore } from '@/stores/auth'
 import { useEntriesStore } from '@/stores/entries'
 import TextEntryPanel from '@/components/TextEntryPanel.vue'
 import FileUploadPanel from '@/components/FileUploadPanel.vue'
@@ -8,6 +10,9 @@ import VoiceRecordPanel from '@/components/VoiceRecordPanel.vue'
 
 const router = useRouter()
 const entriesStore = useEntriesStore()
+const authStore = useAuthStore()
+// A demo account is read-only (W21): the server refuses every new entry.
+const locked = computed(() => authStore.isDemo)
 
 const activeTab = ref<'upload' | 'write' | 'record'>('upload')
 const entryDate = ref(new Date().toISOString().slice(0, 10))
@@ -43,19 +48,35 @@ function switchTab(key: typeof activeTab.value) {
       </h1>
     </div>
 
+    <LockLine
+      v-if="locked"
+      size="md"
+      class="mb-6"
+      data-testid="create-entry-locked"
+    >
+      New entries are locked in the demo account. In your own account you can
+      upload pages, write an entry or record one here.
+    </LockLine>
+
     <!-- Date picker -->
-    <div class="mb-6">
-      <label
-        class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1"
-      >
-        Entry Date
-      </label>
-      <input
-        v-model="entryDate"
-        type="date"
-        class="form-input w-48 dark:bg-gray-700 dark:text-gray-100"
-      />
-    </div>
+    <fieldset
+      :disabled="locked"
+      :class="locked && 'opacity-50 pointer-events-none'"
+      data-testid="create-entry-date-fieldset"
+    >
+      <div class="mb-6">
+        <label
+          class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1"
+        >
+          Entry Date
+        </label>
+        <input
+          v-model="entryDate"
+          type="date"
+          class="form-input w-48 dark:bg-gray-700 dark:text-gray-100"
+        />
+      </div>
+    </fieldset>
 
     <!-- Tab bar -->
     <div class="mb-6">
@@ -93,21 +114,27 @@ function switchTab(key: typeof activeTab.value) {
     </div>
 
     <!-- Tab panels -->
-    <FileUploadPanel
-      v-if="activeTab === 'upload'"
-      :entry-date="entryDate"
-      @created="handleCreated"
-      @submitted="handleJobSubmitted"
-    />
-    <TextEntryPanel
-      v-if="activeTab === 'write'"
-      :entry-date="entryDate"
-      @created="handleCreated"
-    />
-    <VoiceRecordPanel
-      v-if="activeTab === 'record'"
-      :entry-date="entryDate"
-      @submitted="handleJobSubmitted"
-    />
+    <fieldset
+      :disabled="locked"
+      :class="locked && 'opacity-50 pointer-events-none'"
+      data-testid="create-entry-panels"
+    >
+      <FileUploadPanel
+        v-if="activeTab === 'upload'"
+        :entry-date="entryDate"
+        @created="handleCreated"
+        @submitted="handleJobSubmitted"
+      />
+      <TextEntryPanel
+        v-if="activeTab === 'write'"
+        :entry-date="entryDate"
+        @created="handleCreated"
+      />
+      <VoiceRecordPanel
+        v-if="activeTab === 'record'"
+        :entry-date="entryDate"
+        @submitted="handleJobSubmitted"
+      />
+    </fieldset>
   </div>
 </template>

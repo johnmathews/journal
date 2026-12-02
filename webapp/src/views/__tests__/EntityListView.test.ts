@@ -3,6 +3,7 @@ import { mount, flushPromises, enableAutoUnmount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createRouter, createWebHistory } from 'vue-router'
 import EntityListView from '../EntityListView.vue'
+import { demoPinia } from '@/__tests__/fixtures/demo-account'
 
 vi.mock('@/api/entities', () => ({
   fetchEntities: vi.fn().mockResolvedValue({
@@ -77,10 +78,10 @@ const router = createRouter({
   ],
 })
 
-function mountView() {
+function mountView(pinia = createPinia()) {
   return mount(EntityListView, {
     global: {
-      plugins: [createPinia(), router],
+      plugins: [pinia, router],
     },
   })
 }
@@ -2028,5 +2029,22 @@ describe('EntityListView', () => {
     await flushPromises()
     // Selecting surfaces the bulk toolbar (shared with the table).
     expect(wrapper.text()).toContain('selected')
+  })
+})
+
+describe('EntityListView in a demo account', () => {
+  it('lists entities but locks extraction', async () => {
+    const wrapper = mountView(demoPinia())
+    await flushPromises()
+
+    expect(wrapper.findAll('[data-testid="entity-row"]')).toHaveLength(2)
+    expect(wrapper.find('[data-testid="entities-locked"]').text()).toContain(
+      'locked in the demo account',
+    )
+    expect(
+      wrapper
+        .find('[data-testid="run-extraction-button"]')
+        .attributes('disabled'),
+    ).toBeDefined()
   })
 })

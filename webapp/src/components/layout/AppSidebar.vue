@@ -231,8 +231,15 @@ watch(
                       />
                     </svg>
                     <span
-                      class="text-sm font-medium ml-4 lg:opacity-0 lg:sidebar-expanded:opacity-100 2xl:opacity-100 duration-200"
-                      >New Entry</span
+                      class="inline-flex items-center gap-1.5 text-sm font-medium ml-4 lg:opacity-0 lg:sidebar-expanded:opacity-100 2xl:opacity-100 duration-200"
+                      >New Entry
+                      <LockIcon
+                        v-if="authStore.isDemo"
+                        class="text-ink-secondary"
+                      />
+                      <span v-if="authStore.isDemo" class="sr-only"
+                        >(locked in the demo account)</span
+                      ></span
                     >
                   </div>
                 </a>
@@ -492,8 +499,15 @@ watch(
                       />
                     </svg>
                     <span
-                      class="text-sm font-medium ml-4 lg:opacity-0 lg:sidebar-expanded:opacity-100 2xl:opacity-100 duration-200"
-                      >Conversations</span
+                      class="inline-flex items-center gap-1.5 text-sm font-medium ml-4 lg:opacity-0 lg:sidebar-expanded:opacity-100 2xl:opacity-100 duration-200"
+                      >Conversations
+                      <LockIcon
+                        v-if="authStore.isDemo"
+                        class="text-ink-secondary"
+                      />
+                      <span v-if="authStore.isDemo" class="sr-only"
+                        >(locked in the demo account)</span
+                      ></span
                     >
                   </div>
                 </a>
