@@ -12,6 +12,7 @@ from io import BytesIO
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 import httpx
+import httpx2
 import openai
 from google import genai
 from google.genai import errors as genai_errors
@@ -339,7 +340,12 @@ class GeminiTranscribeProvider:
         api_key: str,
         model: str = "gemini-2.5-pro",
     ) -> None:
-        self._client = genai.Client(api_key=api_key)
+        # google-genai 3 defaults to the `v1` API; stay on `v1beta`, which this
+        # adapter's structured output and system instruction were built on.
+        self._client = genai.Client(
+            api_key=api_key,
+            http_options=genai_types.HttpOptions(api_version="v1beta"),
+        )
         self._model = model
 
     @property
@@ -472,8 +478,18 @@ def _is_transient(exc: Exception) -> bool:
         code = getattr(exc, "code", None)
         return code == 429
 
-    # httpx low-level: Gemini surfaces these for timeouts/connection issues.
-    return isinstance(exc, (httpx.TimeoutException, httpx.ConnectError))
+    # Low-level transport errors: Gemini surfaces these for timeouts and
+    # connection issues. google-genai 3 uses httpx2; keep httpx for any
+    # client still on it.
+    return isinstance(
+        exc,
+        (
+            httpx2.TimeoutException,
+            httpx2.ConnectError,
+            httpx.TimeoutException,
+            httpx.ConnectError,
+        ),
+    )
 
 
 class RetryingTranscriptionProvider:
