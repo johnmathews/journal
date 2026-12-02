@@ -2,10 +2,10 @@
 
 **Status:** active. **Last updated:** 2026-12-02 (Tier 2 re-stamped after the demo-accounts run, #65: items checked
 against `ratelimit.py`, `auth_api/account.py`, `services/password_policy.py` and the live compose on `media`; #9 and
-#14 partly done by the nginx headers, W24).
+#14 partly done by the nginx headers, W24; the journal host opened to the public with HSTS from Cloudflare, W27).
 **Supersedes:** none. Created 2026-04-14. Tier 1 completed 2026-04-15. Tier 2: #3, #4, #5 and #6 shipped, 2b closed
 (8400 stays on the LAN, ChromaDB moved to loopback); #7 (ZDR) open. Tiers 3 and 4 remain.
-**Scope:** single-VM home server, a few invited users plus two shared, read-only demo accounts meant for the public,
+**Scope:** single-VM home server, a few invited users plus two shared, read-only demo accounts open to the public since 2026-12-02 (no Cloudflare Access gate),
 served through a Cloudflare Tunnel that fronts the webapp on `:8402`. Registration is closed. Items that imply enterprise scale
 (SSO, fine-grained RBAC, SOC2 controls) are explicitly out of scope and not enumerated here.
 
@@ -227,7 +227,8 @@ existing job runner alongside `cleanup_old_jobs`.
 ### 14. Security headers middleware — PARTLY DONE
 
 **Status (2026-12-02):** the webapp's nginx sends `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` and
-`Referrer-Policy: same-origin` on every response it serves, `/api/*` included (W24, #65). Still open: a
+`Referrer-Policy: same-origin` on every response it serves, `/api/*` included (W24, #65), and Cloudflare adds
+`Strict-Transport-Security` on the public hostname (W27). Still open: a
 `Permissions-Policy`, and the same headers from `journal-server` itself for clients that reach `:8400` directly.
 
 Add `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
@@ -259,10 +260,11 @@ volume.
 ### 16. Add two-factor authentication (TOTP) — OPEN
 
 Optional TOTP via an authenticator app (Google Authenticator, Authy). Adds a `totp_secret`
-column to users and a verification step after password auth. Library: `pyotp`. For two users,
-this is bordering on overkill given the Cloudflare Tunnel posture (and any Cloudflare Access /
-Zero Trust policy that may be configured on the public hostname — verify before relying on it);
-revisit only if the deployment grows or the tunnel posture changes.
+column to users and a verification step after password auth. Library: `pyotp`. Since 2026-12-02
+the public hostname has no Cloudflare Access gate (the demo accounts are public), so a password is
+the only thing in front of the owner's account, behind the per-browser lockout and the rate limits.
+That makes TOTP for the owner's account more useful than it was; still open, and worth revisiting first
+if anything in the login path changes.
 
 ### 17. Add login notification emails — OPEN
 

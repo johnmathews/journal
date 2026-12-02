@@ -255,6 +255,13 @@ limit per visitor (`webapp/nginx.conf`). If the cloudflared host moves, update `
 The cloudflared config and credentials live on that host — not on `media` — so an outage of
 the cloudflared host takes down public access even when `media` itself is healthy.
 
+Since 2026-12-02 the journal hostname has no Cloudflare Access gate: it has an Access application of its own that lets
+everyone through, so anyone can reach the login page and the two demo accounts (`docs/demo-accounts.md`, issue #65).
+The other hostnames behind the tunnel keep their Access gate (the wildcard application, left untouched). For this host
+only, Cloudflare also rate-limits `POST /api/*` and `GET /api/search` per visitor and adds `Strict-Transport-Security`.
+To close the host again, delete the journal's own Access application: the wildcard one then applies. The app's own
+defences are in [`security.md`](security.md).
+
 **Canonical public hostname:** `https://journal.itsa-pizza.com`. The webapp is served
 same-origin (relative `/api`), so the only places the public hostname appears are the
 Cloudflare tunnel ingress and four env vars in `/srv/media/.env` (see below).
