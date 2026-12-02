@@ -17,11 +17,27 @@ No secrets are baked into the image. Auth is now cookie-based (sessions issued b
 
 ## nginx Configuration
 
-The `nginx.conf` handles three concerns:
+The `nginx.conf` handles these concerns:
 
 - **SPA routing**: All non-file routes serve `index.html` (Vue Router handles client-side routing)
 - **API proxy**: `/api/*` requests are proxied to journal-server (`http://journal-server:8400`)
 - **Static asset caching**: Files under `/assets/` get 1-year cache headers (Vite hashes filenames)
+- **The visitor's address**: `real_ip_header CF-Connecting-IP`, trusted only from the cloudflared host, so
+  `$remote_addr` and the `X-Real-IP` header sent to the server hold the visitor
+- **Rate limits**, keyed on that address; over a limit nginx answers 429:
+  - `auth`: POSTs under `/api/auth/` (sign-in, registration, password reset, logout, API keys), 10 a minute with a
+    burst of 5, across those paths together. Other methods there, such as `GET /api/auth/me`, are not counted.
+  - `api`: every `/api/` request, 20 a second with a burst of 100, wide enough for a page load's parallel requests
+    and the jobs page's polling.
+  - The server keeps its own limit on the four anonymous auth POSTs
+    ([`server/docs/auth.md`](../../server/docs/auth.md)); nginx's applies first.
+- **Security headers** on every response: `X-Frame-Options: DENY`, `Content-Security-Policy: frame-ancestors 'none'`,
+  `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`, and `server_tokens off`. nginx drops
+  server-level `add_header`s in a location that sets its own, so `/config.js`, `/index.html` and `/assets/` repeat
+  them. A full CSP is still open (server `docs/security-roadmap.md`, #9).
+
+To check a deployed container: `docker exec journal-webapp nginx -T` shows the zones, and
+`curl -s -D - -o /dev/null http://localhost:8402/` shows the headers.
 
 In production, nginx proxies API requests directly to the journal-server container. No CORS configuration is needed because the browser sees the same origin for both the webapp and the API.
 
