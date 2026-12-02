@@ -25,6 +25,7 @@ from starlette.responses import JSONResponse
 from journal.api import _runtime_get
 from journal.auth import clear_session_cookie, get_authenticated_user, set_session_cookie
 from journal.auth_api._shared import _services_or_503, _user_to_dict
+from journal.services.auth import LOGIN_DEVICE_COOKIE, LOGIN_DEVICE_MAX_AGE_S
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -75,7 +76,9 @@ def register_core_routes(
             )
 
         try:
-            user = auth_service.authenticate(email, password)
+            user = auth_service.authenticate(
+                email, password, device_token=request.cookies.get(LOGIN_DEVICE_COOKIE)
+            )
         except ValueError as exc:
             log.info("Login failed for %s: %s", email, exc)
             return JSONResponse(
@@ -91,6 +94,19 @@ def register_core_routes(
 
         response = JSONResponse({"user": _user_to_dict(user)})
         set_session_cookie(response, session_id)
+        if not user.is_demo:
+            # Mark this browser as a known device of the account, so failures
+            # from other clients can never lock it out (W23). Sent back only to
+            # this route. A shared demo login gets none: it is never locked.
+            response.set_cookie(
+                key=LOGIN_DEVICE_COOKIE,
+                value=auth_service.issue_device_token(user.id),
+                max_age=LOGIN_DEVICE_MAX_AGE_S,
+                httponly=True,
+                secure=True,
+                samesite="strict",
+                path="/api/auth/login",
+            )
         log.info("Login succeeded for user %d (%s)", user.id, user.email)
         return response
 
