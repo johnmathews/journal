@@ -130,8 +130,8 @@ The retry classifier (`_is_transient` in `providers/transcription.py`) returns `
 - **OpenAI non-transient (no retry)**: `AuthenticationError`, `PermissionDeniedError`, `NotFoundError`,
   `BadRequestError`, `UnprocessableEntityError` — these surface immediately to the caller.
 - **Gemini**: `ServerError` (any 5xx); `ClientError` only when `code == 429` (rate limit).
-- **httpx low-level**: `TimeoutException`, `ConnectError` — Gemini occasionally surfaces these
-  for network issues.
+- **Transport errors**: `TimeoutException` and `ConnectError` from `httpx2` (which google-genai 3,
+  openai 3 and anthropic 2 use) or `httpx` — Gemini occasionally surfaces these for network issues.
 
 Anything not on the transient list raises immediately, skipping retries and the fallback. This
 is deliberate — falling back to `whisper-1` on a `BadRequestError` (e.g. unsupported audio
