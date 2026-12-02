@@ -133,7 +133,9 @@ const heatmapDateRange = computed<{ from: string | null; to: string | null }>(
     const { from: rangeFrom } = rangeToDates(store.range)
 
     const cw = calendarContainerWidth.value
-    if (cw <= 0) {
+    // `!(cw > 0)` also catches NaN, which useElementSize reports when the
+    // computed padding can't be parsed (happy-dom returns '').
+    if (!(cw > 0)) {
       // Container not measured yet — use the selected range as fallback
       return { from: rangeFrom, to: rangeFrom ? to : null }
     }
