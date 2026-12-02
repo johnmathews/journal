@@ -524,7 +524,12 @@ class GeminiOCRProvider:
         api_key: str,
         model: str = "gemini-2.5-pro",
     ) -> None:
-        self._client = genai.Client(api_key=api_key)
+        # google-genai 3 defaults to the `v1` API; stay on `v1beta`, which this
+        # adapter's structured output and system instruction were built on.
+        self._client = genai.Client(
+            api_key=api_key,
+            http_options=genai_types.HttpOptions(api_version="v1beta"),
+        )
         self._model = model
 
     @property

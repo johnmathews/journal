@@ -5,6 +5,7 @@ from __future__ import annotations
 from unittest.mock import MagicMock, patch
 
 import httpx
+import httpx2
 import openai
 import pytest
 from google.genai import errors as genai_errors
@@ -200,6 +201,26 @@ class TestRetryingTranscriptionProvider:
             httpx.TimeoutException("timed out"),
             _make_result("ok"),
         ]
+
+        wrapper = RetryingTranscriptionProvider(primary=primary)
+        with patch("journal.providers.transcription.time.sleep"):
+            result = wrapper.transcribe(b"audio", "audio/mpeg")
+
+        assert result.text == "ok"
+        assert primary.transcribe.call_count == 2
+
+    @pytest.mark.parametrize(
+        "exc",
+        [
+            httpx2.TimeoutException("timed out"),
+            httpx2.ConnectError("refused"),
+        ],
+    )
+    def test_httpx2_transport_errors_are_transient(self, exc: Exception) -> None:
+        # google-genai 3 (and openai 3, anthropic 1+) use httpx2, so Gemini's
+        # low-level timeouts and connection errors arrive as httpx2 classes.
+        primary = MagicMock(spec=TranscriptionProvider)
+        primary.transcribe.side_effect = [exc, _make_result("ok")]
 
         wrapper = RetryingTranscriptionProvider(primary=primary)
         with patch("journal.providers.transcription.time.sleep"):
