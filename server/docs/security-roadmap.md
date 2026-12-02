@@ -1,11 +1,12 @@
 # Security Hardening Roadmap
 
 **Status:** active. **Last updated:** 2026-12-02 (Tier 2 re-stamped after the demo-accounts run, #65: items checked
-against `ratelimit.py`, `auth_api/account.py`, `services/password_policy.py` and the live compose on `media`).
+against `ratelimit.py`, `auth_api/account.py`, `services/password_policy.py` and the live compose on `media`; #9 and
+#14 partly done by the nginx headers, W24).
 **Supersedes:** none. Created 2026-04-14. Tier 1 completed 2026-04-15. Tier 2: #3, #4, #5 and #6 shipped, 2b closed
 (8400 stays on the LAN, ChromaDB moved to loopback); #7 (ZDR) open. Tiers 3 and 4 remain.
-**Scope:** single-VM home server, a few invited users plus two shared demo accounts, no public internet exposure beyond a
-Cloudflare Tunnel that fronts the webapp on `:8402`. Items that imply enterprise scale
+**Scope:** single-VM home server, a few invited users plus two shared, read-only demo accounts meant for the public,
+served through a Cloudflare Tunnel that fronts the webapp on `:8402`. Registration is closed. Items that imply enterprise scale
 (SSO, fine-grained RBAC, SOC2 controls) are explicitly out of scope and not enumerated here.
 
 Prioritized security improvements for the multi-user authentication system. Items are grouped
@@ -182,9 +183,11 @@ primary session cookie (see OWASP Session Management Cheat Sheet 2025); promotin
 SameSite=Strict is a separate, lower-priority hardening step that requires UX testing of the
 "open journal link from another tab" flow.
 
-### 9. Add Content Security Policy headers — OPEN
+### 9. Add Content Security Policy headers — PARTLY DONE
 
-CSP headers are not currently emitted by `journal-server` or the `journal-webapp` nginx config.
+**Status (2026-12-02):** the webapp's nginx sends `Content-Security-Policy: frame-ancestors 'none'` (W24, #65), which
+stops framing. The rest of the policy below is still open.
+
 Add to the nginx config in `journal-webapp`:
 ```
 Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'
@@ -221,7 +224,11 @@ meantime: `get_session` filters on `datetime(expires_at) > datetime('now')`. Rem
 a server nobody logs in to keeps its expired rows. Cheapest fix: schedule the cleanup in the
 existing job runner alongside `cleanup_old_jobs`.
 
-### 14. Security headers middleware — OPEN
+### 14. Security headers middleware — PARTLY DONE
+
+**Status (2026-12-02):** the webapp's nginx sends `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` and
+`Referrer-Policy: same-origin` on every response it serves, `/api/*` included (W24, #65). Still open: a
+`Permissions-Policy`, and the same headers from `journal-server` itself for clients that reach `:8400` directly.
 
 Add `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
 `Referrer-Policy: strict-origin-when-cross-origin`, and a minimal `Permissions-Policy`

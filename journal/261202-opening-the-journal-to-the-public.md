@@ -1,0 +1,57 @@
+# Demo accounts: getting the journal ready to open to the public
+
+Tracking issue #65, units W21 to W26. The owner decided on 2026-12-02 to open the whole journal host to the public
+for the two demo accounts, after reading a security review (W20, kept out of the repo). These units are the changes
+that review asked for before anything is opened. Opening the host itself (W27) is the owner's change in Cloudflare
+and comes after this.
+
+## 1. What was done
+
+- **Read-only demo accounts (W21, #75).** Every write a demo account makes gets 403 `demo_locked`, except logging out
+  and the appearance preferences. Writes are denied by default, so a new route is closed to demo accounts until
+  someone allows it in `demo_policy.py`. The demo check runs before the nightly refresh gate. `test_demo_free.py`
+  calls every route as a demo account with spies on each paid provider: before the change eight POST routes reached
+  one, after it none, except `GET /api/search`, which the owner kept as full hybrid search. The webapp locks every
+  refused control with the design system's Locked pattern; no new visual was needed.
+- **The owner's login (W23, #74).** A browser that has signed in carries a signed `login_device` cookie and keeps its
+  own count of failed logins. Unknown clients share the account's count, so guessing stays bounded, and failures
+  from strangers can no longer lock the owner's usual browsers out. Demo accounts still never lock.
+- **nginx limits and headers (W24, #76).** Three `limit_req` zones keyed on the visitor's address: credential POSTs
+  under `/api/auth/`, `GET /api/search` (the one paid call left to a demo account), and the whole API with a wide
+  burst. Security headers on every response. Checked against a local nginx 1.31.6 before merging. The gate's first
+  round added the search zone: without it, search fell only under the API's 20 a second.
+- **Registration and the trusted proxy (W22 + W25, home-server PR #521).** `journal-webapp` moves to a small
+  network of its own, shared only with `journal-server`, and the server trusts `X-Real-IP` from that subnet alone
+  instead of every Docker network on the VM. `REGISTRATION_ENABLED=false` in the infra template.
+- **Docs (W26).** `server/docs/auth.md`, `security.md` and `security-roadmap.md`, `configuration.md`,
+  `docs/demo-accounts.md`, the webapp's `auth.md`, `architecture.md` and `element-naming.md`, and the compose
+  mirror now describe the read-only demo, the per-browser lockout, the nginx layer and the narrowed proxy range.
+
+## 2. Lessons
+
+- **The registration env var was not the switch.** `registration_enabled` is a runtime setting. The env var only
+  seeds the database row when it is missing, and production's row has said `true` since April, so the infra change
+  alone would have closed nothing. The real switch is Admin → Runtime → User Registration, which the owner turns
+  off. The template still sets `false` so a rebuilt database starts closed. There is no CLI that creates users, so
+  adding a demo account now means switching registration on for a minute.
+- **A static IP was the wrong thing to trust.** What's Up Docker recreates the webapp on every release, so trusting
+  the whole small subnet holds up whatever address the container gets.
+- **nginx drops inherited headers** in any location that sets its own `add_header`. Three locations set
+  `Cache-Control`, so they repeat the security headers; a local check against every location type caught nothing
+  missing.
+
+## 3. Verified
+
+- W21 and W23 live on 2026-12-02: `journal-server` on `10de263` at 14:18 CET with a clean startup log;
+  `journal-webapp` recreated at 14:13 CET.
+- W24 live at 15:54 CET: on `media`, `nginx -T` in `journal-webapp` shows the three zones, `limit_req_status 429` and
+  `server_tokens off`, and `curl -D -` on `:8402` returns the four headers, on a page and on `/api/`, with `Server: nginx`.
+- W22 + W25: `make check --diff` showed exactly the compose, `.env` and restart changes; `make ci-offline` passed.
+  The apply restarts the whole media stack, so it waits for the owner's moment.
+
+## 4. Not done here
+
+- Opening the host (W27): the owner's Cloudflare change, then a check from outside.
+- Before it opens, the owner signs in once on each device, so every browser holds the new login cookie.
+- The rest of the Content Security Policy (`security-roadmap.md` #9), a `Permissions-Policy`, and per-user spend
+  quotas.

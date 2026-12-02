@@ -1,13 +1,15 @@
 # Security
 
-**Status:** active reference doc. **Last reviewed:** 2026-05-09 against
-`src/journal/services/auth.py`, `src/journal/auth.py`, `src/journal/auth_api/`, and prod ground
-truth on `media`. Pair with [`security-roadmap.md`](security-roadmap.md) for outstanding work
+**Status:** active reference doc. **Last reviewed:** 2026-12-02 against
+`src/journal/services/auth.py`, `src/journal/auth.py`, `src/journal/demo_policy.py`, `src/journal/auth_api/`,
+`webapp/nginx.conf`, and prod ground truth on `media`. Pair with [`security-roadmap.md`](security-roadmap.md) for outstanding work
 and [`auth.md`](auth.md) for the auth flow walkthrough.
 
 This document describes the security posture of journal-server: what it protects, what it does not, and how to deploy it
-safely. The server supports multiple users with per-user data isolation. The intended deployment is a single VM
-on a home LAN, fronted by a Cloudflare Tunnel — not an internet-exposed multi-tenant service.
+safely. The server supports multiple users with per-user data isolation. The deployment is a single VM on a home LAN,
+served to the internet through a Cloudflare Tunnel. Two shared demo accounts are meant for the public
+([`../../docs/demo-accounts.md`](../../docs/demo-accounts.md)), so the defences below assume any stranger can reach the
+login page. Registration is closed: a stranger can use a demo account or nothing.
 
 ## Threat model
 
@@ -23,6 +25,10 @@ Realistic adversaries:
    rebinding.
 3. **A stolen or lost VM disk image / backup tape** containing the SQLite database and ChromaDB data directory.
 4. **Another authenticated user** accessing data belonging to a different user through the API.
+5. **A stranger on the internet**, with a demo login or none, guessing passwords, flooding the API, defacing the demo
+   or running up model-provider costs. Answered by closed registration, read-only demo accounts that cannot reach a
+   paid provider except through rate-limited search, per-visitor rate limits in nginx and the server, and a login
+   lockout that cannot shut out the owner's own browsers.
 
 Explicitly out of scope:
 
@@ -71,22 +77,32 @@ Non-admin sessions get 403; unauthenticated requests get 401.
 
 ### Account lockout, login errors and rate limiting
 
-After 5 consecutive failed login attempts, the account is locked for 15 minutes. The counter resets on successful login.
-Lockout is enforced at the repository layer (thread-safe). Demo accounts are exempt, so one visitor cannot lock a shared
-login for everyone. Every failed login answers "Invalid email or password", including locked and disabled accounts, so
+After 5 consecutive failed login attempts from unknown clients, the account is locked for 15 minutes for all unknown
+clients. A browser that has signed in to the account before carries a signed `login_device` cookie and keeps its own
+count, so failures from strangers never lock the owner's usual browsers out. Lockout is enforced at the repository layer
+(thread-safe). Demo accounts are exempt, so one visitor cannot lock a shared login for everyone. Every failed login answers "Invalid email or password", including locked and disabled accounts, so
 login never reveals which emails exist.
 
-The anonymous auth POSTs are rate-limited per client (10 per 5 minutes per path). Behind the Cloudflare Tunnel the client
-is the visitor's `CF-Connecting-IP`, which nginx trusts only from the cloudflared host; the server trusts nginx's
-`X-Real-IP` only from `TRUSTED_PROXY_CIDRS`. A new password must avoid the bundled common-password list and the user's
+The webapp's nginx rate-limits every visitor: credential POSTs, search, and the whole API, each with its own budget, and
+answers 429 over it ([`webapp/docs/deployment.md`](../../webapp/docs/deployment.md)). Behind it the server limits the
+anonymous auth POSTs per client (10 per 5 minutes per path). The client is the visitor's `CF-Connecting-IP`, which nginx
+trusts only from the cloudflared host; the server trusts nginx's `X-Real-IP` only from `TRUSTED_PROXY_CIDRS`, in
+production the small network nginx shares with the server. A new password must avoid the bundled common-password list and the user's
 email and name. Details: [auth.md](auth.md).
 
 ### Demo accounts
 
-A demo account (`users.is_demo`) is a login shared by many visitors. They may use the journal but get 403 `demo_locked`
-on account settings: API keys, the display name, notifications, fitness connections, admin and settings routes, `/mcp`, context-file writes (reading them is
-allowed), and preferences other than appearance. The deny list lives in `src/journal/demo_policy.py`, and a test fails on any new
-mutating route nobody classified. See [auth.md](auth.md#demo-accounts).
+A demo account (`users.is_demo`) is a login shared by many visitors, and it is read-only. Visitors may read and search
+the journal; every write except logging out and the appearance preferences gets 403 `demo_locked`, as do fitness
+connections, admin routes and `/mcp`. Writes are denied by default (`src/journal/demo_policy.py`), and
+`tests/test_demo_free.py` fails if any route a demo account can call reaches a paid model provider, except hybrid
+search, which nginx rate-limits. Everything a visitor sees resets every night. See [auth.md](auth.md#demo-accounts).
+
+### Response headers
+
+nginx sends `X-Frame-Options: DENY`, `Content-Security-Policy: frame-ancestors 'none'`, `X-Content-Type-Options:
+nosniff` and `Referrer-Policy: same-origin` on every response, and does not name its version. A full Content Security
+Policy is still open ([`security-roadmap.md`](security-roadmap.md) #9).
 
 ### Loopback port binding + reverse proxy expected
 
@@ -207,10 +223,10 @@ For the sake of informed consent:
 - **Storage at rest** is not encrypted. If you need encryption at rest, put the bind-mount parent directory on an
   encrypted volume (APFS encrypted, LUKS, ZFS native encryption) or migrate the SQLite file to SQLCipher.
 - **Backup encryption** is the user's responsibility — see above.
-- **Rate limiting** covers only the anonymous auth POSTs. Authenticated routes, including the paid LLM ones, have no
-  per-user quota (issue #60 covers job-queue fairness).
-- **Password policy** stops common and personal passwords but sets no character-class rules, and existing passwords are
-  never re-checked.
+- **Spend** has no per-user quota. Rate limits are per visitor, not per account, and a signed-in non-demo user can still
+  queue paid jobs (issue #60 covers job-queue fairness). Demo accounts reach no paid provider except search.
+- **Password policy** stops common and personal passwords but sets no character-class rules. An existing password that
+  fails it still works; the server logs a warning when it is used.
 
 ## Security-relevant files
 

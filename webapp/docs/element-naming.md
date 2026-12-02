@@ -126,6 +126,22 @@ Added 2026-12-01 (Stage D of the demo-accounts run, W13 and W14):
 | `demo-locked-controls`           | The `<fieldset>` that disables a locked tab's controls         |
 | `lock-icon`                      | A padlock (`LockIcon.vue`)                                     |
 | `demo-banner`                    | The demo strip above the shell                                 |
+
+Added 2026-12-02 (read-only demo accounts, W21): the lock lines a demo account sees in the journal itself.
+
+| `data-testid`          | Element                                                                   |
+| ---------------------- | ------------------------------------------------------------------------- |
+| `create-entry-locked`  | New entry's lock line                                                     |
+| `entry-edit-locked`    | The entry editor's lock line                                              |
+| `answer-locked`        | Search's lock line, in place of a written answer to a question            |
+| `conversations-locked` | The conversation list's lock line                                         |
+| `conversation-locked`  | One conversation's lock line                                              |
+| `conversation-send`    | A conversation's Send button (disabled in a demo account)                 |
+| `entities-locked`      | The entity list's lock line                                               |
+| `entity-locked`        | An entity's lock line                                                     |
+| `storylines-locked`    | The storyline list's lock line                                            |
+| `storyline-locked`     | A storyline's lock line                                                   |
+| `jobs-locked`          | Settings → Maintenance's lock line                                        |
 | `demo-refreshing`                | The page shown while a demo account refreshes                  |
 | `demo-refreshing-retry`          | Its Try again button                                           |
 

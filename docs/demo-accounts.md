@@ -8,17 +8,24 @@
 ## 1. What a demo account is
 
 A demo account is an ordinary user with `users.is_demo = 1`, shared by everyone who holds its login. Two run on the
-production instance beside the owner's journal, behind Cloudflare Access:
+production instance beside the owner's journal:
 
 - **Samuel Pepys**, fed from his diary (1660–1669).
 - **Dorothy Wordsworth**, fed from her Alfoxden and Grasmere journals (1798–1803).
 
-Visitors may use the journal (read, search, chat, edit, upload, entities, storylines) but not change the account: API
-keys, the display name, notifications, fitness connections, context files and every preference except appearance
-answer 403 `demo_locked`. The rules and the route list: [`server/docs/auth.md`](../server/docs/auth.md#demo-accounts).
-The webapp shows a banner and greys out the locked controls: [`webapp/docs/auth.md`](../webapp/docs/auth.md#demo-accounts).
+A demo account is **read-only**, so a visitor can neither change it nor cost the owner money:
 
-Everything a visitor changes vanishes overnight.
+- **Can:** read every entry, entity and storyline, run full hybrid search, and change the accent colour and the page
+  layouts.
+- **Cannot:** get written answers or chat replies, add, edit or delete anything, upload, refresh storylines, or touch
+  the account's settings. Chapters are not marked read. Every refused call answers 403 `demo_locked`.
+- **The one paid call** a visitor can make is search (a query embedding and a rerank), which nginx limits per visitor
+  ([`webapp/docs/deployment.md`](../webapp/docs/deployment.md)). `server/tests/test_demo_free.py` fails if any other
+  route a demo account can call reaches a paid provider.
+
+The rules: [`server/docs/auth.md`](../server/docs/auth.md#demo-accounts). The webapp shows a banner and locks the refused
+controls: [`webapp/docs/auth.md`](../webapp/docs/auth.md#demo-accounts). The appearance a visitor picks vanishes
+overnight with the rest of the nightly reset.
 
 ## 2. The diaries and the dates they land on
 
@@ -91,7 +98,7 @@ All server commands run inside the container: `docker exec journal-server uv run
 
 | Step | How |
 | --- | --- |
-| Create the account | Register it, verify the email, then `journal users set-demo --user-id N` |
+| Create the account | Registration is closed in production: switch it on in Admin → Runtime, register the account, switch it off again. Verify the email, then `journal users set-demo --user-id N` (there is no CLI that creates users) |
 | Name its diary | `journal demo set-corpus --user-id N {pepys,dorothy}` (before any cycle: without it a cycle is skipped) |
 | Author pronouns | `journal users set-pronouns --user-id N {he,she}` |
 | Turn the feed on | `DEMO_FEED_ENABLED=true`, restart; accounts without a snapshot start their backfill |
@@ -109,7 +116,8 @@ mail reaches anyone. `DEMO_FEED_ENABLED` lives in the infra repo's compose templ
 
 ## 5. Credentials
 
-The two logins are meant to be shared. Public access to the demo is not set up yet: how visitors reach it is being
-decided after a security review. Because a demo account can never be locked out by wrong passwords, its password is the only thing between a visitor
+The two logins are meant to be shared, with the journal host open to the public so that anyone with a demo login can
+sign in (opening the host is the last step of issue #65). Registration stays closed, so a stranger can use a demo
+account or nothing. Because a demo account can never be locked out by wrong passwords, its password is the only thing between a visitor
 and the account. That is acceptable because the account holds nothing but public-domain text and resets every night.
 An account can never be both admin and demo (migration 0039's triggers).
