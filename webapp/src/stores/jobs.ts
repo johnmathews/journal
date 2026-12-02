@@ -199,8 +199,7 @@ export const useJobsStore = defineStore('jobs', () => {
         // notification UI batches everything into one toast.
         const parentGroupId = jobToGroup.get(jobId)
         const followUps = fresh.result?.follow_up_jobs as
-          | Record<string, string>
-          | undefined
+          Record<string, string> | undefined
         if (parentGroupId && followUps) {
           for (const [key, followUpId] of Object.entries(followUps)) {
             const followUpType = FOLLOW_UP_TYPE_MAP[key]

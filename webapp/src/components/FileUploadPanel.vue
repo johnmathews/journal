@@ -461,8 +461,7 @@ watch(currentJob, (job) => {
 
       <pre
         class="bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg p-4 text-sm font-mono text-gray-700 dark:text-gray-300 max-h-[300px] overflow-auto whitespace-pre-wrap"
-        >{{ textPreview }}</pre
-      >
+        >{{ textPreview }}</pre>
 
       <div class="flex justify-end mt-4">
         <button

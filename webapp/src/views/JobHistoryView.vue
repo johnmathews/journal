@@ -105,8 +105,7 @@ async function loadColumnPrefs(): Promise<void> {
   try {
     const { preferences } = await fetchPreferences()
     const prefs = preferences.job_list_columns as
-      | { visibility?: Record<string, boolean>; order?: string[] }
-      | undefined
+      { visibility?: Record<string, boolean>; order?: string[] } | undefined
     if (prefs) {
       if (prefs.visibility) {
         // Merge with defaults so new columns get their default visibility

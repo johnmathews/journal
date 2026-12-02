@@ -304,8 +304,7 @@ async function onMoodCorrelationTypeChange(
         have
         <span class="font-mono" data-testid="dashboard-entry-count-in-range">{{
           store.totalEntriesInRange
-        }}</span
-        >.
+        }}</span>.
       </p>
       <p class="text-xs mt-2">
         Try widening the range or ingesting more entries.

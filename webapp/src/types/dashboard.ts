@@ -41,11 +41,7 @@ export const DASHBOARD_BINS: readonly DashboardBin[] = [
  * extending this union and the matching switch in the store.
  */
 export type DashboardRange =
-  | 'last_1_month'
-  | 'last_3_months'
-  | 'last_6_months'
-  | 'last_1_year'
-  | 'all'
+  'last_1_month' | 'last_3_months' | 'last_6_months' | 'last_1_year' | 'all'
 
 export const DASHBOARD_RANGES: readonly DashboardRange[] = [
   'last_1_month',
