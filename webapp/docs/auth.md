@@ -117,19 +117,24 @@ router's `beforeEach` guard against `useAuthStore.isAdmin`.
 
 ## Demo accounts
 
-A demo account (`user.is_demo`) is one login shared by many visitors, reset every night (server:
-`server/src/journal/demo_policy.py`, `server/docs/auth.md`). The server refuses its changes to the account itself
-with 403 `demo_locked`; the webapp shows those controls locked rather than letting a visitor hit the error
+A demo account (`user.is_demo`) is one login shared by many visitors, reset every night, and read-only (server:
+`server/src/journal/demo_policy.py`, `server/docs/auth.md`). The server refuses every write except logout and the
+appearance preferences with 403 `demo_locked`; the webapp shows those controls locked rather than letting a visitor
+hit the error
 (mockup `brand/design-system/mockups/261201-per-user-settings-and-demo`, picks 5a-A, 5b-B and 5c; design-system
 cards Banner and Locked).
 
 - **Banner:** `DemoBanner` (in `DefaultLayout`, above the sidebar and header) reads "Demo account. Other visitors
   use it too, and it resets every night." on every page. Not dismissible.
-- **Locked, not hidden:** the Notifications and Fitness tabs and the sidebar's API Keys link carry a padlock
-  (`LockIcon`). Their pages open; a `LockLine` says what is locked and where it can be done, and the controls sit in
-  `<fieldset disabled>` at 50% opacity. On Profile the name's Edit and the pronoun choices are disabled. Context
-  files are readable (the text box is read-only) but Add, Save and Delete are disabled. Maintenance and Appearance
-  stay open: the server allows them.
+- **Locked, not hidden:** the sidebar's New Entry, Conversations and API Keys links and the Notifications, Fitness
+  and Maintenance tabs carry a padlock (`LockIcon`). Their pages open; a `LockLine` says what is locked and where it
+  can be done, and the controls are disabled at 50% opacity (in `<fieldset disabled>` on the Settings tabs). On
+  Profile the name's Edit and the pronoun choices are disabled. Context files are readable (the text box is
+  read-only) but Add, Save and Delete are disabled. Appearance stays open: the server allows it.
+- **Read-only journal:** lock lines on New entry, the entry editor (read-only text), conversations (Send disabled),
+  entities and storylines; `DraftBlock` and `ChapterReader` take a `locked` prop, and the reader does not mark
+  chapters read. Search runs as usual, but a question-shaped query shows a lock line instead of requesting a written
+  answer.
 - **Refreshing page:** during the nightly maintenance window the server answers a demo account's data routes with
   503 `{"error": "demo_refreshing", "message": "This demo is refreshing. Try again in a few minutes."}` (W16). The
   client calls `useDemoRefreshStore().markRefreshing()`, and `App.vue` shows `DemoRefreshingView`: "This demo is

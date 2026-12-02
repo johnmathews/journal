@@ -42,10 +42,12 @@ def cmd_backfill_mood(args: argparse.Namespace, config: Config) -> None:
       network or DB writes.
     - ``--start-date`` / ``--end-date``: ISO-8601 window (inclusive).
     - ``--user-id``: only that user's entries. Required with
-      ``--prune-retired`` (facets are per user; finding F7).
+      ``--prune-retired``, so one prune touches one account. The facets
+      themselves are one set shared by every user.
 
-    The CLI prints an estimated cost using public Sonnet-4.5 pricing
-    so the user can decide whether to proceed on a large corpus.
+    The CLI prints an estimated cost using public Sonnet 4.6 pricing
+    (the default mood model) so the user can decide whether to proceed
+    on a large corpus.
     """
     from journal.providers.mood_scorer import AnthropicMoodScorer
     from journal.services.backfill import backfill_mood_scores
@@ -104,7 +106,7 @@ def cmd_backfill_mood(args: argparse.Namespace, config: Config) -> None:
         for err in result.errors:
             print(f"  {err}")
 
-    # Rough cost estimate using public Sonnet 4.5 pricing: $3/M
+    # Rough cost estimate using public Sonnet 4.6 pricing: $3/M
     # input tokens, $15/M output. Per-entry call is ~1750 input
     # tokens (prompt ~1000 for the 10-facet schema + ~750 for a
     # 500-word entry) + ~210 output tokens. Adjust if you change
