@@ -82,6 +82,50 @@ describe('useAuthStore', () => {
     expect(mockApiFetch).not.toHaveBeenCalled()
   })
 
+  // --- loginAsDemo ---
+
+  it('loginAsDemo calls POST /api/auth/demo with the diary and sets user', async () => {
+    const demoUser = { ...fakeUser, id: 4, is_demo: true }
+    mockApiFetch.mockResolvedValue({ user: demoUser })
+
+    const store = useAuthStore()
+    await store.loginAsDemo('pepys')
+
+    expect(mockApiFetch).toHaveBeenCalledWith('/api/auth/demo', {
+      method: 'POST',
+      body: JSON.stringify({ corpus: 'pepys' }),
+    })
+    expect(store.user).toEqual(demoUser)
+    expect(store.isDemo).toBe(true)
+    expect(store.loading).toBe(false)
+  })
+
+  it('loginAsDemo sets the server message on an ApiRequestError', async () => {
+    mockApiFetch.mockRejectedValue(
+      new ApiRequestError(
+        404,
+        'demo_unavailable',
+        "That demo isn't available.",
+      ),
+    )
+
+    const store = useAuthStore()
+    await expect(store.loginAsDemo('pepys')).rejects.toThrow()
+
+    expect(store.error).toBe("That demo isn't available.")
+    expect(store.user).toBeNull()
+    expect(store.loading).toBe(false)
+  })
+
+  it('loginAsDemo sets a generic error otherwise', async () => {
+    mockApiFetch.mockRejectedValue(new Error('network'))
+
+    const store = useAuthStore()
+    await expect(store.loginAsDemo('dorothy')).rejects.toThrow()
+
+    expect(store.error).toBe("The demo didn't open. Try again.")
+  })
+
   // --- login ---
 
   it('login calls POST /api/auth/login and sets user on success', async () => {
