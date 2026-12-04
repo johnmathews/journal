@@ -161,6 +161,11 @@ Storage-agnostic read API, both REST and MCP:
 - `GET /api/entries/{id}/entities` — entities tied to a specific entry
 - MCP: `journal_list_entities`, `journal_get_entity_mentions`, `journal_get_entity_relationships`
 
+The mentions and relationships reads join what they display in SQL: `get_mentions_with_dates_for_entity` returns each
+mention with its entry date in one query, and `get_relationship_details_for_entity` returns each edge with both
+entities' names and types in one query per direction. The REST routes and `journal_get_entity_relationships` use them,
+so neither path looks anything up per row.
+
 ## Entity lifecycle and orphan cleanup
 
 Entities are created during extraction and remain in the database as long as they have at least one mention. Two

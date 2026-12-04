@@ -206,6 +206,14 @@ class EntityStore(Protocol):
         user_id: int | None = None,
     ) -> list[EntityMention]: ...
 
+    def get_mentions_with_dates_for_entity(
+        self, entity_id: int, limit: int = 50, offset: int = 0,
+        user_id: int | None = None,
+    ) -> list[tuple[EntityMention, str]]:
+        """Like ``get_mentions_for_entity``, each mention paired with its
+        source entry's date (one joined query)."""
+        ...
+
     def get_mentions_for_entry(
         self, entry_id: int
     ) -> list[EntityMention]: ...

@@ -46,7 +46,6 @@ if TYPE_CHECKING:
     from journal.entitystore.store import EntityStore
     from journal.service_registry import ServicesDict
     from journal.services.jobs import JobRunner
-    from journal.services.query import QueryService
 
 log = logging.getLogger(__name__)
 
@@ -129,7 +128,6 @@ def register_entities_routes(
         request: Request, services: ServicesDict, body: None
     ) -> JSONResponse:
         entity_store: EntityStore = services["entity_store"]
-        query_svc: QueryService = services["query"]
         user = get_authenticated_user(request)
         user_id = user.user_id
         entity_id = int(request.path_params["entity_id"])
@@ -147,17 +145,17 @@ def register_entities_routes(
         except ValueError:
             offset = 0
 
-        mentions = entity_store.get_mentions_for_entity(
+        # Joined with the source entry, so each mention carries its entry
+        # date without a per-mention lookup (#43 F29).
+        mentions = entity_store.get_mentions_with_dates_for_entity(
             entity_id,
             limit=limit,
             offset=offset,
             user_id=user_id,
         )
-        mention_payload: list[contract.EntityMention] = []
-        for m in mentions:
-            entry = query_svc.get_entry(m.entry_id, user_id=user_id)
-            entry_date = entry.entry_date if entry else None
-            mention_payload.append(_mention_dict(m, entry_date))
+        mention_payload: list[contract.EntityMention] = [
+            _mention_dict(m, entry_date) for m, entry_date in mentions
+        ]
         log.info(
             "GET /api/entities/%d/mentions — %d mentions",
             entity_id,
