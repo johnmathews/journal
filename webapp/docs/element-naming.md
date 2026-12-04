@@ -29,23 +29,23 @@ Reference map for `StorylineDetailView.vue` after the 2026-06-15 layout change
 (chapters moved from a left rail to a horizontal `flex-wrap` strip below the
 anchors row, so the two-panel reader uses the full width):
 
-| `data-testid`                  | Element                                             |
-| ------------------------------ | --------------------------------------------------- |
-| `storyline-detail-view`        | Page root                                           |
-| `storyline-meta`               | Meta strip (anchors, last-generated, citation count)|
-| `storyline-anchors`            | Anchors chip row                                    |
-| `chapters-bar`                 | Chapters section (heading + add + strip)            |
-| `chapter-strip`                | The wrapping row of chapter chips                   |
-| `chapter-chip`                 | One chapter chip (wraps button + badge + edit menu) |
-| `chapter-rail-item`            | A chapter's select button                           |
-| `chapter-generating`           | Per-chapter "generating…" badge                     |
-| `add-chapter`                  | "+ Add chapter" button                              |
-| `storyline-reader`             | Two-panel reader container                          |
-| `narrative-panel`              | Narrative panel                                     |
-| `chapter-reader-<id>`          | One published chapter in the reader                 |
-| `chapter-toc` / `toc-item-<id>` | Chapter table of contents                          |
-| `draft-block` / `draft-refresh-button` | The in-progress draft chapter               |
-| `delete-button`                | Header delete action                                |
+| `data-testid`                          | Element                                              |
+| -------------------------------------- | ---------------------------------------------------- |
+| `storyline-detail-view`                | Page root                                            |
+| `storyline-meta`                       | Meta strip (anchors, last-generated, citation count) |
+| `storyline-anchors`                    | Anchors chip row                                     |
+| `chapters-bar`                         | Chapters section (heading + add + strip)             |
+| `chapter-strip`                        | The wrapping row of chapter chips                    |
+| `chapter-chip`                         | One chapter chip (wraps button + badge + edit menu)  |
+| `chapter-rail-item`                    | A chapter's select button                            |
+| `chapter-generating`                   | Per-chapter "generating…" badge                      |
+| `add-chapter`                          | "+ Add chapter" button                               |
+| `storyline-reader`                     | Two-panel reader container                           |
+| `narrative-panel`                      | Narrative panel                                      |
+| `chapter-reader-<id>`                  | One published chapter in the reader                  |
+| `chapter-toc` / `toc-item-<id>`        | Chapter table of contents                            |
+| `draft-block` / `draft-refresh-button` | The in-progress draft chapter                        |
+| `delete-button`                        | Header delete action                                 |
 
 ## 1.3 API keys view (`/api-keys`) — key names
 
@@ -73,75 +73,87 @@ expired keys in a closed section below). The form fields keep plain `id`s (`key-
 
 Added 2026-11-26 with the app icon and the accent-colour setting:
 
-| `data-testid`              | Element                                                     |
-| -------------------------- | ----------------------------------------------------------- |
-| `sidebar-home-link`        | Sidebar header link: the logo and the app title             |
-| `app-logo`                 | The app icon drawn by `AppLogo.vue`                         |
-| `app-logo-tile`            | The logo's accent-coloured tile                             |
-| `settings-tab-appearance`  | The Appearance tab button                                   |
-| `appearance-section`       | The Appearance tab's section                                |
-| `appearance-accent`        | The accent-colour card                                      |
-| `accent-option-<id>`       | One swatch (`violet`, `green`, `emerald`, `blue`, `rose`, `graphite`) |
-| `appearance-status`        | The save status line ("Saved", or what to do when it fails) |
+| `data-testid`             | Element                                                               |
+| ------------------------- | --------------------------------------------------------------------- |
+| `sidebar-home-link`       | Sidebar header link: the logo and the app title                       |
+| `app-logo`                | The app icon drawn by `AppLogo.vue`                                   |
+| `app-logo-tile`           | The logo's accent-coloured tile                                       |
+| `settings-tab-appearance` | The Appearance tab button                                             |
+| `appearance-section`      | The Appearance tab's section                                          |
+| `appearance-accent`       | The accent-colour card                                                |
+| `accent-option-<id>`      | One swatch (`violet`, `green`, `emerald`, `blue`, `rose`, `graphite`) |
+| `appearance-status`       | The save status line ("Saved", or what to do when it fails)           |
 
 ## 1.5 Settings → Context files, pronouns and demo mode — key names
 
 Added 2026-12-01 (Stage D of the demo-accounts run, W13 and W14):
 
-| `data-testid`                    | Element                                                        |
-| -------------------------------- | -------------------------------------------------------------- |
-| `settings-tab-context`           | The Context files tab button                                   |
-| `context-section`                | The Context files tab's section                                |
-| `context-files-settings`         | `ContextFilesSettings` root                                    |
-| `context-files-empty`            | "No context files yet", with the starters                      |
-| `context-files-starter-<name>`   | A starter button (`people`, `places`, `glossary`)              |
-| `context-files-card`             | The card holding the files                                     |
-| `context-files-usage`            | "X KB of 100 KB used"                                          |
-| `context-files-add`              | The Add a file button                                          |
-| `context-files-full`             | Why Add is off when the account is at its cap                  |
-| `context-files-locked`           | The lock line, in a demo account                               |
-| `context-files-loading`          | The loading line                                               |
-| `context-files-load-error`       | The load failure                                               |
-| `context-files-retry`            | Try again after a load failure                                 |
-| `context-files-create-error`     | Why a starter file could not be added                          |
-| `context-file-row`               | One file's row                                                 |
-| `context-file-toggle`            | The row's header button, which opens and closes it             |
-| `context-file-editor`            | The open file's text box                                       |
-| `context-file-error`             | Over the cap, or the server's message after a failed save      |
-| `context-file-saved`             | "Saved" after a save                                           |
-| `context-file-save`              | Save changes                                                   |
-| `context-file-delete`            | Delete file (opens the confirmation)                           |
-| `context-file-delete-confirm`    | Delete file in the confirmation                                |
-| `context-file-name-input`        | The name box in Add a context file                             |
-| `context-file-name-error`        | A taken or invalid name                                        |
-| `context-file-add-confirm`       | Add file in the dialog                                         |
-| `pronouns-field`                 | `PronounsField` root, on Profile                               |
-| `pronouns-<she\|he\|they>`       | One choice                                                     |
-| `pronouns-saved`                 | "Saved" after a pick                                           |
-| `pronouns-error`                 | A failed save                                                  |
-| `pronouns-sample`                | The sample chapter line                                        |
-| `profile-locked`                 | Profile's lock line, in a demo account                         |
-| `notifications-locked`           | Notifications' lock line, in a demo account                    |
-| `fitness-locked`                 | Fitness' lock line, in a demo account                          |
-| `demo-locked-controls`           | The `<fieldset>` that disables a locked tab's controls         |
-| `lock-icon`                      | A padlock (`LockIcon.vue`)                                     |
-| `demo-banner`                    | The demo strip above the shell                                 |
+| `data-testid`                  | Element                                                   |
+| ------------------------------ | --------------------------------------------------------- |
+| `settings-tab-context`         | The Context files tab button                              |
+| `context-section`              | The Context files tab's section                           |
+| `context-files-settings`       | `ContextFilesSettings` root                               |
+| `context-files-empty`          | "No context files yet", with the starters                 |
+| `context-files-starter-<name>` | A starter button (`people`, `places`, `glossary`)         |
+| `context-files-card`           | The card holding the files                                |
+| `context-files-usage`          | "X KB of 100 KB used"                                     |
+| `context-files-add`            | The Add a file button                                     |
+| `context-files-full`           | Why Add is off when the account is at its cap             |
+| `context-files-locked`         | The lock line, in a demo account                          |
+| `context-files-loading`        | The loading line                                          |
+| `context-files-load-error`     | The load failure                                          |
+| `context-files-retry`          | Try again after a load failure                            |
+| `context-files-create-error`   | Why a starter file could not be added                     |
+| `context-file-row`             | One file's row                                            |
+| `context-file-toggle`          | The row's header button, which opens and closes it        |
+| `context-file-editor`          | The open file's text box                                  |
+| `context-file-error`           | Over the cap, or the server's message after a failed save |
+| `context-file-saved`           | "Saved" after a save                                      |
+| `context-file-save`            | Save changes                                              |
+| `context-file-delete`          | Delete file (opens the confirmation)                      |
+| `context-file-delete-confirm`  | Delete file in the confirmation                           |
+| `context-file-name-input`      | The name box in Add a context file                        |
+| `context-file-name-error`      | A taken or invalid name                                   |
+| `context-file-add-confirm`     | Add file in the dialog                                    |
+| `pronouns-field`               | `PronounsField` root, on Profile                          |
+| `pronouns-<she\|he\|they>`     | One choice                                                |
+| `pronouns-saved`               | "Saved" after a pick                                      |
+| `pronouns-error`               | A failed save                                             |
+| `pronouns-sample`              | The sample chapter line                                   |
+| `profile-locked`               | Profile's lock line, in a demo account                    |
+| `notifications-locked`         | Notifications' lock line, in a demo account               |
+| `fitness-locked`               | Fitness' lock line, in a demo account                     |
+| `demo-locked-controls`         | The `<fieldset>` that disables a locked tab's controls    |
+| `lock-icon`                    | A padlock (`LockIcon.vue`)                                |
+| `demo-banner`                  | The demo strip above the shell                            |
 
 Added 2026-12-02 (read-only demo accounts, W21): the lock lines a demo account sees in the journal itself.
 
-| `data-testid`          | Element                                                                   |
-| ---------------------- | ------------------------------------------------------------------------- |
-| `create-entry-locked`  | New entry's lock line                                                     |
-| `entry-edit-locked`    | The entry editor's lock line                                              |
-| `answer-locked`        | Search's lock line, in place of a written answer to a question            |
-| `conversations-locked` | The conversation list's lock line                                         |
-| `conversation-locked`  | One conversation's lock line                                              |
-| `conversation-send`    | A conversation's Send button (disabled in a demo account)                 |
-| `entities-locked`      | The entity list's lock line                                               |
-| `entity-locked`        | An entity's lock line                                                     |
-| `storylines-locked`    | The storyline list's lock line                                            |
-| `storyline-locked`     | A storyline's lock line                                                   |
-| `jobs-locked`          | Settings → Maintenance's lock line                                        |
-| `demo-refreshing`                | The page shown while a demo account refreshes                  |
-| `demo-refreshing-retry`          | Its Try again button                                           |
+| `data-testid`           | Element                                                        |
+| ----------------------- | -------------------------------------------------------------- |
+| `create-entry-locked`   | New entry's lock line                                          |
+| `entry-edit-locked`     | The entry editor's lock line                                   |
+| `answer-locked`         | Search's lock line, in place of a written answer to a question |
+| `conversations-locked`  | The conversation list's lock line                              |
+| `conversation-locked`   | One conversation's lock line                                   |
+| `conversation-send`     | A conversation's Send button (disabled in a demo account)      |
+| `entities-locked`       | The entity list's lock line                                    |
+| `entity-locked`         | An entity's lock line                                          |
+| `storylines-locked`     | The storyline list's lock line                                 |
+| `storyline-locked`      | A storyline's lock line                                        |
+| `jobs-locked`           | Settings → Maintenance's lock line                             |
+| `demo-refreshing`       | The page shown while a demo account refreshes                  |
+| `demo-refreshing-retry` | Its Try again button                                           |
 
+## 1.6 Sign-in page (`/login`) — key names
+
+Reference map for "Try the demo" in `LoginView.vue` (2026-12-04, mockup `261204-try-the-demo`, option B). The email and
+password fields keep plain `id`s (`login-email`, `login-password`) because their `<label for>` needs them, and the
+choices keep `id="demo-choices"` because the button's `aria-controls` names it while they are shown.
+
+| `data-testid`          | Element                                                               |
+| ---------------------- | --------------------------------------------------------------------- |
+| `demo-section`         | The demo block; absent when the server lists no demo accounts         |
+| `try-demo`             | The "Try the demo" button that shows and hides the choices            |
+| `demo-choices`         | The shown choices and the shared-and-resets note                      |
+| `demo-choice-<corpus>` | One diary's ChoiceButton (`demo-choice-pepys`, `demo-choice-dorothy`) |

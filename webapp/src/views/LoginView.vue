@@ -3,6 +3,8 @@ import { ref, onMounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import type { LoginCredentials } from '@/stores/auth'
+import type { AuthConfigResponse } from '@/types/auth'
+import type { DemoAccountOption } from '@/types/generated/api'
 import { apiFetch } from '@/api/client'
 
 const router = useRouter()
@@ -14,18 +16,31 @@ const password = ref('')
 const registrationEnabled = ref(false)
 const sessionExpired = route.query.expired === '1'
 
-interface AuthConfig {
-  registration_enabled: boolean
+// "Try the demo" (mockups/261204-try-the-demo, option B): one button that
+// shows the demo diaries in place. The server lists them; none, no button.
+const demoAccounts = ref<DemoAccountOption[]>([])
+const demoOpen = ref(false)
+
+// One line about each diary. A diary with no line here shows its name alone.
+const DEMO_LINES: Record<string, string> = {
+  pepys: 'London, 1660 to 1669: the Navy Office, the plague and the Great Fire',
+  dorothy: 'The Lake District, 1798 to 1803: walks, weather and William',
 }
 
 onMounted(async () => {
   try {
-    const config = await apiFetch<AuthConfig>('/api/auth/config')
+    const config = await apiFetch<AuthConfigResponse>('/api/auth/config')
     registrationEnabled.value = config.registration_enabled
+    demoAccounts.value = config.demo_accounts ?? []
   } catch {
-    // If the config endpoint fails, default to hiding registration
+    // If the config endpoint fails, hide registration and the demo
   }
 })
+
+function goOn() {
+  const redirect = route.query.redirect as string | undefined
+  router.push(redirect || { name: 'dashboard' })
+}
 
 async function handleLogin() {
   const credentials: LoginCredentials = {
@@ -34,8 +49,16 @@ async function handleLogin() {
   }
   try {
     await authStore.login(credentials)
-    const redirect = route.query.redirect as string | undefined
-    router.push(redirect || { name: 'dashboard' })
+    goOn()
+  } catch {
+    // Error is set in the store
+  }
+}
+
+async function openDemo(corpus: string) {
+  try {
+    await authStore.loginAsDemo(corpus)
+    goOn()
   } catch {
     // Error is set in the store
   }
@@ -44,15 +67,13 @@ async function handleLogin() {
 
 <template>
   <div
-    class="min-h-[100dvh] flex items-center justify-center bg-gray-100 dark:bg-gray-900 px-4 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]"
+    class="min-h-[100dvh] flex items-center justify-center bg-canvas px-4 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]"
   >
     <div class="w-full max-w-md">
-      <div class="rounded-2xl bg-white dark:bg-gray-800 shadow-sm p-6 sm:p-8">
+      <div class="rounded-2xl bg-panel shadow-sm p-6 sm:p-8">
         <div class="mb-6 text-center">
-          <h1 class="text-2xl font-bold text-gray-800 dark:text-gray-100">
-            Sign In
-          </h1>
-          <p class="mt-1 text-sm text-gray-600 dark:text-gray-300">
+          <h1 class="text-2xl font-bold text-ink">Sign in</h1>
+          <p class="mt-1 text-sm text-ink-secondary">
             Welcome back to Journal Insights
           </p>
         </div>
@@ -78,7 +99,7 @@ async function handleLogin() {
             <div>
               <label
                 for="login-email"
-                class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1"
+                class="block text-sm font-medium text-ink-secondary mb-1"
               >
                 Email
               </label>
@@ -97,7 +118,7 @@ async function handleLogin() {
             <div>
               <label
                 for="login-password"
-                class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1"
+                class="block text-sm font-medium text-ink-secondary mb-1"
               >
                 Password
               </label>
@@ -141,10 +162,56 @@ async function handleLogin() {
                   d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"
                 />
               </svg>
-              {{ authStore.loading ? 'Signing in...' : 'Sign In' }}
+              {{ authStore.loading ? 'Signing in...' : 'Sign in' }}
             </button>
           </div>
         </form>
+
+        <div v-if="demoAccounts.length" data-testid="demo-section" class="mt-3">
+          <button
+            type="button"
+            data-testid="try-demo"
+            class="btn w-full bg-panel border-line text-ink-secondary hover:text-ink"
+            :aria-expanded="demoOpen ? 'true' : 'false'"
+            :aria-controls="demoOpen ? 'demo-choices' : undefined"
+            @click="demoOpen = !demoOpen"
+          >
+            Try the demo
+          </button>
+
+          <div
+            v-if="demoOpen"
+            id="demo-choices"
+            data-testid="demo-choices"
+            class="mt-3"
+          >
+            <div class="space-y-2">
+              <button
+                v-for="demo in demoAccounts"
+                :key="demo.corpus"
+                type="button"
+                :data-testid="`demo-choice-${demo.corpus}`"
+                class="grid w-full gap-0.5 rounded-lg border border-control-border bg-panel px-3.5 py-3 text-left hover:bg-tile disabled:opacity-50 disabled:cursor-not-allowed"
+                :disabled="authStore.loading"
+                @click="openDemo(demo.corpus)"
+              >
+                <span class="text-sm font-semibold text-ink">{{
+                  demo.name
+                }}</span>
+                <span
+                  v-if="DEMO_LINES[demo.corpus]"
+                  class="text-[13px] leading-[18px] text-ink-secondary"
+                  >{{ DEMO_LINES[demo.corpus] }}</span
+                >
+              </button>
+            </div>
+            <p
+              class="mt-4 text-center text-[13px] leading-[18px] text-ink-secondary"
+            >
+              Read only. Other visitors use it too, and it resets every night.
+            </p>
+          </div>
+        </div>
 
         <div class="mt-5 text-center space-y-2">
           <RouterLink
@@ -155,7 +222,7 @@ async function handleLogin() {
           </RouterLink>
 
           <div v-if="registrationEnabled">
-            <span class="text-sm text-gray-600 dark:text-gray-300"
+            <span class="text-sm text-ink-secondary"
               >Don't have an account?</span
             >
             {{ ' ' }}

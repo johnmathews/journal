@@ -7,8 +7,9 @@
 
 ## 1. What a demo account is
 
-A demo account is an ordinary user with `users.is_demo = 1`, shared by everyone who holds its login. Two run on the
-production instance beside the owner's journal:
+A demo account is an ordinary user with `users.is_demo = 1`, shared by everyone who opens it. Two run on the
+production instance beside the owner's journal, and anyone can open either from the sign-in page with "Try the demo"
+(§5):
 
 - **Samuel Pepys**, fed from his diary (1660–1669).
 - **Dorothy Wordsworth**, fed from her Alfoxden and Grasmere journals (1798–1803).
@@ -115,10 +116,18 @@ In production the accounts are users 4 (Pepys) and 5 (Dorothy), with emails on t
 mail reaches anyone. `DEMO_FEED_ENABLED` lives in the infra repo's compose template, not on the VM:
 [`server/docs/production-deployment.md`](../server/docs/production-deployment.md#demo-accounts-migration-0041).
 
-## 5. Credentials
+## 5. Signing in
 
-The two logins are meant to be shared. Since 2026-12-02 the journal host is open to the public, with no Cloudflare
-Access gate in front of it, so anyone with a demo login can sign in (issue #65). Registration stays closed, so a
-stranger can use a demo account or nothing. Because a demo account can never be locked out by wrong passwords, its password is the only thing between a visitor
-and the account. That is acceptable because the account holds nothing but public-domain text and resets every night.
+Since 2026-12-02 the journal host is open to the public, with no Cloudflare Access gate in front of it (issue #65).
+Registration stays closed, so a stranger can use a demo account or nothing.
+
+- **"Try the demo"** (since 2026-12-04): the sign-in page's "Try the demo" button lists the diaries that
+  `GET /api/auth/config` returns, and a click calls `POST /api/auth/demo {"corpus": …}`, which opens the account with
+  no password. Rate-limited per IP like login, in the server and in nginx. The `demo_sign_in_enabled` runtime
+  setting (Admin → Runtime, seeded from `DEMO_SIGN_IN_ENABLED`) hides the button and closes the route. Details:
+  [`server/docs/auth.md`](../server/docs/auth.md#one-click-sign-in-try-the-demo).
+- **The password** still works with the ordinary login, and a demo account is never locked out by wrong passwords.
+  The passwords are kept off the repo. Opening the account to anyone is acceptable because it holds nothing but
+  public-domain text, cannot change anything or call a paid provider except search, and resets every night.
+
 An account can never be both admin and demo (migration 0039's triggers).

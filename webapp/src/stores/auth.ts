@@ -57,6 +57,31 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
+  /**
+   * "Try the demo" on the sign-in page: open the demo account that holds
+   * `corpus` (`pepys`, `dorothy`), with no password. The server lists the
+   * diaries it offers in `GET /api/auth/config`.
+   */
+  async function loginAsDemo(corpus: string): Promise<void> {
+    loading.value = true
+    error.value = null
+    try {
+      const resp = await apiFetch<AuthUserResponse>('/api/auth/demo', {
+        method: 'POST',
+        body: JSON.stringify({ corpus }),
+      })
+      user.value = resp.user
+    } catch (e) {
+      error.value =
+        e instanceof ApiRequestError
+          ? e.message
+          : "The demo didn't open. Try again."
+      throw e
+    } finally {
+      loading.value = false
+    }
+  }
+
   async function logout(): Promise<void> {
     try {
       await apiFetch('/api/auth/logout', { method: 'POST' })
@@ -133,6 +158,7 @@ export const useAuthStore = defineStore('auth', () => {
     emailVerified,
     initialize,
     login,
+    loginAsDemo,
     logout,
     expireSession,
     register,

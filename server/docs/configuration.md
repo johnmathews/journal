@@ -292,6 +292,7 @@ The nightly maintenance of the shared demo accounts (restore, publish the due di
 
 | Variable                  | Default                       | Description |
 | ------------------------- | ----------------------------- | ----------- |
+| `DEMO_SIGN_IN_ENABLED`    | `true`                        | "Try the demo" on the sign-in page: `GET /api/auth/config` lists the demo diaries and `POST /api/auth/demo` opens one without a password. Seeds the `demo_sign_in_enabled` runtime setting when the DB has no row for it; after that the Admin → Runtime toggle is the switch. A server with no demo accounts lists none either way. |
 | `DEMO_FEED_ENABLED`       | `false`                       | When `1`, `true`, `yes` or `on`, start the `DemoMaintenance` daemon thread. Demo accounts with no snapshot start their backfill at once; every demo account gets a cycle nightly. |
 | `DEMO_MAINTENANCE_HOUR`   | `3`                           | Server-local hour (0–23) the nightly cycle starts. |
 | `DEMO_SNAPSHOT_DIR`       | `demo-snapshots/` beside `DB_PATH` | Where each demo account's snapshot (`user-N.json.gz`, previous night as `.prev`) is kept. Keep it on the data volume. |
@@ -303,7 +304,7 @@ The nightly maintenance of the shared demo accounts (restore, publish the due di
 
 The following env vars seed the initial value at startup, but are overlaid at runtime by rows in the `runtime_settings`
 table (admins toggle them from the webapp's Settings / Admin pages without a server restart): `OCR_PROVIDER`,
-`OCR_DUAL_PASS`, `PREPROCESS_IMAGES`, `JOURNAL_ENABLE_MOOD_SCORING`, `REGISTRATION_ENABLED`, `TRANSCRIPT_FORMATTING`,
+`OCR_DUAL_PASS`, `PREPROCESS_IMAGES`, `JOURNAL_ENABLE_MOOD_SCORING`, `REGISTRATION_ENABLED`, `DEMO_SIGN_IN_ENABLED`, `TRANSCRIPT_FORMATTING`,
 `DATE_HEADING_DETECTION`, `TRANSCRIPTION_CONTEXT_ENABLED`. The current effective value is exposed at
 `GET /api/settings/runtime` (admin) and in the `runtime` list of `GET /api/settings` (admins; empty for other users).
 `GET /api/settings` also carries the relevant feature flags (`features.mood_scoring`) for every user.

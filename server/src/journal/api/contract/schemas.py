@@ -1513,10 +1513,22 @@ class AuthUserResponse(TypedDict):
 
 
 @with_config(CONTRACT_CONFIG)
+class DemoAccountOption(TypedDict):
+    """A demo account "Try the demo" on the sign-in page can open."""
+
+    corpus: str
+    """The diary it holds (`pepys`, `dorothy`): the body of `POST /api/auth/demo`."""
+    name: str
+    """The account's display name, e.g. "Samuel Pepys"."""
+
+
+@with_config(CONTRACT_CONFIG)
 class AuthConfigResponse(TypedDict):
     """Body of `GET /api/auth/config` (no auth required)."""
 
     registration_enabled: bool
+    demo_accounts: list[DemoAccountOption]
+    """Empty when the server has none or `demo_sign_in_enabled` is off."""
 
 
 @with_config(CONTRACT_CONFIG)
@@ -2033,6 +2045,7 @@ RESPONSE_SCHEMAS: Final[dict[str, type | TypeAliasType]] = {
     "api_notif_test": NotificationTestResponse,
     # auth
     "api_auth_login": AuthUserResponse,
+    "api_auth_demo": AuthUserResponse,
     "api_auth_logout": OkResponse,
     "api_auth_me": AuthUserResponse,
     "api_auth_me_update": AuthUserResponse,

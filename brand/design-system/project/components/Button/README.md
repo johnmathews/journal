@@ -4,7 +4,7 @@ A button runs an action: primary in the accent for the one main action on a view
 
 ## Use
 
-- One primary button per view or dialog, for the action the person came to do: Sign In, Save, New entry.
+- One primary button per view or dialog, for the action the person came to do: Sign in, Save, New entry.
 - Secondary buttons for everything else: Cancel, Edit, Back, Retry.
 - Danger only for removing something for good, and only behind a confirmation dialog.
 - Label a button with a verb and its object, in sentence case: "Delete entry", not "OK".

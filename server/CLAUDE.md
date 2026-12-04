@@ -73,10 +73,11 @@ src/journal/
                           narrator), extension classifier, segments, author.py
                           (display name + pronouns the narrator writes about);
                           wired via the `bootstrap-storylines` CLI
-    demo/               — Demo accounts' nightly maintenance: gate (503 window), snapshot
-                          (restore every user-scoped table + vectors), feed (due diary
-                          entries + ledger), maintenance (the cycle + daemon thread),
-                          seeds (glossary + seed storylines). See ../docs/demo-accounts.md
+    demo/               — Demo accounts' maintenance and one-click sign-in: gate (503
+                          window), snapshot (restore every user-scoped table + vectors),
+                          feed (due diary entries + ledger), maintenance (the cycle +
+                          daemon thread), seeds (glossary + seed storylines), sign_in
+                          (the accounts "Try the demo" opens). See ../docs/demo-accounts.md
     user_context.py     — Composes an account's context files for OCR / transcription
     transcription_context.py — Whisper prompt / Gemini instruction from that text
     usage.py            — Per-job LLM token-usage collector (contextvar-scoped)

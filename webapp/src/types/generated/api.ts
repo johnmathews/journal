@@ -81,6 +81,7 @@ export interface JournalApi {
   api_auth_api_key_revoke: OkResponse
   api_auth_api_keys: ApiKeysResponse
   api_auth_config: AuthConfigResponse
+  api_auth_demo: AuthUserResponse
   api_auth_forgot_password: MessageResponse
   api_auth_login: AuthUserResponse
   api_auth_logout: OkResponse
@@ -321,7 +322,15 @@ export interface ApiKeyCreatedResponse {
  * Body of `GET /api/auth/config` (no auth required).
  */
 export interface AuthConfigResponse {
+  demo_accounts: DemoAccountOption[]
   registration_enabled: boolean
+}
+/**
+ * A demo account "Try the demo" on the sign-in page can open.
+ */
+export interface DemoAccountOption {
+  corpus: string
+  name: string
 }
 /**
  * A human-readable confirmation: forgot-password, reset-password,

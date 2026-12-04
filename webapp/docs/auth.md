@@ -11,7 +11,7 @@ Pinia store managing auth state:
 
 - **State:** `user`, `initialized`, `loading`, `error`
 - **Computed:** `isAuthenticated`, `isAdmin`, `isDemo`, `displayName`, `emailVerified`
-- **Actions:** `initialize()`, `login()`, `logout()`, `expireSession()`, `register()`, `updateDisplayName()`,
+- **Actions:** `initialize()`, `login()`, `loginAsDemo(corpus)`, `logout()`, `expireSession()`, `register()`, `updateDisplayName()`,
   `clearError()`, `$reset()`
 
 `logout()` and `expireSession()` end with a full page load of the sign-in page (`hardNavigate()` in
@@ -47,7 +47,7 @@ Global `beforeEach` guard:
 There is no `src/api/auth.ts` module — auth-related endpoints are called via
 `apiFetch()` directly from the views and the auth store:
 
-- `src/stores/auth.ts` — `/api/auth/me` (GET / PATCH), `/api/auth/login`,
+- `src/stores/auth.ts` — `/api/auth/me` (GET / PATCH), `/api/auth/login`, `/api/auth/demo`,
   `/api/auth/logout`, `/api/auth/register`
 - `src/views/LoginView.vue` — `/api/auth/config`
 - `src/views/ForgotPasswordView.vue` — `/api/auth/forgot-password`
@@ -124,6 +124,11 @@ hit the error
 (mockup `brand/design-system/mockups/261201-per-user-settings-and-demo`, picks 5a-A, 5b-B and 5c; design-system
 cards Banner and Locked).
 
+- **Try the demo:** when `GET /api/auth/config` lists `demo_accounts`, `LoginView` shows a secondary "Try the demo"
+  button under Sign in (`data-testid="try-demo"`). Pressing it shows one ChoiceButton per diary
+  (`demo-choice-<corpus>`, the account's name and a line from `DEMO_LINES`) and the note "Read only. Other visitors
+  use it too, and it resets every night." A choice calls `loginAsDemo(corpus)` (`POST /api/auth/demo`, no password)
+  and goes on like a sign-in. Mockup `brand/design-system/mockups/261204-try-the-demo`, option B.
 - **Banner:** `DemoBanner` (in `DefaultLayout`, above the sidebar and header) reads "Demo account. Other visitors
   use it too, and it resets every night." on every page. Not dismissible.
 - **Locked, not hidden:** the sidebar's New Entry, Conversations and API Keys links and the Notifications, Fitness

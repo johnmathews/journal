@@ -1,0 +1,294 @@
+<title>Try the demo on the sign-in page</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="tokens.css">
+<!--
+  A mockup (design-system skill, references/mockups.md). Fill in, top to bottom:
+  1. The question: one sentence, and what stays as it is.
+  2. One <section class="option"> per option, two to four, lettered A, B, C. Mark one
+     data-recommended. Each changes only what the question is about.
+  3. Every proposed value as a --candidate-* custom property on its option (see the style block); everything
+     else from the system's tokens (var(--ink)), type classes (.body, .caption) and real copy.
+  4. The stage: the real screen or component the change lands in, at its real size, once per
+     theme (the two .pane elements). Add a close-up only beside it, never instead of it.
+  5. Measures: one <li data-fg data-bg data-min> per new colour pairing; the page computes them.
+  The frame (.mockup-*) is plain on purpose; the options are the design.
+-->
+<style>
+  body { margin: 0; background: var(--canvas); color: var(--ink); font-family: var(--font-sans); }
+  .mockup-page {
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    padding-block: var(--space-8, 32px) var(--space-16, 64px);
+    max-width: 1200px; margin: 0 auto; display: grid; gap: var(--space-12, 48px);
+  }
+  .mockup-head { display: grid; gap: var(--space-2, 8px); max-width: 70ch; }
+  .mockup-head h1, .option h2 { margin: 0; text-wrap: balance; }
+  .mockup-head p, .option p { margin: 0; }
+  .mockup-meta { color: var(--ink-secondary); }
+  .option { display: grid; gap: var(--space-4, 16px); }
+  .option-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2, 8px) var(--space-3, 12px); }
+  .option-tag { color: var(--ink-secondary); }
+  .option[data-recommended] .option-tag::after { content: " · Recommended"; color: var(--ink); }
+  /* The same stage in light and in dark, side by side; stacked on a phone. Each pane is a
+     data-theme subtree, so the system's own tokens switch inside it. */
+  .panes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: var(--space-4, 16px); }
+  .pane { min-width: 0; background: var(--canvas); color: var(--ink); border: 1px solid var(--line);
+          border-radius: var(--radius-lg, 10px); padding: var(--space-4, 16px); overflow-x: auto; }
+  .pane-label { color: var(--ink-secondary); margin: 0 0 var(--space-3, 12px); }
+  .measures { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: var(--space-2, 8px); }
+  .measures li { border: 1px solid var(--line); border-radius: var(--radius-sm, 4px); padding: 2px var(--space-2, 8px); font-variant-numeric: tabular-nums; }
+  .measures li[data-pass="no"] { border-color: currentColor; }
+  :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+  
+  /* The sign-in card, as LoginView.vue draws it: panel on canvas, rounded-2xl, p-8, max-w-md. */
+  .stage { display: grid; place-items: center; padding: 24px 0; }
+  .signin { width: 100%; max-width: 448px; box-sizing: border-box; background: var(--panel); border-radius: 16px;
+            box-shadow: 0 1px 2px 0 rgba(0,0,0,0.05); padding: 32px; }
+  .signin h3 { margin: 0; text-align: center; font: 700 24px/32px var(--font-sans); color: var(--ink); }
+  .signin .sub { margin: 4px 0 24px; text-align: center; font: 400 14px/20px var(--font-sans); color: var(--ink-secondary); }
+  .fl { display: block; margin-bottom: 4px; font: 500 14px/20px var(--font-sans); color: var(--ink-secondary); }
+  .field { display: block; width: 100%; box-sizing: border-box; font: 400 14px/20px var(--font-sans); color: var(--ink);
+           background-color: var(--panel); border: 1px solid var(--control-border); border-radius: var(--radius-md); padding: 8px 12px; }
+  [data-theme="dark"] .field { background-color: color-mix(in srgb, var(--canvas) 30%, var(--panel)); }
+  .field::placeholder { color: #9ca3af; }
+  [data-theme="dark"] .field::placeholder { color: var(--control-border); }
+  .fields { display: grid; gap: 16px; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; font: 500 14px/20px var(--font-sans);
+         border: 1px solid transparent; border-radius: var(--radius-md); padding: 8px 12px; box-shadow: 0 1px 2px 0 rgba(0,0,0,0.05); cursor: pointer; }
+  .w-full { width: 100%; }
+  .primary { background: var(--accent); color: var(--on-accent); }
+  .secondary { background: var(--panel); border-color: var(--line); color: var(--ink-secondary); }
+  .secondary:hover { color: var(--ink); }
+  .links { margin-top: 20px; text-align: center; font: 400 14px/20px var(--font-sans); }
+  .links a { color: var(--accent-fg); text-decoration: none; }
+  .mt6 { margin-top: 24px; }
+
+  /* "or" divider */
+  .or { display: flex; align-items: center; gap: 12px; margin: 24px 0 16px; color: var(--ink-secondary); font: 400 14px/20px var(--font-sans); }
+  .or::before, .or::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
+
+  /* A diarist choice: a button with the name and one line about the diary. */
+  .diarist { display: grid; align-content: start; gap: 2px; text-align: left; width: 100%; box-sizing: border-box; padding: 12px 14px;
+             background: var(--panel); border: 1px solid var(--candidate-choice-edge); border-radius: var(--radius-md);
+             cursor: pointer; font-family: var(--font-sans); }
+  .diarist:hover { background: var(--tile); }
+  .diarist:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  .diarist .who { font: 600 14px/20px var(--font-sans); color: var(--ink); }
+  .diarist .what { font: 400 13px/18px var(--font-sans); color: var(--ink-secondary); }
+  .choices { display: grid; gap: 8px; }
+  .choices.two { grid-template-columns: 1fr 1fr; }
+  @media (max-width: 520px) { .choices.two { grid-template-columns: 1fr; } .signin { padding: 24px; } }
+  .fine { margin: 16px 0 0; font: 400 13px/18px var(--font-sans); color: var(--ink-secondary); text-align: center; }
+
+  /* C: a second card under the sign-in card. */
+  .stack { display: grid; gap: 16px; width: 100%; max-width: 448px; }
+  .demo-card { box-sizing: border-box; background: var(--panel); border-radius: 16px; padding: 24px 32px;
+               box-shadow: 0 1px 2px 0 rgba(0,0,0,0.05); }
+  .demo-card h4 { margin: 0; font: 600 16px/24px var(--font-sans); color: var(--ink); }
+  .demo-card p.lead { margin: 4px 0 16px; font: 400 14px/20px var(--font-sans); color: var(--ink-secondary); }
+  @media (max-width: 520px) { .demo-card { padding: 20px 24px; } }
+
+  /* B: the open state, drawn under the closed one. */
+  .state { color: var(--ink-secondary); margin: 0 0 8px; }
+  .b-states { display: grid; gap: 24px; justify-items: center; }
+  .b-states > div { width: 100%; max-width: 448px; }
+
+  #a, #a [data-theme], #b, #b [data-theme], #c, #c [data-theme] { --candidate-choice-edge: var(--control-border); }
+</style>
+
+<main class="mockup-page">
+  <header class="mockup-head">
+    <p class="caption mockup-meta">Mockup · 2026-12-04 · Journal</p>
+    <h1 class="title-1">Try the demo on the sign-in page</h1>
+    <p class="body">Where and how the sign-in page offers the two demo accounts, Samuel Pepys and Dorothy Wordsworth, so a visitor can open one without a password. The sign-in form, its colours and the copy above it stay as they are; “Sign In” becomes “Sign in” (voice.md) because the screen is being touched.</p>
+    <p class="body mockup-meta">Pressing a diarist signs the visitor in and opens the dashboard. During the nightly refresh it lands on the existing “This demo is refreshing” page. Every option uses existing roles only: no new token.</p>
+  </header>
+
+  <section class="option" id="a" data-recommended aria-labelledby="a-h">
+    <div class="option-head">
+      <h2 class="title-2" id="a-h">A. Two diarists under the form</h2>
+      <span class="label option-tag">Option A</span>
+    </div>
+    <p class="body">An “or try the demo” divider under Sign in, then Samuel Pepys and Dorothy Wordsworth side by side (stacked on a phone). One click signs a visitor in. Recommended: both diaries are in view and nothing is hidden behind a second click.</p>
+    <div class="panes">
+      <div class="pane" data-theme="light"><p class="label pane-label">Light</p><div class="stage"><div class="signin">
+          <h3>Sign in</h3>
+          <p class="sub">Welcome back to Journal Insights</p>
+          <div class="fields">
+            <div><label class="fl">Email</label><input class="field" type="email" placeholder="you@example.com"></div>
+            <div><label class="fl">Password</label><input class="field" type="password" placeholder="Enter your password"></div>
+          </div>
+          <div class="mt6"><button class="btn primary w-full" type="button">Sign in</button></div>
+          <div class="or">or try the demo</div>
+          <div class="choices two"><button class="diarist" type="button"><span class="who">Samuel Pepys</span><span class="what">London, 1660 to 1669</span></button><button class="diarist" type="button"><span class="who">Dorothy Wordsworth</span><span class="what">The Lake District, 1798 to 1803</span></button></div>
+          <p class="fine">Read only. Other visitors use it too, and it resets every night.</p>
+          <div class="links"><a href="#">Forgot password?</a></div>
+        </div></div></div>
+      <div class="pane" data-theme="dark"><p class="label pane-label">Dark</p><div class="stage"><div class="signin">
+          <h3>Sign in</h3>
+          <p class="sub">Welcome back to Journal Insights</p>
+          <div class="fields">
+            <div><label class="fl">Email</label><input class="field" type="email" placeholder="you@example.com"></div>
+            <div><label class="fl">Password</label><input class="field" type="password" placeholder="Enter your password"></div>
+          </div>
+          <div class="mt6"><button class="btn primary w-full" type="button">Sign in</button></div>
+          <div class="or">or try the demo</div>
+          <div class="choices two"><button class="diarist" type="button"><span class="who">Samuel Pepys</span><span class="what">London, 1660 to 1669</span></button><button class="diarist" type="button"><span class="who">Dorothy Wordsworth</span><span class="what">The Lake District, 1798 to 1803</span></button></div>
+          <p class="fine">Read only. Other visitors use it too, and it resets every night.</p>
+          <div class="links"><a href="#">Forgot password?</a></div>
+        </div></div></div>
+    </div>
+    <ul class="measures caption">
+      <li data-fg="var(--control-border)" data-bg="var(--panel)" data-min="3">Choice edge on panel</li>
+      <li data-fg="var(--ink-secondary)" data-bg="var(--panel)" data-min="4.5">Diary line and note on panel</li>
+      <li data-fg="var(--ink-secondary)" data-bg="var(--tile)" data-min="4.5">Diary line on hover (tile)</li>
+    </ul>
+  </section>
+  <section class="option" id="b" aria-labelledby="b-h">
+    <div class="option-head">
+      <h2 class="title-2" id="b-h">B. One “Try the demo” button that opens the choice</h2>
+      <span class="label option-tag">Option B</span>
+    </div>
+    <p class="body">A secondary “Try the demo” button under Sign in. Pressing it shows the two diarists in place, each with a longer line about the diary. The sign-in card stays as quiet as today until someone asks.</p>
+    <div class="panes">
+      <div class="pane" data-theme="light"><p class="label pane-label">Light</p><div class="stage"><div class="b-states">
+          <div><p class="caption state">Closed</p><div class="signin">
+          <h3>Sign in</h3>
+          <p class="sub">Welcome back to Journal Insights</p>
+          <div class="fields">
+            <div><label class="fl">Email</label><input class="field" type="email" placeholder="you@example.com"></div>
+            <div><label class="fl">Password</label><input class="field" type="password" placeholder="Enter your password"></div>
+          </div>
+          <div class="mt6"><button class="btn primary w-full" type="button">Sign in</button></div>
+          <div class="mt6" style="margin-top:12px"><button class="btn secondary w-full" type="button">Try the demo</button></div>
+          <div class="links"><a href="#">Forgot password?</a></div>
+        </div></div>
+          <div><p class="caption state">After “Try the demo”</p><div class="signin">
+          <h3>Sign in</h3>
+          <p class="sub">Welcome back to Journal Insights</p>
+          <div class="fields">
+            <div><label class="fl">Email</label><input class="field" type="email" placeholder="you@example.com"></div>
+            <div><label class="fl">Password</label><input class="field" type="password" placeholder="Enter your password"></div>
+          </div>
+          <div class="mt6"><button class="btn primary w-full" type="button">Sign in</button></div>
+          <div style="margin-top:12px"><button class="btn secondary w-full" type="button" aria-expanded="true">Try the demo</button></div>
+          <div class="choices" style="margin-top:12px"><button class="diarist" type="button"><span class="who">Samuel Pepys</span><span class="what">London, 1660 to 1669: the Navy Office, the plague and the Great Fire</span></button><button class="diarist" type="button"><span class="who">Dorothy Wordsworth</span><span class="what">The Lake District, 1798 to 1803: walks, weather and William</span></button></div>
+          <p class="fine">Read only. Other visitors use it too, and it resets every night.</p>
+          <div class="links"><a href="#">Forgot password?</a></div>
+        </div></div>
+        </div></div></div>
+      <div class="pane" data-theme="dark"><p class="label pane-label">Dark</p><div class="stage"><div class="b-states">
+          <div><p class="caption state">Closed</p><div class="signin">
+          <h3>Sign in</h3>
+          <p class="sub">Welcome back to Journal Insights</p>
+          <div class="fields">
+            <div><label class="fl">Email</label><input class="field" type="email" placeholder="you@example.com"></div>
+            <div><label class="fl">Password</label><input class="field" type="password" placeholder="Enter your password"></div>
+          </div>
+          <div class="mt6"><button class="btn primary w-full" type="button">Sign in</button></div>
+          <div class="mt6" style="margin-top:12px"><button class="btn secondary w-full" type="button">Try the demo</button></div>
+          <div class="links"><a href="#">Forgot password?</a></div>
+        </div></div>
+          <div><p class="caption state">After “Try the demo”</p><div class="signin">
+          <h3>Sign in</h3>
+          <p class="sub">Welcome back to Journal Insights</p>
+          <div class="fields">
+            <div><label class="fl">Email</label><input class="field" type="email" placeholder="you@example.com"></div>
+            <div><label class="fl">Password</label><input class="field" type="password" placeholder="Enter your password"></div>
+          </div>
+          <div class="mt6"><button class="btn primary w-full" type="button">Sign in</button></div>
+          <div style="margin-top:12px"><button class="btn secondary w-full" type="button" aria-expanded="true">Try the demo</button></div>
+          <div class="choices" style="margin-top:12px"><button class="diarist" type="button"><span class="who">Samuel Pepys</span><span class="what">London, 1660 to 1669: the Navy Office, the plague and the Great Fire</span></button><button class="diarist" type="button"><span class="who">Dorothy Wordsworth</span><span class="what">The Lake District, 1798 to 1803: walks, weather and William</span></button></div>
+          <p class="fine">Read only. Other visitors use it too, and it resets every night.</p>
+          <div class="links"><a href="#">Forgot password?</a></div>
+        </div></div>
+        </div></div></div>
+    </div>
+    <ul class="measures caption">
+      <li data-fg="var(--control-border)" data-bg="var(--panel)" data-min="3">Choice edge on panel</li>
+      <li data-fg="var(--ink-secondary)" data-bg="var(--panel)" data-min="4.5">Diary line and note on panel</li>
+      <li data-fg="var(--ink-secondary)" data-bg="var(--tile)" data-min="4.5">Diary line on hover (tile)</li>
+    </ul>
+  </section>
+  <section class="option" id="c" aria-labelledby="c-h">
+    <div class="option-head">
+      <h2 class="title-2" id="c-h">C. A second card under the sign-in card</h2>
+      <span class="label option-tag">Option C</span>
+    </div>
+    <p class="body">The sign-in card stays exactly as it is. Below it, a separate “Try the demo” card with a heading, a line of lead-in and the two diarists. Most inviting, and the most room taken.</p>
+    <div class="panes">
+      <div class="pane" data-theme="light"><p class="label pane-label">Light</p><div class="stage"><div class="stack">
+          <div class="signin">
+          <h3>Sign in</h3>
+          <p class="sub">Welcome back to Journal Insights</p>
+          <div class="fields">
+            <div><label class="fl">Email</label><input class="field" type="email" placeholder="you@example.com"></div>
+            <div><label class="fl">Password</label><input class="field" type="password" placeholder="Enter your password"></div>
+          </div>
+          <div class="mt6"><button class="btn primary w-full" type="button">Sign in</button></div>
+          <div class="links"><a href="#">Forgot password?</a></div>
+        </div>
+          <div class="demo-card">
+            <h4>Try the demo</h4>
+            <p class="lead">Open a journal that’s already full. Pick a diarist.</p>
+            <div class="choices"><button class="diarist" type="button"><span class="who">Samuel Pepys</span><span class="what">London, 1660 to 1669: the Navy Office, the plague and the Great Fire</span></button><button class="diarist" type="button"><span class="who">Dorothy Wordsworth</span><span class="what">The Lake District, 1798 to 1803: walks, weather and William</span></button></div>
+            <p class="fine">Read only. Other visitors use it too, and it resets every night.</p>
+          </div>
+        </div></div></div>
+      <div class="pane" data-theme="dark"><p class="label pane-label">Dark</p><div class="stage"><div class="stack">
+          <div class="signin">
+          <h3>Sign in</h3>
+          <p class="sub">Welcome back to Journal Insights</p>
+          <div class="fields">
+            <div><label class="fl">Email</label><input class="field" type="email" placeholder="you@example.com"></div>
+            <div><label class="fl">Password</label><input class="field" type="password" placeholder="Enter your password"></div>
+          </div>
+          <div class="mt6"><button class="btn primary w-full" type="button">Sign in</button></div>
+          <div class="links"><a href="#">Forgot password?</a></div>
+        </div>
+          <div class="demo-card">
+            <h4>Try the demo</h4>
+            <p class="lead">Open a journal that’s already full. Pick a diarist.</p>
+            <div class="choices"><button class="diarist" type="button"><span class="who">Samuel Pepys</span><span class="what">London, 1660 to 1669: the Navy Office, the plague and the Great Fire</span></button><button class="diarist" type="button"><span class="who">Dorothy Wordsworth</span><span class="what">The Lake District, 1798 to 1803: walks, weather and William</span></button></div>
+            <p class="fine">Read only. Other visitors use it too, and it resets every night.</p>
+          </div>
+        </div></div></div>
+    </div>
+    <ul class="measures caption">
+      <li data-fg="var(--control-border)" data-bg="var(--panel)" data-min="3">Choice edge on panel</li>
+      <li data-fg="var(--ink-secondary)" data-bg="var(--panel)" data-min="4.5">Diary line and note on panel</li>
+      <li data-fg="var(--ink-secondary)" data-bg="var(--tile)" data-min="4.5">Diary line on hover (tile)</li>
+    </ul>
+  </section>
+</main>
+
+<script>
+  // Measures: for each <li data-fg data-bg data-min>, the WCAG contrast of the two colours in each
+  // theme, resolved inside the option (so --candidate-* values apply), written after the label.
+  (() => {
+    const rgb = (value, scope, theme) => {
+      const probe = document.createElement('span')
+      probe.dataset.theme = theme
+      probe.style.color = value
+      scope.append(probe)
+      const parts = getComputedStyle(probe).color.match(/[\d.]+/g).map(Number)
+      probe.remove()
+      return parts.slice(0, 3)
+    }
+    const lum = ([r, g, b]) => [r, g, b]
+      .map((c) => { c /= 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4 })
+      .reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i], 0)
+    const ratio = (a, b) => { const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x); return (hi + 0.05) / (lo + 0.05) }
+    for (const li of document.querySelectorAll('.measures li[data-fg]')) {
+      const scope = li.closest('.option') || document.body
+      const min = Number(li.dataset.min || 0)
+      const results = ['light', 'dark'].map((theme) => {
+        const r = ratio(rgb(li.dataset.fg, scope, theme), rgb(li.dataset.bg, scope, theme))
+        return { theme, r, ok: !min || r >= min }
+      })
+      li.dataset.pass = results.every((x) => x.ok) ? 'yes' : 'no'
+      li.append(`: ${results.map((x) => `${x.theme} ${x.r.toFixed(1)}:1${x.ok ? '' : ' (below ' + min + ':1)'}`).join(', ')}`)
+    }
+  })()
+</script>

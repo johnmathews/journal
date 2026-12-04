@@ -57,7 +57,10 @@ describe('LoginView', () => {
     setActivePinia(createPinia())
     vi.clearAllMocks()
     // Default: registration disabled (config endpoint returns false)
-    mockApiFetch.mockResolvedValue({ registration_enabled: false })
+    mockApiFetch.mockResolvedValue({
+      registration_enabled: false,
+      demo_accounts: [],
+    })
   })
 
   it('renders email and password fields', async () => {
@@ -69,12 +72,13 @@ describe('LoginView', () => {
     expect(wrapper.find('#login-password').exists()).toBe(true)
   })
 
-  it('renders Sign In heading', async () => {
+  it('renders the Sign in heading, in sentence case', async () => {
     const router = createTestRouter()
     await router.isReady()
     const wrapper = mountComponent(router)
 
-    expect(wrapper.find('h1').text()).toBe('Sign In')
+    expect(wrapper.find('h1').text()).toBe('Sign in')
+    expect(wrapper.find('button[type="submit"]').text()).toBe('Sign in')
   })
 
   it('submits form and calls auth store login', async () => {
@@ -207,5 +211,142 @@ describe('LoginView', () => {
     await wrapper.find('#login-password').trigger('focus')
 
     expect(clearSpy).toHaveBeenCalled()
+  })
+
+  describe('Try the demo', () => {
+    const demoConfig = {
+      registration_enabled: false,
+      demo_accounts: [
+        { corpus: 'pepys', name: 'Samuel Pepys' },
+        { corpus: 'dorothy', name: 'Dorothy Wordsworth' },
+      ],
+    }
+
+    async function mountWithDemos(initialRoute = '/login') {
+      mockApiFetch.mockResolvedValue(demoConfig)
+      const router = createTestRouter(initialRoute)
+      await router.isReady()
+      const wrapper = mountComponent(router)
+      await flushPromises()
+      return { router, wrapper }
+    }
+
+    it('is absent when the server offers no demo accounts', async () => {
+      const router = createTestRouter()
+      await router.isReady()
+      const wrapper = mountComponent(router)
+      await flushPromises()
+
+      expect(wrapper.find('[data-testid="try-demo"]').exists()).toBe(false)
+    })
+
+    it('is absent when the config omits demo_accounts', async () => {
+      mockApiFetch.mockResolvedValue({ registration_enabled: false })
+      const router = createTestRouter()
+      await router.isReady()
+      const wrapper = mountComponent(router)
+      await flushPromises()
+
+      expect(wrapper.find('[data-testid="try-demo"]').exists()).toBe(false)
+    })
+
+    it('shows one closed button, and the diarists once pressed', async () => {
+      const { wrapper } = await mountWithDemos()
+      const button = wrapper.find('[data-testid="try-demo"]')
+
+      expect(button.text()).toBe('Try the demo')
+      expect(button.attributes('aria-expanded')).toBe('false')
+      // aria-controls never names an element that isn't there.
+      expect(button.attributes('aria-controls')).toBeUndefined()
+      expect(wrapper.find('[data-testid="demo-choices"]').exists()).toBe(false)
+
+      await button.trigger('click')
+
+      expect(button.attributes('aria-expanded')).toBe('true')
+      const choices = wrapper.find('[data-testid="demo-choices"]')
+      expect(choices.exists()).toBe(true)
+      expect(button.attributes('aria-controls')).toBe(choices.attributes('id'))
+      const pepys = wrapper.find('[data-testid="demo-choice-pepys"]')
+      expect(pepys.text()).toContain('Samuel Pepys')
+      expect(pepys.text()).toContain('London, 1660 to 1669')
+      const dorothy = wrapper.find('[data-testid="demo-choice-dorothy"]')
+      expect(dorothy.text()).toContain('Dorothy Wordsworth')
+      expect(dorothy.text()).toContain('The Lake District, 1798 to 1803')
+      expect(wrapper.text()).toContain(
+        'Read only. Other visitors use it too, and it resets every night.',
+      )
+
+      await button.trigger('click')
+      expect(wrapper.find('[data-testid="demo-choices"]').exists()).toBe(false)
+    })
+
+    it('shows just the name for a diary it has no line for', async () => {
+      mockApiFetch.mockResolvedValue({
+        registration_enabled: false,
+        demo_accounts: [{ corpus: 'barbellion', name: 'W. N. P. Barbellion' }],
+      })
+      const router = createTestRouter()
+      await router.isReady()
+      const wrapper = mountComponent(router)
+      await flushPromises()
+      await wrapper.find('[data-testid="try-demo"]').trigger('click')
+
+      const choice = wrapper.find('[data-testid="demo-choice-barbellion"]')
+      expect(choice.text()).toBe('W. N. P. Barbellion')
+    })
+
+    it('opens the chosen diary and goes to the dashboard', async () => {
+      const { router, wrapper } = await mountWithDemos()
+      const authStore = useAuthStore()
+      const demoSpy = vi.spyOn(authStore, 'loginAsDemo').mockResolvedValue()
+      const pushSpy = vi.spyOn(router, 'push')
+
+      await wrapper.find('[data-testid="try-demo"]').trigger('click')
+      await wrapper.find('[data-testid="demo-choice-dorothy"]').trigger('click')
+      await flushPromises()
+
+      expect(demoSpy).toHaveBeenCalledWith('dorothy')
+      expect(pushSpy).toHaveBeenCalledWith({ name: 'dashboard' })
+    })
+
+    it('follows ?redirect after opening a diary', async () => {
+      const { router, wrapper } = await mountWithDemos(
+        '/login?redirect=/entries',
+      )
+      const authStore = useAuthStore()
+      vi.spyOn(authStore, 'loginAsDemo').mockResolvedValue()
+      const pushSpy = vi.spyOn(router, 'push')
+
+      await wrapper.find('[data-testid="try-demo"]').trigger('click')
+      await wrapper.find('[data-testid="demo-choice-pepys"]').trigger('click')
+      await flushPromises()
+
+      expect(pushSpy).toHaveBeenCalledWith('/entries')
+    })
+
+    it('stays on the page when the demo does not open', async () => {
+      const { router, wrapper } = await mountWithDemos()
+      const authStore = useAuthStore()
+      vi.spyOn(authStore, 'loginAsDemo').mockRejectedValue(new Error('nope'))
+      const pushSpy = vi.spyOn(router, 'push')
+
+      await wrapper.find('[data-testid="try-demo"]').trigger('click')
+      await wrapper.find('[data-testid="demo-choice-pepys"]').trigger('click')
+      await flushPromises()
+
+      expect(pushSpy).not.toHaveBeenCalled()
+    })
+
+    it('disables the diarists while signing in', async () => {
+      const { wrapper } = await mountWithDemos()
+      const authStore = useAuthStore()
+      await wrapper.find('[data-testid="try-demo"]').trigger('click')
+
+      authStore.loading = true
+      await wrapper.vm.$nextTick()
+
+      const pepys = wrapper.find('[data-testid="demo-choice-pepys"]')
+      expect((pepys.element as HTMLButtonElement).disabled).toBe(true)
+    })
   })
 })
