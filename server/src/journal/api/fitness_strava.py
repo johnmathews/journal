@@ -37,7 +37,7 @@ from journal.services.fitness.strava_pending import StravaPendingStore
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from mcp.server.fastmcp import FastMCP
+    from mcp.server.mcpserver import MCPServer
     from starlette.requests import Request
 
     from journal.db.fitness_repository import FitnessRepository
@@ -47,7 +47,7 @@ log = logging.getLogger(__name__)
 
 
 def register_fitness_strava_routes(
-    mcp: FastMCP,
+    mcp: MCPServer,
     services_getter: Callable[[], ServicesDict | None],
 ) -> None:
     """Register the Strava authorize_url / exchange / disconnect routes."""

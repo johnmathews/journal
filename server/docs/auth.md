@@ -84,8 +84,9 @@ briefly in Admin → Runtime (there is no CLI that creates users), then off agai
    `McpSessionOwnerMiddleware` (`auth.py`) records the user who opened it. A later request carrying that session
    ID passes only if it is authenticated as the same user. Any other request gets the SDK's own 404
    `Session not found`, as for a session that does not exist, so a tool call always runs as the user who sent it.
-   The table is per process and bounded (10,000 sessions, oldest dropped first). A dropped or restarted session
-   answers 404, and MCP clients then open a new one.
+   The table is per process and bounded (10,000 sessions, oldest dropped first). The SDK (2.x) also closes a
+   session after 30 minutes without a request. A dropped, expired or restarted session answers 404, and MCP
+   clients then open a new one.
 
 ## Account Lockout and Login Errors
 

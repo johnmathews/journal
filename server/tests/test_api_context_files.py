@@ -70,7 +70,7 @@ def user_ids(api_factory: ConnectionFactory) -> tuple[int, int]:
 def client_for(
     api_factory: ConnectionFactory,
 ) -> Generator[Callable[[int], TestClient]]:
-    from mcp.server.fastmcp import FastMCP
+    from mcp.server.mcpserver import MCPServer
 
     from journal.api import register_api_routes
 
@@ -81,8 +81,8 @@ def client_for(
     clients: list[ContractTestClient] = []
 
     def make(user_id: int) -> TestClient:
-        # One app per client: a FastMCP session manager runs only once.
-        app = FastMCP("test-context-files")
+        # One app per client: a MCPServer session manager runs only once.
+        app = MCPServer("test-context-files")
         register_api_routes(app, lambda: services)
         tc = ContractTestClient(
             _AsUser(app.streamable_http_app(), user_id), raise_server_exceptions=False,

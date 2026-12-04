@@ -42,7 +42,7 @@ from journal.services.entry_dates import EntryDateError
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from mcp.server.fastmcp import FastMCP
+    from mcp.server.mcpserver import MCPServer
     from starlette.requests import Request
 
     from journal.entitystore.store import EntityStore
@@ -55,7 +55,7 @@ log = logging.getLogger(__name__)
 
 
 def register_entries_routes(
-    mcp: FastMCP,
+    mcp: MCPServer,
     services_getter: Callable[[], ServicesDict | None],
 ) -> None:
     """Register the ``/api/entries/...`` read/CRUD routes."""

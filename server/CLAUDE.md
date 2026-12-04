@@ -91,7 +91,7 @@ src/journal/
     reload.py           — Reload hooks: rebuilds the OCR provider on an ocr_provider /
                           ocr_dual_pass runtime-setting change; mood dimensions;
                           entity casing
-  mcp_server/           — FastMCP server: bootstrap, app, runserver, tools/
+  mcp_server/           — MCP server (SDK 2.x `MCPServer`): bootstrap, app, runserver, tools/
                           (queries, ingestion, entities, jobs, fitness, storylines)
   api/                  — REST routes (dashboard, entries, entities, entity_merge,
                           admin_demo, context_files, fitness, fitness_garmin, fitness_jobs,
@@ -184,7 +184,7 @@ way.
   fallback; `text-embedding-3-large` embeddings)
 - ChromaDB (vector storage, cosine distance)
 - SQLite (structured storage, FTS5)
-- MCP SDK with FastMCP (streamable HTTP transport)
+- MCP Python SDK 2.x with `MCPServer` (streamable HTTP transport)
 
 ## Commit, Push, and CI
 

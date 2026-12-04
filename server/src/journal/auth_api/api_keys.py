@@ -29,7 +29,7 @@ from journal.auth_api._shared import _api_key_info_to_dict, _services_or_503
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from mcp.server.fastmcp import FastMCP
+    from mcp.server.mcpserver import MCPServer
     from starlette.requests import Request
 
     from journal.api.contract import schemas as contract
@@ -70,7 +70,7 @@ def _parse_expires_at(value: object) -> datetime | None:
 
 
 def register_api_keys_routes(
-    mcp: FastMCP,
+    mcp: MCPServer,
     services_getter: Callable[[], dict | None],
 ) -> None:
     """Register API key CRUD routes on the MCP server."""

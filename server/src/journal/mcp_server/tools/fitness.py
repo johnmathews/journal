@@ -23,7 +23,7 @@ from dataclasses import asdict
 from datetime import date
 from typing import Any
 
-from mcp.server.fastmcp import Context
+from mcp.server.mcpserver import Context
 
 from journal.api.fitness import (
     _activity_to_dict,

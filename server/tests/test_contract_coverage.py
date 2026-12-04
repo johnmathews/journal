@@ -1,6 +1,6 @@
 """Every REST route is covered by the API contract, or knowingly allowlisted.
 
-Route names come from the real FastMCP app the server builds
+Route names come from the real MCPServer app the server builds
 (``journal.mcp_server.app.mcp``, which registers the api, auth and admin route
 groups), not from grepping source.
 
@@ -66,10 +66,10 @@ def load_allowlist(path: Path = ALLOWLIST_PATH) -> Allowlist:
 
 
 def real_route_names() -> list[str]:
-    """Names of every ``@mcp.custom_route`` on the server's FastMCP app."""
+    """Names of every ``@mcp.custom_route`` on the server's MCPServer app."""
     from journal.mcp_server.app import mcp
 
-    # FastMCP keeps custom routes here and appends them to the Starlette app
+    # MCPServer keeps custom routes here and appends them to the Starlette app
     # it builds. Reading the list avoids building (and mutating) that app.
     names = [route.name for route in mcp._custom_starlette_routes]
     assert names, "no custom routes found on journal.mcp_server.app.mcp"

@@ -29,7 +29,7 @@ from journal.db.context_file_repository import (
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from mcp.server.fastmcp import FastMCP
+    from mcp.server.mcpserver import MCPServer
     from starlette.requests import Request
 
     from journal.service_registry import ServicesDict
@@ -47,7 +47,7 @@ def _file_body(f: ContextFile) -> dict[str, object]:
 
 
 def register_context_files_routes(
-    mcp: FastMCP,
+    mcp: MCPServer,
     services_getter: Callable[[], ServicesDict | None],
 ) -> None:
     """Register the /api/users/me/context-files routes."""

@@ -23,7 +23,7 @@ from typing import TYPE_CHECKING, Any
 from unittest.mock import MagicMock, call
 
 import pytest
-from mcp.server.fastmcp import FastMCP
+from mcp.server.mcpserver import MCPServer
 
 from journal.api.notifications import register_notifications_routes
 from journal.auth import AuthenticatedUser, _current_user_id
@@ -74,7 +74,7 @@ def _make_client(
     *,
     is_admin: bool = False,
 ) -> TestClient:
-    mcp = FastMCP("test-notifications")
+    mcp = MCPServer("test-notifications")
     register_notifications_routes(mcp, services_getter)
     middleware = _FakeAdminAuthMiddleware if is_admin else _FakeAuthMiddleware
     app = middleware(mcp.streamable_http_app())

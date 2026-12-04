@@ -59,8 +59,8 @@ difference is whether an LLM is in the loop to interpret the results.
 Thin adapters that expose the service layer to external consumers. All three were converted from single files into
 packages during the 2026-05-07/08 refactor round; references below are to the package roots.
 
-- **MCP Server** (`mcp_server/`) — ~19 FastMCP tools across `tools/` (entities, ingestion, jobs, queries) on a
-  streamable HTTP transport. Bootstrap, runserver, and app-wiring live in `mcp_server/{bootstrap,runserver,app}.py`.
+- **MCP Server** (`mcp_server/`) — MCP tools (MCP Python SDK 2.x `MCPServer`) across `tools/` (entities, ingestion,
+  jobs, queries, fitness, storylines) on a streamable HTTP transport. Bootstrap, runserver, and app-wiring live in `mcp_server/{bootstrap,runserver,app}.py`.
   The primary interface for LLM-based MCP clients.
 - **REST API** (`api/`) — many dozens of routes registered via `mcp.custom_route()`, split across
   `api/{entries,ingestion,settings,users,health,dashboard,search,jobs,entities,entity_merge,notifications}.py`. Same
@@ -363,7 +363,8 @@ begins accepting requests. This ensures the REST API is immediately functional w
 session to connect.
 
 The same services dict is shared between MCP sessions (via the lifespan context) and REST API routes (via a module-level
-reference). Initialization is idempotent — the `_init_services()` function guards against duplicate setup.
+reference). Initialization is idempotent — the `_init_services()` function guards against duplicate setup. The MCP
+SDK (2.x) enters the lifespan once per process, at app startup, so every MCP session shares that dict.
 
 ## Deployment
 

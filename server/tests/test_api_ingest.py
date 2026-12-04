@@ -145,11 +145,11 @@ def services(
 
 @pytest.fixture
 def client(services: dict) -> Generator[TestClient]:
-    from mcp.server.fastmcp import FastMCP
+    from mcp.server.mcpserver import MCPServer
 
     from journal.api import register_api_routes
 
-    test_mcp = FastMCP("test-journal")
+    test_mcp = MCPServer("test-journal")
     register_api_routes(test_mcp, lambda: services)
     app = _FakeAuthMiddleware(test_mcp.streamable_http_app())
     with ContractTestClient(app, raise_server_exceptions=False) as tc:
@@ -586,11 +586,11 @@ class TestApiIngestWithFactory:
     def factory_client(
         self, factory_services: dict,
     ) -> Generator[TestClient]:
-        from mcp.server.fastmcp import FastMCP
+        from mcp.server.mcpserver import MCPServer
 
         from journal.api import register_api_routes
 
-        test_mcp = FastMCP("test-journal")
+        test_mcp = MCPServer("test-journal")
         register_api_routes(test_mcp, lambda: factory_services)
         app = _FakeAuthMiddleware(test_mcp.streamable_http_app())
         with ContractTestClient(app, raise_server_exceptions=False) as tc:

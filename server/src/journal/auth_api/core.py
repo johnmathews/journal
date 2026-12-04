@@ -34,7 +34,7 @@ from journal.services.demo.sign_in import demo_account_for, demo_accounts
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from mcp.server.fastmcp import FastMCP
+    from mcp.server.mcpserver import MCPServer
     from starlette.requests import Request
 
     from journal.api.contract import schemas as contract
@@ -45,7 +45,7 @@ log = logging.getLogger(__name__)
 
 
 def register_core_routes(
-    mcp: FastMCP,
+    mcp: MCPServer,
     services_getter: Callable[[], dict | None],
 ) -> None:
     """Register session + current-user + auth-config routes on the MCP server."""

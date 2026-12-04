@@ -21,7 +21,7 @@ from journal.auth import get_authenticated_user
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from mcp.server.fastmcp import FastMCP
+    from mcp.server.mcpserver import MCPServer
     from starlette.requests import Request
 
     from journal.db.jobs_repository import SQLiteJobRepository
@@ -31,7 +31,7 @@ log = logging.getLogger(__name__)
 
 
 def register_jobs_routes(
-    mcp: FastMCP,
+    mcp: MCPServer,
     services_getter: Callable[[], ServicesDict | None],
 ) -> None:
     """Register /api/jobs and /api/jobs/{job_id}."""

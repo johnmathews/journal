@@ -41,17 +41,17 @@ from journal.api.users import register_users_routes
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from mcp.server.fastmcp import FastMCP
+    from mcp.server.mcpserver import MCPServer
 
 
 def register_api_routes(
-    mcp: FastMCP,
+    mcp: MCPServer,
     services_getter: Callable[[], dict | None],
 ) -> None:
     """Register REST API routes on the MCP server.
 
     Args:
-        mcp: The FastMCP instance.
+        mcp: The MCPServer instance.
         services_getter: A callable that returns the services dict
             (with 'query' and 'ingestion' keys).
     """

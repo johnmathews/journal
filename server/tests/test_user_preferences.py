@@ -127,11 +127,11 @@ def services(
 @pytest.fixture
 def client(services: dict) -> Generator[TestClient]:
     """Create a Starlette test client with the API routes registered."""
-    from mcp.server.fastmcp import FastMCP
+    from mcp.server.mcpserver import MCPServer
 
     from journal.api import register_api_routes
 
-    test_mcp = FastMCP("test-journal-prefs")
+    test_mcp = MCPServer("test-journal-prefs")
     register_api_routes(test_mcp, lambda: services)
 
     app = _FakeAuthMiddleware(test_mcp.streamable_http_app())

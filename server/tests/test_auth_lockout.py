@@ -249,12 +249,12 @@ def test_a_strong_password_logs_no_warning(
 def client(
     auth: AuthService, user_repo: SQLiteUserRepository
 ) -> Generator[TestClient]:
-    from mcp.server.fastmcp import FastMCP
+    from mcp.server.mcpserver import MCPServer
 
     from journal.auth_api import register_auth_routes
 
     services: dict[str, Any] = {"auth_service": auth, "user_repo": user_repo}
-    test_mcp = FastMCP("test-auth-lockout")
+    test_mcp = MCPServer("test-auth-lockout")
     register_auth_routes(test_mcp, lambda: services)
     app = build_auth_middleware_stack(test_mcp.streamable_http_app(), auth)
     with ContractTestClient(app, raise_server_exceptions=False) as tc:

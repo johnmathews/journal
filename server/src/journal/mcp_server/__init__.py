@@ -5,7 +5,7 @@ The package is split into:
 - `bootstrap.py` — `_init_services`, `lifespan`, `_services` global,
   the runtime-settings on-change callback (closure inside
   `_init_services`).
-- `app.py` — the singleton `mcp = FastMCP(...)` instance plus the
+- `app.py` — the singleton `mcp = MCPServer(...)` instance plus the
   three REST `register_*_routes(mcp, ...)` registrations.
 - `runserver.py` — `main()`, the uvicorn boot path.
 - `tools/` — every `@mcp.tool()` registration. Importing the

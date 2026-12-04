@@ -241,11 +241,11 @@ def _build_services(
 
 
 def _build_client(services: dict, *, user_id: int = 1) -> TestClient:
-    from mcp.server.fastmcp import FastMCP
+    from mcp.server.mcpserver import MCPServer
 
     from journal.api import register_api_routes
 
-    test_mcp = FastMCP(f"test-garmin-auth-user-{user_id}")
+    test_mcp = MCPServer(f"test-garmin-auth-user-{user_id}")
     register_api_routes(test_mcp, lambda: services)
     app = _UserAuthMiddleware(test_mcp.streamable_http_app(), user_id=user_id)
     return ContractTestClient(app, raise_server_exceptions=False)

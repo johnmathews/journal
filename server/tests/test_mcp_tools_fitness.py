@@ -988,7 +988,7 @@ def test_all_eight_tools_registered() -> None:
         "fitness_divergence",
     }
     registered: set[str] = set()
-    # FastMCP exposes registered tools on its tool manager.
+    # MCPServer exposes registered tools on its tool manager.
     for tool in mcp._tool_manager._tools.values():
         registered.add(tool.name)
     missing = expected - registered

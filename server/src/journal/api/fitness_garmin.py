@@ -66,7 +66,7 @@ from journal.services.fitness.garmin_pending import (
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
 
-    from mcp.server.fastmcp import FastMCP
+    from mcp.server.mcpserver import MCPServer
     from starlette.requests import Request
 
     from journal.db.fitness_repository import FitnessRepository
@@ -464,7 +464,7 @@ def _login_and_persist(
 
 
 def register_fitness_garmin_routes(
-    mcp: FastMCP,
+    mcp: MCPServer,
     services_getter: Callable[[], ServicesDict | None],
 ) -> None:
     """Register the Garmin connect / MFA / reconnect / disconnect routes."""

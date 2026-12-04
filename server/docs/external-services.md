@@ -550,7 +550,7 @@ operational runbooks, see [`fitness-pipeline.md`](fitness-pipeline.md) and
 | `openai` | `>=3.0.0,<4` | Transcription and embeddings. |
 | `google-genai` | `==3.0.0` | Gemini OCR and transcription. 3.x defaults to the `v1` API; both adapters pass `HttpOptions(api_version="v1beta")` to stay on the API they were verified on. Move them to `v1` only after a live check of structured output and system instructions. |
 | `httpx2`, `httpx` | `>=2.0,<3`, `>=0.28,<1` | The SDKs above use `httpx2`. `_is_transient` in `providers/transcription.py` treats timeouts and connection errors from either library as retryable. |
-| `mcp[cli]` | `>=1.28.1,<2` | v2 is a migration of the web server (#84), so the server stays on 1.x, which still gets security fixes. |
+| `mcp[cli]` | `>=2.3,<3` | MCP Python SDK 2.x (#84): the server class is `MCPServer` (`mcp.server.mcpserver`), host and `TransportSecuritySettings` go to `streamable_http_app(...)`, and the lifespan runs once per process. Sync tools run in worker threads with the request's contextvars. `starlette`, `uvicorn`, `anyio` and `numpy` are declared directly because the server imports them. |
 | `stravalib` | `~=2.6` | Pydantic 2.x, Python 3.13 support, OAuth refresh + rate limiting built in. |
 | `garminconnect` | `==0.3.21` | Reliability research mandates an exact pin so an upstream change cannot break prod silently. Upgrades go through dev-environment dry run before pinning forward. |
 | (transitive) `garth` | follow `garminconnect`'s pin | Don't pin separately — `garminconnect` controls the version that matches its expectations. |

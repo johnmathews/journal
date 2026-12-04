@@ -1143,17 +1143,21 @@ class TestStorylineToolRegistration:
         }
 
         for name, hints in expected.items():
-            assert name in tools, f"{name} not registered with FastMCP"
+            assert name in tools, f"{name} not registered with MCPServer"
             ann = tools[name].annotations
+            # Compare the wire form (camelCase, as clients see it); the
+            # SDK 2.x model's attributes are snake_case.
+            wire = (
+                ann.model_dump(by_alias=True, exclude_none=True)
+                if ann is not None
+                else {}
+            )
             for hint_name, hint_value in hints.items():
-                assert ann is not None, (
-                    f"{name} has no annotations but expected {hint_name}"
-                )
-                assert getattr(ann, hint_name) is hint_value, (
+                assert wire.get(hint_name) is hint_value, (
                     f"{name}.{hint_name} should be {hint_value}, got "
-                    f"{getattr(ann, hint_name)}"
+                    f"{wire.get(hint_name)}"
                 )
-            if not hints and ann is not None:
-                assert ann.readOnlyHint is None
-                assert ann.idempotentHint is None
-                assert ann.destructiveHint is None
+            if not hints:
+                assert "readOnlyHint" not in wire
+                assert "idempotentHint" not in wire
+                assert "destructiveHint" not in wire
