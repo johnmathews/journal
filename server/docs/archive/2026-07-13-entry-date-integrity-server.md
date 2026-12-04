@@ -1,3 +1,5 @@
+**Status:** closed 2026-07-13.
+
 # Entry Date Integrity (Server) Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
@@ -8,7 +10,7 @@
 
 **Tech Stack:** Python 3.13, uv, pytest, SQLite (migrations via PRAGMA user_version), ChromaDB.
 
-**Spec:** `docs/superpowers/specs/2026-07-13-entry-date-integrity-design.md` (approved 2026-07-13).
+**Spec:** [`2026-07-13-entry-date-integrity-design.md`](2026-07-13-entry-date-integrity-design.md) (approved 2026-07-13).
 
 ## Global Constraints
 

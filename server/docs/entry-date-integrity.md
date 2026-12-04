@@ -3,7 +3,7 @@
 How the server keeps entry dates inside a sane window, self-heals the
 common "wrote last year's date in the heading" mistake, and propagates
 date edits everywhere they matter. Shipped 2026-07-13; design rationale in
-[the spec](superpowers/specs/2026-07-13-entry-date-integrity-design.md)
+[the spec](archive/2026-07-13-entry-date-integrity-design.md)
 (origin: entries 112/116, both handwritten with the previous year and
 pinned as spurious opening chapters in three storylines).
 

@@ -1,7 +1,9 @@
+**Status:** closed 2026-07-13.
+
 # Entry Date Integrity — Design
 
 **Date:** 2026-07-13
-**Status:** approved (design), awaiting implementation plan
+**Design status:** approved 2026-07-13; implemented and shipped 2026-07-13 (live doc: [`../entry-date-integrity.md`](../entry-date-integrity.md))
 **Origin:** two real incidents (entries 112 and 116, both handwritten with the
 previous year in the heading — "Monday 29 June 2025", "Thursday 9 July 2025" —
 during June/July 2026). Each landed as the earliest entry in the corpus and was

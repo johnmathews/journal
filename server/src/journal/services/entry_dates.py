@@ -4,7 +4,7 @@ Handwritten headings sometimes carry the previous year ("Thursday 9 July
 2025" written in July 2026 — the entries 112/116 incidents). The weekday
 word is a reliable cross-check: when the weekday contradicts the date,
 exactly one nearby year usually makes it consistent. Spec:
-docs/superpowers/specs/2026-07-13-entry-date-integrity-design.md.
+docs/archive/2026-07-13-entry-date-integrity-design.md.
 """
 
 from __future__ import annotations
