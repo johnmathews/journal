@@ -46,7 +46,6 @@ vi.mock('@/api/entities', () => ({
   mergeEntities: vi.fn(),
   fetchMergeCandidates: vi.fn().mockResolvedValue({ items: [], total: 0 }),
   resolveMergeCandidate: vi.fn(),
-  fetchMergeHistory: vi.fn(),
   fetchPairDecisions: vi.fn().mockResolvedValue({ items: [], total: 0 }),
   deletePairDecision: vi.fn().mockResolvedValue({ id: 1, deleted: true }),
   // Quarantine endpoints — default to empty so the badge stays

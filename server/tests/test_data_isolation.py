@@ -146,14 +146,6 @@ class TestEntrySearchIsolation:
         assert len(u2_results) == 1
         assert u2_results[0][0].user_id == USER_2
 
-    def test_count_text_matches_scoped(self, repo: SQLiteEntryRepository) -> None:
-        repo.create_entry("2026-04-01", "photo", "Running in the park", 5, user_id=USER_1)
-        repo.create_entry("2026-04-02", "photo", "Running on the beach", 5, user_id=USER_1)
-        repo.create_entry("2026-04-01", "photo", "Running errands today", 3, user_id=USER_2)
-
-        assert repo.count_text_matches("Running", user_id=USER_1) == 2
-        assert repo.count_text_matches("Running", user_id=USER_2) == 1
-
 
 class TestEntryStatisticsIsolation:
     """get_statistics and count_entries must be scoped by user_id."""

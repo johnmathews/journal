@@ -117,8 +117,6 @@ class StravaProvider(Protocol):
         self, *, after: datetime, before: datetime,
     ) -> Iterator[StravaActivitySummary]: ...
 
-    def get_activity_detail(self, source_id: str) -> StravaActivitySummary: ...
-
     def refresh_token_if_needed(self) -> None: ...
 
 
@@ -167,17 +165,6 @@ class StravalibStravaProvider:
             if _is_forbidden_fault(exc):
                 raise StravaAuthError(str(exc)) from exc
             raise
-
-    def get_activity_detail(self, source_id: str) -> StravaActivitySummary:
-        try:
-            activity = self._client.get_activity(int(source_id))
-        except (AccessUnauthorized, AuthError) as exc:
-            raise StravaAuthError(str(exc)) from exc
-        except Fault as exc:
-            if _is_forbidden_fault(exc):
-                raise StravaAuthError(str(exc)) from exc
-            raise
-        return _summary_from_stravalib(activity)
 
     def refresh_token_if_needed(self) -> None:
         """Refresh the access token if expired and persist the new triple.

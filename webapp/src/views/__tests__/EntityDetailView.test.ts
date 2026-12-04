@@ -32,7 +32,6 @@ vi.mock('@/api/entities', () => ({
   } satisfies Entity),
   addEntityAlias: vi.fn(),
   removeEntityAlias: vi.fn(),
-  lookupAliasOwner: vi.fn(),
   fetchEntityMentions: vi.fn().mockResolvedValue({
     entity_id: 42,
     mentions: [
@@ -77,7 +76,6 @@ vi.mock('@/api/entities', () => ({
   mergeEntities: vi.fn(),
   fetchMergeCandidates: vi.fn().mockResolvedValue({ items: [], total: 0 }),
   resolveMergeCandidate: vi.fn(),
-  fetchMergeHistory: vi.fn(),
   fetchQuarantinedEntities: vi.fn().mockResolvedValue({ items: [], total: 0 }),
   quarantineEntity: vi.fn(),
   releaseQuarantine: vi.fn().mockResolvedValue({}),

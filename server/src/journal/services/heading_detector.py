@@ -132,15 +132,6 @@ class HeadingDetector(Protocol):
     ) -> HeadingDetectionResult: ...
 
 
-class NullHeadingDetector:
-    """No-op detector — every input is returned with no heading."""
-
-    def detect(
-        self, text: str, entry_date: str | None = None
-    ) -> HeadingDetectionResult:
-        return HeadingDetectionResult(heading_text="", body=text)
-
-
 class AnthropicHeadingDetector:
     """Lifts a leading date in *text* into a markdown heading using Anthropic Haiku.
 

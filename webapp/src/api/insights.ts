@@ -6,9 +6,6 @@ import type {
 } from '@/types/insights'
 import { apiFetch } from './client'
 
-// Re-export mood functions from dashboard — no duplication.
-export { fetchMoodDimensions, fetchMoodTrends } from './dashboard'
-
 function buildQuery(
   params: Record<string, string | number | undefined | null>,
 ): string {

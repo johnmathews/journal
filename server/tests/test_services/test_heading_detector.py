@@ -11,7 +11,6 @@ from journal.services.heading_detector import (
     SYSTEM_PROMPT,
     AnthropicHeadingDetector,
     HeadingDetectionResult,
-    NullHeadingDetector,
 )
 
 
@@ -56,19 +55,6 @@ class TestHeadingDetectionResult:
             body="April 28th. Today I went out.",
         )
         assert result.has_heading is True
-
-
-class TestNullHeadingDetector:
-    def test_returns_text_unchanged(self):
-        det = NullHeadingDetector()
-        result = det.detect("April 28th. Today I went out.", entry_date="2026-04-28")
-        assert result.has_heading is False
-        assert result.body == "April 28th. Today I went out."
-
-    def test_empty_text(self):
-        det = NullHeadingDetector()
-        result = det.detect("", entry_date="2026-04-28")
-        assert result.body == ""
 
 
 class TestAnthropicHeadingDetector:

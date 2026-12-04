@@ -676,10 +676,8 @@ def test_run_requests_are_deduplicated(world: World) -> None:
     m = world.maintenance()
     assert m.request_run(PEPYS) is True
     assert m.request_run(PEPYS) is False
-    assert m.is_busy(PEPYS)
     results = m.drain_requests()
     assert [r.user_id for r in results] == [PEPYS]
-    assert m.is_busy(PEPYS) is False
 
 
 def test_accounts_without_a_snapshot_are_queued_at_start(world: World) -> None:

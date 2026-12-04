@@ -577,9 +577,6 @@ class _FakeStravaProviderRaisingAuthError:
         raise StravaAuthError("401 Unauthorized")
         yield  # pragma: no cover  (unreachable; pacifies generator typing)
 
-    def get_activity_detail(self, source_id: str) -> Any:
-        raise NotImplementedError
-
 
 class _FakeGarminProviderRaisingAuthError:
     """Minimal Garmin provider that raises GarminAuthError on login.

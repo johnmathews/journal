@@ -34,7 +34,6 @@ _REQUEST_TIMEOUT = 7  # seconds
 NO_CREDENTIALS_ERROR = "Add your Pushover keys to send a test notification."
 
 # Priority levels
-PRIORITY_LOW = -1
 PRIORITY_NORMAL = 0
 PRIORITY_HIGH = 1
 

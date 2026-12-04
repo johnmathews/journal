@@ -1,5 +1,4 @@
 import type {
-  AliasLookupResponse,
   Entity,
   EntityDeleteResponse,
   EntityListParams,
@@ -11,7 +10,6 @@ import type {
   EntityUpdateRequest,
   EntryEntitiesResponse,
   MergeCandidatesResponse,
-  MergeHistoryResponse,
   PairDecisionDeleteResponse,
   PairDecisionsResponse,
   QuarantinedEntitiesResponse,
@@ -137,15 +135,6 @@ export function removeEntityAlias(
   )
 }
 
-// Inline collision check before submit. Returns `{ entity_id: null }`
-// when the alias is unowned for this user. Type-agnostic — useful
-// for the webapp to warn before letting the user attach the alias.
-export function lookupAliasOwner(alias: string): Promise<AliasLookupResponse> {
-  return apiFetch<AliasLookupResponse>(
-    `/api/entities/aliases/lookup?alias=${encodeURIComponent(alias)}`,
-  )
-}
-
 // --- Merge candidates ---
 
 export function fetchMergeCandidates(
@@ -166,14 +155,6 @@ export function resolveMergeCandidate(
     method: 'PATCH',
     body: JSON.stringify({ status }),
   })
-}
-
-export function fetchMergeHistory(
-  entityId: number,
-): Promise<MergeHistoryResponse> {
-  return apiFetch<MergeHistoryResponse>(
-    `/api/entities/${entityId}/merge-history`,
-  )
 }
 
 // --- Pair decisions (persistent "not a duplicate") ---

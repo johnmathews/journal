@@ -170,14 +170,6 @@ class EntryRepository(Protocol):
         user_id: int | None = None,
     ) -> list[tuple[Entry, str]]: ...
 
-    def count_text_matches(
-        self,
-        query: str,
-        start_date: str | None = None,
-        end_date: str | None = None,
-        user_id: int | None = None,
-    ) -> int: ...
-
     def get_statistics(
         self, start_date: str | None = None, end_date: str | None = None,
         user_id: int | None = None,

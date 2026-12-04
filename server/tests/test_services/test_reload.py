@@ -125,13 +125,10 @@ def services(base_config: Config) -> dict[str, Any]:
 
     def _replace_ocr(new):
         ingestion.ocr = new
-    def _replace_transcription(new):
-        ingestion.transcription = new
     def _replace_mood_scoring(new):
         ingestion.mood_scoring = new
 
     ingestion.replace_ocr = _replace_ocr
-    ingestion.replace_transcription = _replace_transcription
     ingestion.replace_mood_scoring = _replace_mood_scoring
 
     job_runner = MagicMock()

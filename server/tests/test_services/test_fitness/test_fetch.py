@@ -105,9 +105,6 @@ class _FakeStravaProvider:
             raise self.raise_on_list
         yield from self.activities
 
-    def get_activity_detail(self, source_id: str) -> StravaActivitySummary:
-        raise NotImplementedError
-
     def refresh_token_if_needed(self) -> None:
         self.refresh_called = True
         if self.raise_on_refresh is not None:

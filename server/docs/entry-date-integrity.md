@@ -54,8 +54,8 @@ but **nothing derived is produced**: no chunks, no embeddings, no mood
 score, and the ingestion workers skip the post-ingestion follow-ups
 (entity extraction → storyline checks). Because the `entries_ai` SQL
 trigger indexes `raw_text` into FTS unconditionally, the keyword-search
-queries (`search_text`, `search_text_with_snippets`,
-`count_text_matches`) filter `date_confirmed = 1` explicitly — as do
+queries (`search_text`, `search_text_with_snippets`) filter
+`date_confirmed = 1` explicitly — as do
 the storyline candidate queries and the mood-backfill entry selection
 (defense in depth; a quarantined entry must be invisible to search,
 chat citations, storylines, and batch scoring alike).

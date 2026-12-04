@@ -146,9 +146,6 @@ class _RecordingStravaProvider:
             },
         )
 
-    def get_activity_detail(self, source_id: str) -> StravaActivitySummary:
-        raise NotImplementedError
-
     def refresh_token_if_needed(self) -> None:
         self.refresh_called += 1
 
