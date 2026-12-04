@@ -140,6 +140,16 @@ Set the flag with `PATCH /api/admin/users/{id}` (`{"is_demo": true}`) or
 `uv run journal users set-demo --user-id N [--off]`. Both refuse an admin account. Because a demo account cannot set
 `author_pronouns` itself, the operator sets it with `uv run journal users set-pronouns --user-id N {she,he,they}`.
 
+### One-click sign-in ("Try the demo")
+
+`POST /api/auth/demo {"corpus": "pepys"}` opens a demo account by its diary, with no password, and
+`GET /api/auth/config` lists the diaries it offers (`demo_accounts`). A demo account qualifies when it is active,
+verified, `is_demo` and has a known `demo_corpus`; when two share a diary the lowest id wins
+(`src/journal/services/demo/sign_in.py`). The route is in `PUBLIC_PATHS` and `RATE_LIMITED_AUTH_PATHS`, and nginx's
+`auth` zone limits it with the other auth POSTs. It sets no `login_device` cookie and revokes a session cookie already
+on the request. The `demo_sign_in_enabled` runtime setting (Admin → Runtime, seeded from `DEMO_SIGN_IN_ENABLED`,
+default on) turns both off. The password still exists for operators; nothing about it reaches the browser.
+
 During its nightly maintenance window a demo account answers 503
 `{"error": "demo_refreshing", "message": "This demo is refreshing. Try again in a few minutes."}` with
 `Retry-After: 60` on every route the demo lock does not already refuse with 403, except `GET /api/auth/me` and
@@ -188,6 +198,7 @@ The CLI ingest commands take a required `--user-id`.
 |----------|---------|-------------|
 | `JOURNAL_SECRET_KEY` | (required) | Secret for signing reset / verification tokens (`itsdangerous`). Server fails closed at startup if unset. |
 | `REGISTRATION_ENABLED` | `false` | Initial seed for the `registration_enabled` runtime setting. After first start, the runtime-settings row is authoritative. |
+| `DEMO_SIGN_IN_ENABLED` | `true` | Initial seed for the `demo_sign_in_enabled` runtime setting ("Try the demo" on the sign-in page). After first start, the runtime-settings row is authoritative. |
 | `SESSION_EXPIRY_DAYS` | `7` | Session lifetime in days |
 | `AUTH_RATE_LIMIT_ENABLED` | `true` | Per-client rate limit on the anonymous auth POSTs |
 | `AUTH_RATE_LIMIT_MAX_REQUESTS` | `10` | Requests allowed per window, per client and path |

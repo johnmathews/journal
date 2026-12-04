@@ -16,7 +16,8 @@
     "Toast",
     "AccentPicker",
     "Banner",
-    "Locked"
+    "Locked",
+    "ChoiceButton"
   ],
   "extra_contrast_pairs": [
     [

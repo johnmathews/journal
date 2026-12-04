@@ -49,6 +49,7 @@ The following paths bypass auth entirely (`PUBLIC_PATHS` in `auth.py`):
 
 - `/health`
 - `/api/auth/login`
+- `/api/auth/demo`
 - `/api/auth/register`
 - `/api/auth/config`
 - `/api/auth/forgot-password`
@@ -1734,14 +1735,39 @@ Update the current user's profile. Currently the only mutable field is `display_
 
 ### GET /api/auth/config
 
-**Public.** Expose non-sensitive auth configuration that the webapp needs **before** the user is logged in (e.g. to
-decide whether to show the Register link).
+**Public.** Expose non-sensitive auth configuration that the webapp needs **before** the user is logged in: whether
+to show the Register link, and which demo diaries "Try the demo" offers.
 
 **Response (200):**
 
 ```json
-{ "registration_enabled": true }
+{
+  "registration_enabled": false,
+  "demo_accounts": [
+    { "corpus": "pepys", "name": "Samuel Pepys" },
+    { "corpus": "dorothy", "name": "Dorothy Wordsworth" }
+  ]
+}
 ```
+
+`demo_accounts` lists one active, verified demo account per known diary (`demo_corpus`), Pepys first; it is empty
+when the server has none or the `demo_sign_in_enabled` runtime setting is off. `name` is the account's display name.
+
+---
+
+### POST /api/auth/demo
+
+**Public, rate-limited like login.** Sign in to a demo account by its diary, with no password ("Try the demo" on the
+sign-in page). Sets the `session_id` cookie like login, but no `login_device` cookie: a demo account is never locked.
+A `session_id` already on the request is revoked first.
+
+**Request body:** `{ "corpus": "pepys" }` (a `corpus` from `GET /api/auth/config`).
+
+**Response (200):** the same `{ "user": { ... } }` body as login, with `is_demo: true`.
+
+**Errors:** `400 invalid_body` (no JSON object, or no string `corpus`); `404 demo_unavailable` ("That demo isn't
+available.") when no usable demo account holds that diary or `demo_sign_in_enabled` is off; `429` from the per-IP
+limiter.
 
 ---
 

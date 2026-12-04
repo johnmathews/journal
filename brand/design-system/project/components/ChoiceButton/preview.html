@@ -1,0 +1,35 @@
+<!-- @dsCard group="Actions" height=300 -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  body { margin: 0; padding: 16px; background: var(--panel); color: var(--ink); font-family: var(--font-sans); }
+  .wrap { display: grid; gap: 12px; max-width: 400px; }
+  /* .btn secondary, from the Button card */
+  .btn { display: inline-flex; align-items: center; justify-content: center; font: 500 14px/20px var(--font-sans); width: 100%;
+         border: 1px solid var(--line); border-radius: var(--radius-md); padding: 8px 12px; background: var(--panel); color: var(--ink-secondary);
+         box-shadow: 0 1px 2px 0 rgba(0,0,0,0.05); cursor: pointer; }
+  .choices { display: grid; gap: 8px; }
+  .choice { display: grid; gap: 2px; text-align: left; width: 100%; box-sizing: border-box; padding: 12px 14px; cursor: pointer;
+            background: var(--panel); border: 1px solid var(--control-border); border-radius: var(--radius-md); font-family: var(--font-sans); }
+  .choice:hover, .choice.is-hover { background: var(--tile); }
+  .choice:focus-visible, .choice.is-focus { outline: 2px solid var(--focus); outline-offset: 2px; }
+  .choice:disabled { opacity: 0.5; cursor: not-allowed; }
+  .name { font: 600 14px/20px var(--font-sans); color: var(--ink); }
+  .line { font: 400 13px/18px var(--font-sans); color: var(--ink-secondary); }
+  .note { margin: 4px 0 0; text-align: center; font: 400 13px/18px var(--font-sans); color: var(--ink-secondary); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <button class="btn" type="button" aria-expanded="true">Try the demo</button>
+  <div class="choices">
+    <button class="choice" type="button"><span class="name">Samuel Pepys</span><span class="line">London, 1660 to 1669: the Navy Office, the plague and the Great Fire</span></button>
+    <button class="choice is-hover" type="button"><span class="name">Dorothy Wordsworth</span><span class="line">The Lake District, 1798 to 1803: walks, weather and William</span></button>
+  </div>
+  <p class="note">Read only. Other visitors use it too, and it resets every night.</p>
+</div>
+</body>
+</html>

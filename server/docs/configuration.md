@@ -292,6 +292,7 @@ The nightly maintenance of the shared demo accounts (restore, publish the due di
 
 | Variable                  | Default                       | Description |
 | ------------------------- | ----------------------------- | ----------- |
+| `DEMO_SIGN_IN_ENABLED`    | `true`                        | "Try the demo" on the sign-in page: `GET /api/auth/config` lists the demo diaries and `POST /api/auth/demo` opens one without a password. Seeds the `demo_sign_in_enabled` runtime setting when the DB has no row for it; after that the Admin → Runtime toggle is the switch. A server with no demo accounts lists none either way. |
 | `DEMO_FEED_ENABLED`       | `false`                       | When `1`, `true`, `yes` or `on`, start the `DemoMaintenance` daemon thread. Demo accounts with no snapshot start their backfill at once; every demo account gets a cycle nightly. |
 | `DEMO_MAINTENANCE_HOUR`   | `3`                           | Server-local hour (0–23) the nightly cycle starts. |
 | `DEMO_SNAPSHOT_DIR`       | `demo-snapshots/` beside `DB_PATH` | Where each demo account's snapshot (`user-N.json.gz`, previous night as `.prev`) is kept. Keep it on the data volume. |
