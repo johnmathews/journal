@@ -131,7 +131,8 @@ cards Banner and Locked).
   can be done, and the controls are disabled at 50% opacity (in `<fieldset disabled>` on the Settings tabs). On
   Profile the name's Edit and the pronoun choices are disabled. Context files are readable (the text box is
   read-only) but Add, Save and Delete are disabled. Appearance stays open: the server allows it.
-- **Read-only journal:** lock lines on New entry, the entry editor (read-only text), conversations (Send disabled),
+- **Read-only journal:** lock lines on New entry, the entry editor (read-only text; the date heading opens no editor
+  and the unconfirmed-date pill is disabled and faded), conversations (Send disabled),
   entities and storylines; `DraftBlock` and `ChapterReader` take a `locked` prop, and the reader does not mark
   chapters read. Search runs as usual, but a question-shaped query shows a lock line instead of requesting a written
   answer.

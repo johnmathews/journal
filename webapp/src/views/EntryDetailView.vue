@@ -872,7 +872,7 @@ onBeforeUnmount(() => {
             <button
               v-if="!editingDate && store.currentEntry.date_confirmed === false"
               type="button"
-              class="inline-flex text-xs font-medium bg-yellow-100 text-yellow-700 dark:bg-yellow-500/20 dark:text-yellow-400 rounded-full px-2.5 py-0.5 hover:bg-yellow-200 dark:hover:bg-yellow-500/30 transition-colors"
+              class="inline-flex text-xs font-medium bg-yellow-100 text-yellow-700 dark:bg-yellow-500/20 dark:text-yellow-400 rounded-full px-2.5 py-0.5 hover:bg-yellow-200 dark:hover:bg-yellow-500/30 transition-colors disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-yellow-100 dark:disabled:hover:bg-yellow-500/20"
               title="This entry's date failed validation and is excluded from search and storylines. Click to set the correct date."
               data-testid="unconfirmed-date-pill"
               :disabled="locked"
