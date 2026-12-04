@@ -28,9 +28,6 @@ from journal.db.storyline_repository import (
 from journal.entitystore.store import SQLiteEntityStore
 from journal.services.storylines.segments import (
     citation_segment,
-    collect_source_entry_ids,
-    count_citations,
-    is_valid_segment,
     text_segment,
 )
 
@@ -551,49 +548,6 @@ class TestAnchors:
         )
         with pytest.raises(ValueError):
             repo.set_anchors(s.id, [])
-
-    def test_list_storylines_with_anchor_returns_all_relevant(
-        self,
-        repo: SQLiteStorylineRepository,
-        seed_user: int,
-        three_entities: list[int],
-    ) -> None:
-        a, b, c = three_entities
-        s_ab = repo.create_storyline(
-            user_id=seed_user, entity_ids=[a, b], name="AB",
-        )
-        s_bc = repo.create_storyline(
-            user_id=seed_user, entity_ids=[b, c], name="BC",
-        )
-        s_a = repo.create_storyline(
-            user_id=seed_user, entity_ids=[a], name="A-only",
-        )
-        # b is in both s_ab and s_bc, not in s_a.
-        rows = repo.list_storylines_with_anchor(seed_user, b)
-        assert {r.id for r in rows} == {s_ab.id, s_bc.id}
-        # a is in s_ab and s_a, not s_bc.
-        rows = repo.list_storylines_with_anchor(seed_user, a)
-        assert {r.id for r in rows} == {s_ab.id, s_a.id}
-
-    def test_list_storylines_with_anchor_filters_by_status(
-        self,
-        repo: SQLiteStorylineRepository,
-        seed_user: int,
-        three_entities: list[int],
-    ) -> None:
-        a, b, _ = three_entities
-        s_active = repo.create_storyline(
-            user_id=seed_user, entity_ids=[a, b], name="active",
-        )
-        s_arch = repo.create_storyline(
-            user_id=seed_user, entity_ids=[a, b], name="archived",
-        )
-        repo.update_storyline_status(s_arch.id, "archived", seed_user)
-
-        active_only = repo.list_storylines_with_anchor(
-            seed_user, a, status="active",
-        )
-        assert [r.id for r in active_only] == [s_active.id]
 
     def test_delete_storyline_cascades_to_anchors(
         self,
@@ -1138,37 +1092,6 @@ class TestSegments:
             "entry_id": 42,
             "quote": "quoted",
         }
-
-    def test_collect_source_entry_ids_dedupes_preserving_order(self) -> None:
-        segs = [
-            text_segment("a"),
-            citation_segment(3, "x"),
-            text_segment("b"),
-            citation_segment(7, "y"),
-            citation_segment(3, "x2"),  # dup
-        ]
-        assert collect_source_entry_ids(segs) == [3, 7]
-
-    def test_count_citations_does_not_dedupe(self) -> None:
-        segs = [
-            citation_segment(1, "x"),
-            citation_segment(1, "x"),
-            text_segment("z"),
-        ]
-        assert count_citations(segs) == 2
-
-    @pytest.mark.parametrize(
-        "value,expected",
-        [
-            ({"kind": "text", "text": "ok"}, True),
-            ({"kind": "citation", "entry_id": 1, "quote": "q"}, True),
-            ({"kind": "citation", "entry_id": "1", "quote": "q"}, False),
-            ({"kind": "other"}, False),
-            ("plain string", False),
-        ],
-    )
-    def test_is_valid_segment(self, value: object, expected: bool) -> None:  # noqa: ANN401
-        assert is_valid_segment(value) is expected
 
 
 class TestFindStorylineIdsForEntry:

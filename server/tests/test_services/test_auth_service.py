@@ -187,16 +187,6 @@ class TestSessions:
         assert len(ids) == 1  # only the freshly created session remains
         assert auth.validate_session(token) is not None
 
-    def test_logout_all(self, auth: AuthService) -> None:
-        user = auth.register_user("logoutall@example.com", "pw", "LogoutAll")
-        t1 = auth.create_session(user.id)
-        t2 = auth.create_session(user.id)
-        count = auth.logout_all(user.id)
-        assert count == 2
-        assert auth.validate_session(t1) is None
-        assert auth.validate_session(t2) is None
-
-
 # ── API Keys ────────────────────────────────────────────────────────
 
 

@@ -331,10 +331,6 @@ class AuthService:
         """Delete a session (log out). Hashes the token before delete."""
         self._repo.delete_session(self._hash_session_token(token))
 
-    def logout_all(self, user_id: int) -> int:
-        """Delete all sessions for a user. Returns the count deleted."""
-        return self._repo.delete_user_sessions(user_id)
-
     # ── API Keys ────────────────────────────────────────────────────────
 
     def create_api_key(

@@ -464,7 +464,6 @@ class ApiKeyInfo:
 # (2026-07-12 spec).
 
 StorylineStatus = Literal["active", "archived"]
-StorylineChapterState = Literal["draft", "published"]
 
 
 @dataclass

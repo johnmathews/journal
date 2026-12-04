@@ -161,19 +161,6 @@ class TestFTSSnippets:
         results = repo.search_text_with_snippets("Vienna")
         assert results == []
 
-    def test_count_text_matches(self, repo):
-        repo.create_entry("2026-03-01", "photo", "Atlas the dog", 3)
-        repo.create_entry("2026-03-02", "photo", "Atlas again", 2)
-        repo.create_entry("2026-03-03", "photo", "No match here", 3)
-        assert repo.count_text_matches("Atlas") == 2
-
-    def test_count_text_matches_with_date_filter(self, repo):
-        repo.create_entry("2026-01-15", "photo", "Vienna visit", 2)
-        repo.create_entry("2026-03-15", "photo", "Vienna trip", 2)
-        assert (
-            repo.count_text_matches("Vienna", start_date="2026-03-01") == 1
-        )
-
 
 class TestFTSPunctuation:
     """Free-form queries with punctuation must never raise FTS5 errors.
@@ -202,10 +189,6 @@ class TestFTSPunctuation:
         results = repo.search_text_with_snippets("back hurting?")
         assert len(results) == 1
 
-    def test_count_text_matches_question_mark_does_not_raise(self, repo):
-        repo.create_entry("2026-03-22", "photo", "My back hurts", 3)
-        assert repo.count_text_matches("back?") == 1
-
     def test_assorted_fts5_operators_are_inert(self, repo):
         # Characters that are FTS5 operators must be treated as literal
         # text rather than syntax — none of these may raise.
@@ -232,7 +215,6 @@ class TestFTSPunctuation:
         repo.create_entry("2026-03-22", "photo", "Something here", 3)
         assert repo.search_text("???") == []
         assert repo.search_text_with_snippets("?!") == []
-        assert repo.count_text_matches("...") == 0
 
 
 class TestWritingFrequency:
@@ -1264,7 +1246,3 @@ class TestSearchExcludesQuarantined:
         confirmed = self._seed(repo)
         hits = repo.search_text_with_snippets("waveboard", user_id=1)
         assert [e.id for e, _snippet in hits] == [confirmed.id]
-
-    def test_count_matches_excludes_unconfirmed(self, repo) -> None:
-        self._seed(repo)
-        assert repo.count_text_matches("waveboard", user_id=1) == 1

@@ -283,10 +283,6 @@ class DemoMaintenance:
         self._wake.set()
         return True
 
-    def is_busy(self, user_id: int) -> bool:
-        with self._lock:
-            return user_id == self._current or user_id in self._queue
-
     def _next_request(self) -> int | None:
         with self._lock:
             if not self._queue:

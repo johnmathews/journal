@@ -1,8 +1,7 @@
 """FTS5 keyword search over entries.
 
-Owns ``search_text`` (entries matching), ``search_text_with_snippets``
-(entries + highlighted snippets, paginated by FTS rank), and
-``count_text_matches`` (hit count for badge/UX). All three go through
+Owns ``search_text`` (entries matching) and ``search_text_with_snippets``
+(entries + highlighted snippets, paginated by FTS rank). Both go through
 the ``entries_fts`` virtual table.
 
 Methods route through ``self._conn()`` so each call gets the
@@ -134,33 +133,3 @@ class _SearchMixin:
         conn = self._conn()
         rows = conn.execute(sql, params).fetchall()
         return [(_row_to_entry(r), r["snippet"]) for r in rows]
-
-    def count_text_matches(
-        self,
-        query: str,
-        start_date: str | None = None,
-        end_date: str | None = None,
-        user_id: int | None = None,
-    ) -> int:
-        match = _to_fts_match_query(query)
-        if match is None:
-            return 0
-        sql = """
-            SELECT COUNT(*) AS cnt FROM entries_fts
-            JOIN entries e ON e.id = entries_fts.rowid
-            WHERE entries_fts MATCH ?
-              AND e.date_confirmed = 1
-        """
-        params: list[str | int] = [match]
-        if user_id is not None:
-            sql += " AND e.user_id = ?"
-            params.append(user_id)
-        if start_date:
-            sql += " AND e.entry_date >= ?"
-            params.append(start_date)
-        if end_date:
-            sql += " AND e.entry_date <= ?"
-            params.append(end_date)
-        conn = self._conn()
-        row = conn.execute(sql, params).fetchone()
-        return row["cnt"]

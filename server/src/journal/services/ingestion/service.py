@@ -207,15 +207,6 @@ class IngestionService(
         """Atomically swap the OCR provider used by image ingestion."""
         self._ocr = provider
 
-    def replace_transcription(
-        self, provider: "TranscriptionProvider",
-    ) -> None:
-        """Atomically swap the transcription provider stack used by
-        voice ingestion. The new provider can be a wrapped
-        Retrying / Shadow stack.
-        """
-        self._transcription = provider
-
     def replace_mood_scoring(
         self, scoring: "MoodScoringService | None",
     ) -> None:

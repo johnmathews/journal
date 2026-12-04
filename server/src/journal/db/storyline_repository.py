@@ -417,31 +417,6 @@ class SQLiteStorylineRepository:
         row = self._conn().execute(sql, params).fetchone()
         return _row_to_storyline(row) if row else None
 
-    def list_storylines_with_anchor(
-        self,
-        user_id: int,
-        entity_id: int,
-        status: str | None = None,
-    ) -> list[Storyline]:
-        """Return all storylines for this user that have the given entity
-        as one of their anchors.
-
-        Used by the extension classifier to enumerate candidate
-        storylines when a new entry mentions an entity.
-        """
-        sql = (
-            "SELECT s.* FROM storylines s"
-            " JOIN storyline_entities se ON se.storyline_id = s.id"
-            " WHERE s.user_id = ? AND se.entity_id = ?"
-        )
-        params: list[object] = [user_id, entity_id]
-        if status is not None:
-            sql += " AND s.status = ?"
-            params.append(status)
-        sql += " ORDER BY s.id ASC"
-        rows = self._conn().execute(sql, params).fetchall()
-        return [_row_to_storyline(r) for r in rows]
-
     # ── chapters ─────────────────────────────────────────────────
 
     def list_chapters(self, storyline_id: int) -> list[StorylineChapter]:

@@ -14,7 +14,6 @@ from datetime import date, timedelta
 import pytest
 
 from journal.demo.julian import (
-    julian_from_ordinal,
     julian_to_ordinal,
     julian_weekday,
 )
@@ -75,20 +74,6 @@ def test_julian_weekdays_match_the_record() -> None:
 def test_invalid_julian_dates_raise(bad: tuple[int, int, int]) -> None:
     with pytest.raises(ValueError):
         julian_to_ordinal(*bad)
-
-
-def test_julian_round_trip_over_pepys_century() -> None:
-    start = julian_to_ordinal(1600, 1, 1)
-    end = julian_to_ordinal(1700, 12, 31)
-    previous: tuple[int, int, int] | None = None
-    for ordinal in range(start, end + 1):
-        ymd = julian_from_ordinal(ordinal)
-        assert julian_to_ordinal(*ymd) == ordinal
-        if previous is not None:
-            assert ymd > previous
-        previous = ymd
-    # 101 Julian years, 26 of them leap (1600, 1604, ..., 1700).
-    assert end - start + 1 == 101 * 365 + 26
 
 
 # ---- Pepys (D4) ---------------------------------------------------------------

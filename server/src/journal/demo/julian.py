@@ -4,7 +4,7 @@ Pepys dated his diary in the Julian (Old Style) calendar, ten days behind the
 Gregorian calendar in the 1660s. Python's :class:`datetime.date` is proleptic
 Gregorian, so a Julian date cannot be held in one directly. These helpers
 convert a Julian (year, month, day) to the ordinal that ``date.toordinal()``
-would give the same physical day, and back.
+would give the same physical day.
 
 The conversion goes through the Julian Day Number with the usual integer
 formulas for the Julian calendar (March-based months, so the leap day falls
@@ -47,19 +47,6 @@ def julian_to_ordinal(year: int, month: int, day: int) -> int:
     m = month + 12 * a - 3
     jdn = day + (153 * m + 2) // 5 + 365 * y + y // 4 - 32083
     return jdn - _JDN_OF_ORDINAL_ZERO
-
-
-def julian_from_ordinal(ordinal: int) -> tuple[int, int, int]:
-    """Inverse of :func:`julian_to_ordinal`: the Julian (year, month, day)."""
-    jdn = ordinal + _JDN_OF_ORDINAL_ZERO
-    c = jdn + 32082
-    d = (4 * c + 3) // 1461
-    e = c - (1461 * d) // 4
-    m = (5 * e + 2) // 153
-    day = e - (153 * m + 2) // 5 + 1
-    month = m + 3 - 12 * (m // 10)
-    year = d - 4800 + m // 10
-    return year, month, day
 
 
 def julian_weekday(year: int, month: int, day: int) -> int:

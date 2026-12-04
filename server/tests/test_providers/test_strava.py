@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 from stravalib.exc import AccessUnauthorized, AuthError, Fault
-from stravalib.model import DetailedActivity, SummaryActivity
+from stravalib.model import SummaryActivity
 
 from journal.providers.strava import (
     StravaActivitySummary,
@@ -41,7 +41,6 @@ class _FakeClient:
         self.refresh_token = kwargs.get("refresh_token")
         self.token_expires = kwargs.get("token_expires")
         self._activities_to_yield: list[Any] = []
-        self._detail_to_return: Any = None
         self._refresh_response: dict[str, Any] = {}
         self.last_get_activities_kwargs: dict[str, Any] = {}
         self.last_refresh_kwargs: dict[str, Any] = {}
@@ -50,9 +49,6 @@ class _FakeClient:
     def queue_activities(self, items: list[Any]) -> None:
         self._activities_to_yield = items
 
-    def queue_detail(self, item: Any) -> None:
-        self._detail_to_return = item
-
     def queue_refresh(self, response: dict[str, Any]) -> None:
         self._refresh_response = response
 
@@ -60,10 +56,6 @@ class _FakeClient:
     def get_activities(self, **kwargs: Any) -> Any:
         self.last_get_activities_kwargs = kwargs
         return iter(self._activities_to_yield)
-
-    def get_activity(self, activity_id: int) -> Any:
-        self._last_get_activity_id = activity_id
-        return self._detail_to_return
 
     def refresh_access_token(self, **kwargs: Any) -> dict[str, Any]:
         self.last_refresh_kwargs = kwargs
@@ -309,35 +301,6 @@ def test_sport_type_passes_through_verbatim(raw_sport_type: str) -> None:
     assert summary.sport_type == raw_sport_type
 
 
-# 5. get_activity_detail ----------------------------------------------
-
-
-def test_get_activity_detail_returns_summary_shape() -> None:
-    """DetailedActivity flows through the same mapper, including calories."""
-    detail = DetailedActivity.model_validate(
-        {
-            "id": 42,
-            "sport_type": "Run",
-            "type": "Run",
-            "start_date": "2026-04-21T07:15:00Z",
-            "start_date_local": "2026-04-21T09:15:00",
-            "elapsed_time": 1800,
-            "moving_time": 1750,
-            "distance": 5000.0,
-            "total_elevation_gain": 30.0,
-            "average_heartrate": 140.0,
-            "max_heartrate": 160,
-            "calories": 412.0,
-        },
-    )
-    provider, fake, _ = _make_provider()
-    fake.queue_detail(detail)
-
-    summary = provider.get_activity_detail("42")
-    assert summary.source_id == "42"
-    assert summary.calories_kcal == 412
-
-
 # 6. 401/403 → typed StravaAuthError ----------------------------------
 
 
@@ -359,14 +322,6 @@ def test_list_activities_translates_access_unauthorized_to_typed_error() -> None
             after=datetime(2026, 4, 1, tzinfo=UTC),
             before=datetime(2026, 5, 1, tzinfo=UTC),
         ))
-
-
-def test_get_activity_detail_translates_access_unauthorized_to_typed_error() -> None:
-    provider, fake, _ = _make_provider()
-    fake.get_activity = _raiser(AccessUnauthorized("401"))  # type: ignore[method-assign]
-
-    with pytest.raises(StravaAuthError):
-        provider.get_activity_detail("42")
 
 
 def test_refresh_translates_auth_error_to_typed_error() -> None:
@@ -420,14 +375,6 @@ def test_list_activities_translates_403_fault_to_typed_auth_error() -> None:
             after=datetime(2026, 4, 1, tzinfo=UTC),
             before=datetime(2026, 5, 1, tzinfo=UTC),
         ))
-
-
-def test_get_activity_detail_translates_403_fault_to_typed_auth_error() -> None:
-    provider, fake, _ = _make_provider()
-    fake.get_activity = _raiser(_fault(403, _APP_INACTIVE_MSG))  # type: ignore[method-assign]
-
-    with pytest.raises(StravaAuthError):
-        provider.get_activity_detail("42")
 
 
 def test_refresh_translates_403_fault_to_typed_auth_error() -> None:

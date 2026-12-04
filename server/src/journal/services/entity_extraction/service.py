@@ -807,10 +807,3 @@ class EntityExtractionService:
             None,
             f"skipped relationship — {name!r} not in extracted entities",
         )
-
-    # prod internal state.
-    def _debug(self) -> dict[str, Any]:
-        return {
-            "author_name": self._author_name,
-            "threshold": self._threshold,
-        }
