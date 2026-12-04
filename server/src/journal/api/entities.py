@@ -23,7 +23,7 @@ mental model rather than the entity-introspection one.
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from starlette.responses import JSONResponse
 
@@ -42,6 +42,7 @@ if TYPE_CHECKING:
     from mcp.server.fastmcp import FastMCP
     from starlette.requests import Request
 
+    from journal.api.contract import schemas as contract
     from journal.entitystore.store import EntityStore
     from journal.service_registry import ServicesDict
     from journal.services.jobs import JobRunner
@@ -152,7 +153,7 @@ def register_entities_routes(
             offset=offset,
             user_id=user_id,
         )
-        mention_payload: list[dict[str, Any]] = []
+        mention_payload: list[contract.EntityMention] = []
         for m in mentions:
             entry = query_svc.get_entry(m.entry_id, user_id=user_id)
             entry_date = entry.entry_date if entry else None
