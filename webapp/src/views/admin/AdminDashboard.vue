@@ -1,24 +1,9 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
 import { apiFetch, ApiRequestError } from '@/api/client'
+import type { AdminUserListResponse, AdminUserStats } from '@/types/auth'
 
-interface AdminUser {
-  id: number
-  email: string
-  display_name: string
-  is_admin: boolean
-  is_active: boolean
-  email_verified: boolean
-  entry_count: number
-  total_words: number
-  job_count: number
-  cost_estimate: number
-  cost_this_week: number
-  last_entry_at: string | null
-  created_at: string
-}
-
-const users = ref<AdminUser[]>([])
+const users = ref<AdminUserStats[]>([])
 const loading = ref(false)
 const error = ref<string | null>(null)
 const toggling = ref<number | null>(null)
@@ -31,7 +16,7 @@ async function loadUsers() {
   loading.value = true
   error.value = null
   try {
-    const response = await apiFetch<{ items: AdminUser[] }>('/api/admin/users')
+    const response = await apiFetch<AdminUserListResponse>('/api/admin/users')
     users.value = response.items
   } catch (e) {
     error.value =
@@ -41,16 +26,17 @@ async function loadUsers() {
   }
 }
 
-async function toggleUserActive(user: AdminUser) {
+async function toggleUserActive(user: AdminUserStats) {
   toggling.value = user.id
   error.value = null
   try {
+    // The PATCH body takes a boolean; the list row keeps SQLite's 0/1.
     const newState = !user.is_active
     await apiFetch(`/api/admin/users/${user.id}`, {
       method: 'PATCH',
       body: JSON.stringify({ is_active: newState }),
     })
-    user.is_active = newState
+    user.is_active = newState ? 1 : 0
   } catch (e) {
     error.value =
       e instanceof ApiRequestError ? e.message : 'Failed to update user'

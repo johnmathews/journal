@@ -4,10 +4,14 @@
 //
 // - Login, register, `GET`/`PATCH /api/auth/me` and the admin user update
 //   all answer `AuthUserResponse` (`{ user: AuthUser }`).
+// - `GET /api/admin/users` answers `AdminUserListResponse`. Its
+//   `AdminUserStats` flags are SQLite 0/1 integers, not booleans.
 // - `ApiKey` is never the secret: the full key appears once, in the
 //   `ApiKeyCreatedResponse` from `POST /api/auth/api-keys`. Revoked keys
 //   are listed with `revoked_at` set.
 export type {
+  AdminUserListResponse,
+  AdminUserStats,
   ApiKey,
   ApiKeyCreatedResponse,
   ApiKeyListResponse,

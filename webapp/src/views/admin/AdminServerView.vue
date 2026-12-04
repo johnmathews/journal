@@ -2,10 +2,8 @@
 import { ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { ApiRequestError } from '@/api/client'
-import {
-  reloadMoodDimensions,
-  type MoodDimensionsReloadSummary,
-} from '@/api/admin'
+import { reloadMoodDimensions } from '@/api/admin'
+import type { MoodDimensionsReloadSummary } from '@/types/settings'
 
 type Summary = MoodDimensionsReloadSummary
 

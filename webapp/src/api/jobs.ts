@@ -1,5 +1,5 @@
 import { apiFetch } from './client'
-import type { Job, JobSubmissionResponse } from '@/types/job'
+import type { Job, JobListResponse, JobSubmissionResponse } from '@/types/job'
 
 // Parameters for POST /api/mood/backfill. `stale-only` only recomputes
 // entries whose mood row is missing or out of date relative to the text;
@@ -41,13 +41,6 @@ export interface JobListParams {
   search?: string
   limit?: number
   offset?: number
-}
-
-export interface JobListResponse {
-  items: Job[]
-  total: number
-  limit: number
-  offset: number
 }
 
 export function listJobs(params: JobListParams = {}): Promise<JobListResponse> {

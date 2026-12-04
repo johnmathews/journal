@@ -24,15 +24,17 @@ vi.mock('@/api/admin', () => ({
 
 import { ApiRequestError } from '@/api/client'
 import { reloadMoodDimensions } from '@/api/admin'
+import type { MoodDimensionsReloadSummary } from '@/types/settings'
 
 const mockReloadMood = vi.mocked(reloadMoodDimensions)
 
 const moodSummary = {
-  reloaded: 'mood-dimensions' as const,
+  reloaded: 'mood-dimensions',
   dimension_count: 2,
   dimensions: ['joy_sadness', 'agency'],
   reloaded_at: '2026-05-01T17:42:02Z',
-}
+  version: '2',
+} satisfies MoodDimensionsReloadSummary
 
 const router = createRouter({
   history: createWebHistory(),
