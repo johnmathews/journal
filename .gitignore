@@ -19,5 +19,10 @@ credentials.json
 # Ad-hoc local screenshots
 /screenshots/
 
+# Playwright MCP output when a session runs it from the repo root. Captures
+# belong outside the repo (CLAUDE.md, "Verification artefacts"); this only
+# keeps a stray run out of git.
+.playwright-mcp/
+
 # OS noise
 .DS_Store
