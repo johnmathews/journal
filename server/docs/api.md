@@ -13,6 +13,8 @@ The examples below are illustrative. The authoritative shape of every 2xx respon
 `src/journal/api/contract/schemas.py`, exported to `contract/api.schema.json` and checked against real bodies in the API
 tests. Error bodies are `{"error": ..., "message"?: ...}` (`ErrorResponse`). See
 [`docs/api-contract.md`](../../docs/api-contract.md) at the repo root.
+`scripts/check_api_doc_examples.py` checks these examples against the contract
+(`uv run --with jsonschema python scripts/check_api_doc_examples.py`).
 
 ## Authentication
 

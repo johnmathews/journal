@@ -4,8 +4,12 @@ Two auth mechanisms, checked in order:
 1. Cookie ``session_id`` -- used by the webapp (httpOnly, Secure, SameSite=Lax)
 2. Header ``Authorization: Bearer <key>`` -- used by MCP and API clients
 
-The middleware is applied in ``mcp_server.main()`` and covers every route.
-Public paths (login, register, health) are exempt.
+``McpSessionOwnerMiddleware`` then ties each MCP session (``mcp-session-id``)
+to the user who opened it.
+
+``build_auth_middleware_stack`` installs the stack, from
+``mcp_server/runserver.py``, and it covers every route. Public paths (login,
+register, health) are exempt.
 """
 
 from __future__ import annotations
