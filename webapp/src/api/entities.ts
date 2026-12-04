@@ -8,6 +8,7 @@ import type {
   EntityMergeResponse,
   EntityRelationshipsResponse,
   EntityUpdateRequest,
+  EntityUpdateResponse,
   EntryEntitiesResponse,
   MergeCandidatesResponse,
   PairDecisionDeleteResponse,
@@ -77,13 +78,11 @@ export function fetchEntryEntities(
 // webapp tracks that job through the global jobs store / toast
 // pipeline. The field is omitted on PATCHes that don't change the
 // description.
-export type UpdateEntityResponse = Entity & { reembed_job_id?: string }
-
 export function updateEntity(
   id: number,
   patch: EntityUpdateRequest,
-): Promise<UpdateEntityResponse> {
-  return apiFetch<UpdateEntityResponse>(`/api/entities/${id}`, {
+): Promise<EntityUpdateResponse> {
+  return apiFetch<EntityUpdateResponse>(`/api/entities/${id}`, {
     method: 'PATCH',
     body: JSON.stringify(patch),
   })

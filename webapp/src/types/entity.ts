@@ -6,7 +6,6 @@
 import type { EntitySummary, EntityType, ErrorResponse } from './generated/api'
 
 export type {
-  AliasLookupResponse,
   Entity,
   EntityDeleteResponse,
   EntityListResponse,
@@ -23,7 +22,6 @@ export type {
   MergeCandidatesResponse,
   MergeCandidateStatus,
   MergeHistoryEntry,
-  MergeHistoryResponse,
   PairDecision,
   PairDecisionDeleteResponse,
   PairDecisionsResponse,

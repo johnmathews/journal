@@ -1,17 +1,5 @@
+import type { MoodDimensionsReloadSummary } from '@/types/settings'
 import { apiFetch } from './client'
-
-/**
- * Summary returned by `POST /api/admin/reload/mood-dimensions`.
- *
- * `dimensions` is the list of dimension names freshly loaded from the
- * TOML, in file order.
- */
-export interface MoodDimensionsReloadSummary {
-  reloaded: 'mood-dimensions'
-  dimension_count: number
-  dimensions: string[]
-  reloaded_at: string
-}
 
 /**
  * Trigger a reload of the mood-dimensions TOML and rebuild the

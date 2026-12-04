@@ -1,6 +1,7 @@
 // Settings and health types. The `/api/settings`, `/api/settings/runtime`,
-// `/api/settings/pricing`, `/api/health` and `/api/stats` response shapes
-// are generated from the server's API contract
+// `/api/settings/pricing`, `/api/health`, `/api/stats`,
+// `/api/users/me/preferences` and `/api/admin/reload/mood-dimensions`
+// response shapes are generated from the server's API contract
 // (server/src/journal/api/contract/schemas.py).
 //
 // - `HealthResponse` is the authenticated `GET /api/health` body. Its
@@ -20,7 +21,9 @@ export type {
   IngestionStats,
   IngestionStatsError,
   LatencyPercentiles,
+  MoodDimensionsReloadSummary,
   OcrSettings,
+  PreferencesResponse,
   PricingCategory,
   PricingEntry,
   PricingListResponse,

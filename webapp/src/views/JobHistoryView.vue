@@ -1,13 +1,8 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { RouterLink } from 'vue-router'
-import {
-  listJobs,
-  getJob,
-  type JobListParams,
-  type JobListResponse,
-} from '@/api/jobs'
-import type { Job, JobType, JobStatus } from '@/types/job'
+import { listJobs, getJob, type JobListParams } from '@/api/jobs'
+import type { Job, JobListResponse, JobType, JobStatus } from '@/types/job'
 import { fetchPreferences, updatePreferences } from '@/api/preferences'
 import {
   formatDurationSeconds,

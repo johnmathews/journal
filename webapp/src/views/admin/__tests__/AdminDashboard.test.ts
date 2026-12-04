@@ -3,6 +3,7 @@ import { mount, flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createRouter, createWebHistory } from 'vue-router'
 import AdminDashboard from '../AdminDashboard.vue'
+import type { AdminUserStats } from '@/types/auth'
 
 vi.mock('@/api/client', () => ({
   apiFetch: vi.fn(),
@@ -21,14 +22,17 @@ vi.mock('@/api/client', () => ({
 import { apiFetch, ApiRequestError } from '@/api/client'
 const mockApiFetch = vi.mocked(apiFetch)
 
-const fakeUsers = [
+// The server sends the three flags (and is_demo) as raw SQLite 0/1
+// integers in this list, not booleans (AdminUserStats in the contract).
+const fakeUsers = (): AdminUserStats[] => [
   {
     id: 1,
     email: 'alice@example.com',
     display_name: 'Alice',
-    is_admin: false,
-    is_active: true,
-    email_verified: true,
+    is_admin: 0,
+    is_active: 1,
+    email_verified: 1,
+    is_demo: 0,
     entry_count: 42,
     total_words: 12345,
     job_count: 5,
@@ -41,9 +45,10 @@ const fakeUsers = [
     id: 2,
     email: 'bob@example.com',
     display_name: 'Bob',
-    is_admin: false,
-    is_active: false,
-    email_verified: false,
+    is_admin: 0,
+    is_active: 0,
+    email_verified: 0,
+    is_demo: 0,
     entry_count: 0,
     total_words: 0,
     job_count: 0,
@@ -66,6 +71,10 @@ const router = createRouter({
   ],
 })
 
+function rowUsers(wrapper: ReturnType<typeof mountComponent>) {
+  return (wrapper.vm as unknown as { users: AdminUserStats[] }).users
+}
+
 function mountComponent() {
   return mount(AdminDashboard, {
     global: {
@@ -83,7 +92,7 @@ describe('AdminDashboard', () => {
   })
 
   it('loads and displays users in a table', async () => {
-    mockApiFetch.mockResolvedValue({ items: fakeUsers })
+    mockApiFetch.mockResolvedValue({ items: fakeUsers() })
 
     const wrapper = mountComponent()
     await flushPromises()
@@ -125,7 +134,7 @@ describe('AdminDashboard', () => {
   })
 
   it('displays active/inactive status badges', async () => {
-    mockApiFetch.mockResolvedValue({ items: fakeUsers })
+    mockApiFetch.mockResolvedValue({ items: fakeUsers() })
 
     const wrapper = mountComponent()
     await flushPromises()
@@ -142,7 +151,7 @@ describe('AdminDashboard', () => {
   })
 
   it('toggles user active status', async () => {
-    mockApiFetch.mockResolvedValueOnce({ items: fakeUsers })
+    mockApiFetch.mockResolvedValueOnce({ items: fakeUsers() })
 
     const wrapper = mountComponent()
     await flushPromises()
@@ -157,14 +166,20 @@ describe('AdminDashboard', () => {
     await enableBtn!.trigger('click')
     await flushPromises()
 
+    // The request body stays a boolean: the server rejects 0/1 there.
     expect(mockApiFetch).toHaveBeenCalledWith('/api/admin/users/2', {
       method: 'PATCH',
       body: JSON.stringify({ is_active: true }),
     })
+    // The local row keeps the list's 0/1 shape.
+    expect(rowUsers(wrapper)[1].is_active).toBe(1)
+    expect(
+      wrapper.findAll('button').filter((b) => b.text().includes('Disable')),
+    ).toHaveLength(2)
   })
 
   it('toggles active user to disabled', async () => {
-    mockApiFetch.mockResolvedValueOnce({ items: fakeUsers })
+    mockApiFetch.mockResolvedValueOnce({ items: fakeUsers() })
 
     const wrapper = mountComponent()
     await flushPromises()
@@ -183,10 +198,14 @@ describe('AdminDashboard', () => {
       method: 'PATCH',
       body: JSON.stringify({ is_active: false }),
     })
+    expect(rowUsers(wrapper)[0].is_active).toBe(0)
+    expect(
+      wrapper.findAll('button').filter((b) => b.text().includes('Enable')),
+    ).toHaveLength(2)
   })
 
   it('shows error when toggle fails', async () => {
-    mockApiFetch.mockResolvedValueOnce({ items: fakeUsers })
+    mockApiFetch.mockResolvedValueOnce({ items: fakeUsers() })
 
     const wrapper = mountComponent()
     await flushPromises()
@@ -205,7 +224,7 @@ describe('AdminDashboard', () => {
   })
 
   it('shows generic error for non-ApiRequestError on toggle', async () => {
-    mockApiFetch.mockResolvedValueOnce({ items: fakeUsers })
+    mockApiFetch.mockResolvedValueOnce({ items: fakeUsers() })
 
     const wrapper = mountComponent()
     await flushPromises()
@@ -222,7 +241,7 @@ describe('AdminDashboard', () => {
   })
 
   it('displays job counts', async () => {
-    mockApiFetch.mockResolvedValue({ items: fakeUsers })
+    mockApiFetch.mockResolvedValue({ items: fakeUsers() })
 
     const wrapper = mountComponent()
     await flushPromises()
@@ -232,7 +251,7 @@ describe('AdminDashboard', () => {
   })
 
   it('displays Never for null last_entry_at', async () => {
-    mockApiFetch.mockResolvedValue({ items: fakeUsers })
+    mockApiFetch.mockResolvedValue({ items: fakeUsers() })
 
     const wrapper = mountComponent()
     await flushPromises()
@@ -241,7 +260,7 @@ describe('AdminDashboard', () => {
   })
 
   it('displays entry counts', async () => {
-    mockApiFetch.mockResolvedValue({ items: fakeUsers })
+    mockApiFetch.mockResolvedValue({ items: fakeUsers() })
 
     const wrapper = mountComponent()
     await flushPromises()
@@ -251,7 +270,7 @@ describe('AdminDashboard', () => {
   })
 
   it('renders table headers', async () => {
-    mockApiFetch.mockResolvedValue({ items: fakeUsers })
+    mockApiFetch.mockResolvedValue({ items: fakeUsers() })
 
     const wrapper = mountComponent()
     await flushPromises()

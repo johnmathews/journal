@@ -292,10 +292,7 @@ export const useDashboardStore = defineStore('dashboard', () => {
     try {
       const response = await fetchMoodDimensions()
       moodDimensions.value = response.dimensions
-      moodDimensionsMeta.value = response.meta ?? {
-        version: '',
-        description: '',
-      }
+      moodDimensionsMeta.value = response.meta
       if (!moodDefaultsApplied && response.dimensions.length > 0) {
         const affectGroup = MOOD_GROUPS.find((g) => g.id === 'affect')
         const availableNames = new Set(response.dimensions.map((d) => d.name))

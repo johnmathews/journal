@@ -34,7 +34,15 @@ from PIL import Image
 if TYPE_CHECKING:
     from journal.api.contract import schemas as contract
     from journal.db.pricing import PricingEntry
-    from journal.models import Entity, EntityMention, EntityRelationshipDetail, Entry, Job
+    from journal.models import (
+        ChunkMatch,
+        Entity,
+        EntityMention,
+        EntityRelationshipDetail,
+        Entry,
+        Job,
+        SearchResult,
+    )
 
 
 def _now_iso() -> str:
@@ -271,7 +279,7 @@ def _entry_summary(
     }
 
 
-def _chunk_match_dict(cm: Any) -> dict[str, Any]:
+def _chunk_match_dict(cm: ChunkMatch) -> contract.SearchChunkMatch:
     return {
         "text": cm.text,
         "score": cm.score,
@@ -281,7 +289,7 @@ def _chunk_match_dict(cm: Any) -> dict[str, Any]:
     }
 
 
-def _search_result_dict(result: Any) -> dict[str, Any]:
+def _search_result_dict(result: SearchResult) -> contract.SearchResultItem:
     return {
         "entry_id": result.entry_id,
         "entry_date": result.entry_date,

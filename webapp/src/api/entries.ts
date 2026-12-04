@@ -1,9 +1,11 @@
 import type {
   EntryChunksResponse,
+  EntryDeleteResponse,
   EntryDetail,
   EntryListParams,
   EntryListResponse,
   EntryTokensResponse,
+  EntryUpdateResponse,
   Statistics,
 } from '@/types/entry'
 import type {
@@ -38,17 +40,11 @@ export function fetchEntry(id: number): Promise<EntryDetail> {
   return apiFetch<EntryDetail>(`/api/entries/${id}`)
 }
 
-export interface UpdateEntryTextResponse extends EntryDetail {
-  entity_extraction_job_id?: string
-  reprocess_job_id?: string
-  mood_job_id?: string
-}
-
 export function updateEntryText(
   id: number,
   finalText: string,
-): Promise<UpdateEntryTextResponse> {
-  return apiFetch<UpdateEntryTextResponse>(`/api/entries/${id}`, {
+): Promise<EntryUpdateResponse> {
+  return apiFetch<EntryUpdateResponse>(`/api/entries/${id}`, {
     method: 'PATCH',
     body: JSON.stringify({ final_text: finalText }),
   })
@@ -58,8 +54,8 @@ export function updateEntryBoundary(
   id: number,
   start: number | null,
   end: number | null,
-): Promise<UpdateEntryTextResponse> {
-  return apiFetch<UpdateEntryTextResponse>(`/api/entries/${id}`, {
+): Promise<EntryUpdateResponse> {
+  return apiFetch<EntryUpdateResponse>(`/api/entries/${id}`, {
     method: 'PATCH',
     body: JSON.stringify({ content_start_char: start, content_end_char: end }),
   })
@@ -68,17 +64,15 @@ export function updateEntryBoundary(
 export function updateEntryDate(
   id: number,
   entryDate: string,
-): Promise<EntryDetail> {
-  return apiFetch<EntryDetail>(`/api/entries/${id}`, {
+): Promise<EntryUpdateResponse> {
+  return apiFetch<EntryUpdateResponse>(`/api/entries/${id}`, {
     method: 'PATCH',
     body: JSON.stringify({ entry_date: entryDate }),
   })
 }
 
-export function deleteEntry(
-  id: number,
-): Promise<{ deleted: boolean; id: number }> {
-  return apiFetch<{ deleted: boolean; id: number }>(`/api/entries/${id}`, {
+export function deleteEntry(id: number): Promise<EntryDeleteResponse> {
+  return apiFetch<EntryDeleteResponse>(`/api/entries/${id}`, {
     method: 'DELETE',
   })
 }

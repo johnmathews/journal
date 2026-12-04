@@ -6,6 +6,7 @@ import type {
   RenameChapterRequest,
   SetStorylineAnchorsRequest,
   SetStorylineAnchorsResponse,
+  StorylineDeleteResponse,
   StorylineDetail,
   StorylineJobResponse,
   StorylineListParams,
@@ -67,8 +68,8 @@ export function updateStoryline(
   })
 }
 
-export function deleteStoryline(id: number): Promise<{ deleted: boolean }> {
-  return apiFetch<{ deleted: boolean }>(`/api/storylines/${id}`, {
+export function deleteStoryline(id: number): Promise<StorylineDeleteResponse> {
+  return apiFetch<StorylineDeleteResponse>(`/api/storylines/${id}`, {
     method: 'DELETE',
   })
 }
