@@ -37,13 +37,6 @@ vi.mock('@/api/dashboard', () => ({
 }))
 
 vi.mock('@/api/insights', () => ({
-  fetchMoodDimensions: vi.fn().mockResolvedValue({ dimensions: [] }),
-  fetchMoodTrends: vi.fn().mockResolvedValue({
-    from: null,
-    to: null,
-    bin: 'week',
-    bins: [],
-  }),
   fetchMoodDrilldown: vi
     .fn()
     .mockResolvedValue({ dimension: '', from: '', to: '', entries: [] }),
