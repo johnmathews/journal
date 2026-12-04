@@ -85,7 +85,8 @@ login never reveals which emails exist.
 
 The webapp's nginx rate-limits every visitor: credential POSTs, search, and the whole API, each with its own budget, and
 answers 429 over it ([`webapp/docs/deployment.md`](../../webapp/docs/deployment.md)). Behind it the server limits the
-anonymous auth POSTs per client (10 per 5 minutes per path). The client is the visitor's `CF-Connecting-IP`, which nginx
+anonymous auth POSTs (login, demo sign-in, register, forgot and reset password) per client (10 per 5 minutes per
+path). The client is the visitor's `CF-Connecting-IP`, which nginx
 trusts only from the cloudflared host; the server trusts nginx's `X-Real-IP` only from `TRUSTED_PROXY_CIDRS`, in
 production the small network nginx shares with the server. A new password must avoid the bundled common-password list and the user's
 email and name. Details: [auth.md](auth.md).

@@ -173,7 +173,7 @@ async function openDemo(corpus: string) {
             data-testid="try-demo"
             class="btn w-full bg-panel border-line text-ink-secondary hover:text-ink"
             :aria-expanded="demoOpen ? 'true' : 'false'"
-            aria-controls="demo-choices"
+            :aria-controls="demoOpen ? 'demo-choices' : undefined"
             @click="demoOpen = !demoOpen"
           >
             Try the demo

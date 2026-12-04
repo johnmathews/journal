@@ -132,6 +132,21 @@ def register_core_routes(
         auth_service: AuthService = services["auth_service"]
         user_repo: SQLiteUserRepository = services["user_repo"]
 
+        # Login CSRF: this route needs no credentials, so a cross-site
+        # <form enctype="text/plain"> could otherwise post a body that parses
+        # as JSON and swap the visitor's session for a demo one. A plain form
+        # cannot send application/json, and a cross-site fetch that does
+        # needs a CORS preflight first.
+        content_type = request.headers.get("content-type", "")
+        if content_type.split(";")[0].strip().lower() != "application/json":
+            return JSONResponse(
+                {
+                    "error": "unsupported_media_type",
+                    "message": "Send the body as application/json",
+                },
+                status_code=415,
+            )
+
         try:
             body = await request.json()
         except (json.JSONDecodeError, ValueError):

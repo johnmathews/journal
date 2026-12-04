@@ -304,7 +304,7 @@ The nightly maintenance of the shared demo accounts (restore, publish the due di
 
 The following env vars seed the initial value at startup, but are overlaid at runtime by rows in the `runtime_settings`
 table (admins toggle them from the webapp's Settings / Admin pages without a server restart): `OCR_PROVIDER`,
-`OCR_DUAL_PASS`, `PREPROCESS_IMAGES`, `JOURNAL_ENABLE_MOOD_SCORING`, `REGISTRATION_ENABLED`, `TRANSCRIPT_FORMATTING`,
+`OCR_DUAL_PASS`, `PREPROCESS_IMAGES`, `JOURNAL_ENABLE_MOOD_SCORING`, `REGISTRATION_ENABLED`, `DEMO_SIGN_IN_ENABLED`, `TRANSCRIPT_FORMATTING`,
 `DATE_HEADING_DETECTION`, `TRANSCRIPTION_CONTEXT_ENABLED`. The current effective value is exposed at
 `GET /api/settings/runtime` (admin) and in the `runtime` list of `GET /api/settings` (admins; empty for other users).
 `GET /api/settings` also carries the relevant feature flags (`features.mood_scoring`) for every user.

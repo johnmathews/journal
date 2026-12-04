@@ -256,6 +256,8 @@ describe('LoginView', () => {
 
       expect(button.text()).toBe('Try the demo')
       expect(button.attributes('aria-expanded')).toBe('false')
+      // aria-controls never names an element that isn't there.
+      expect(button.attributes('aria-controls')).toBeUndefined()
       expect(wrapper.find('[data-testid="demo-choices"]').exists()).toBe(false)
 
       await button.trigger('click')

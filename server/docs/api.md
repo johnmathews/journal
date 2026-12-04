@@ -1765,7 +1765,9 @@ A `session_id` already on the request is revoked first.
 
 **Response (200):** the same `{ "user": { ... } }` body as login, with `is_demo: true`.
 
-**Errors:** `400 invalid_body` (no JSON object, or no string `corpus`); `404 demo_unavailable` ("That demo isn't
+**Errors:** `415 unsupported_media_type` unless the `Content-Type` is `application/json` (a plain HTML form cannot
+send it, which closes login CSRF on a route that needs no credentials); `400 invalid_body` (no JSON object, or no
+string `corpus`); `404 demo_unavailable` ("That demo isn't
 available.") when no usable demo account holds that diary or `demo_sign_in_enabled` is off; `429` from the per-IP
 limiter.
 

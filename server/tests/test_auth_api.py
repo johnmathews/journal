@@ -1931,6 +1931,33 @@ class TestDemoSignIn:
         assert resp.status_code == 400
         assert resp.json()["error"] == "invalid_body"
 
+    @pytest.mark.parametrize(
+        "content_type",
+        ["text/plain", "application/x-www-form-urlencoded", "multipart/form-data", None],
+    )
+    def test_demo_sign_in_refuses_a_body_a_plain_form_could_send(
+        self, client: TestClient, demo_users: dict[str, Any], content_type: str | None
+    ) -> None:
+        # Login CSRF: a cross-site <form enctype="text/plain"> can post a body that
+        # parses as JSON. Only application/json, which a form cannot send, is read.
+        headers = {"content-type": content_type} if content_type else {}
+        resp = client.post(
+            "/api/auth/demo", content=b'{"corpus":"pepys","x":"="}', headers=headers
+        )
+        assert resp.status_code == 415
+        assert resp.json()["error"] == "unsupported_media_type"
+        assert "session_id" not in resp.cookies
+
+    def test_demo_sign_in_accepts_json_with_a_charset(
+        self, client: TestClient, demo_users: dict[str, Any]
+    ) -> None:
+        resp = client.post(
+            "/api/auth/demo",
+            content=b'{"corpus":"pepys"}',
+            headers={"content-type": "application/json; charset=utf-8"},
+        )
+        assert resp.status_code == 200
+
     def test_demo_sign_in_is_public_and_rate_limited(self) -> None:
         from journal.auth import PUBLIC_PATHS
         from journal.ratelimit import RATE_LIMITED_AUTH_PATHS

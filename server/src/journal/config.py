@@ -584,9 +584,6 @@ class Config:
         default_factory=lambda: os.environ.get("MIN_ENTRY_DATE", "2026-01-01")
     )
 
-    # Demo accounts' nightly maintenance (services/demo/maintenance.py, W16).
-    # Off by default: a server with no demo accounts never starts the
-    # thread. See ../docs/demo-accounts.md at the repo root.
     # "Try the demo" on the sign-in page: POST /api/auth/demo opens a demo
     # account without its password, and /api/auth/config lists them. On by
     # default; a server with no demo accounts lists none and shows nothing.
@@ -595,6 +592,9 @@ class Config:
         default_factory=lambda: os.environ.get("DEMO_SIGN_IN_ENABLED", "true").lower()
         in ("1", "true", "yes", "on")
     )
+    # Demo accounts' nightly maintenance (services/demo/maintenance.py, W16).
+    # Off by default: a server with no demo accounts never starts the
+    # thread. See ../docs/demo-accounts.md at the repo root.
     demo_feed_enabled: bool = field(
         default_factory=lambda: os.environ.get("DEMO_FEED_ENABLED", "false").lower()
         in ("1", "true", "yes", "on")

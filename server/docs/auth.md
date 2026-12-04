@@ -146,7 +146,9 @@ Set the flag with `PATCH /api/admin/users/{id}` (`{"is_demo": true}`) or
 `GET /api/auth/config` lists the diaries it offers (`demo_accounts`). A demo account qualifies when it is active,
 verified, `is_demo` and has a known `demo_corpus`; when two share a diary the lowest id wins
 (`src/journal/services/demo/sign_in.py`). The route is in `PUBLIC_PATHS` and `RATE_LIMITED_AUTH_PATHS`, and nginx's
-`auth` zone limits it with the other auth POSTs. It sets no `login_device` cookie and revokes a session cookie already
+`auth` zone limits it with the other auth POSTs. It reads only an `application/json` body (415 otherwise), so a
+cross-site HTML form cannot sign a visitor in to a demo account (login CSRF), and the Lax session cookie means a
+cross-site POST carries no session to revoke. It sets no `login_device` cookie and revokes a session cookie already
 on the request. The `demo_sign_in_enabled` runtime setting (Admin → Runtime, seeded from `DEMO_SIGN_IN_ENABLED`,
 default on) turns both off. The password still exists for operators; nothing about it reaches the browser.
 
