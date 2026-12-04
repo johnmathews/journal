@@ -115,6 +115,7 @@ List entries with pagination and optional date filtering.
    "chunk_count": 5,
    "uncertain_span_count": 1,
    "doubts_verified": false,
+   "date_confirmed": true,
    "created_at": "2026-04-09T10:30:00",
    "language": "en",
    "updated_at": "2026-04-09T11:00:00",
@@ -147,6 +148,7 @@ Get a single entry with full text.
  "created_at": "2026-04-09T10:30:00",
  "updated_at": "2026-04-09T11:00:00",
  "doubts_verified": false,
+ "date_confirmed": true,
  "uncertain_spans": [
   { "char_start": 6, "char_end": 12 },
   { "char_start": 18, "char_end": 24 }
@@ -386,12 +388,6 @@ of the token (e.g. `" world"` above), which matches how the embedding model sees
 Operational liveness endpoint. **Unauthenticated**: it returns only `status` and `checks` (`health.py` builds it with
 `include_stats=False`), so it exposes no counts, no query statistics and nothing about any user's journal.
 
-The example below is the body of the **authenticated** `GET /api/health`, which adds the `ingestion` and `queries`
-blocks. Those blocks are scoped as described under `GET /api/health`: ingestion stats cover only the signed-in user
-(admins see every user's, for the server-wide admin overview), and `row_counts` and `queries` are filled in for admins
-only. `queries.by_type` carries counts by type, never query
-strings.
-
 **Response (200):**
 
 ```json
@@ -402,38 +398,12 @@ strings.
   { "name": "chromadb", "status": "ok", "detail": "collection count = 0", "error": null },
   { "name": "anthropic", "status": "ok", "detail": "anthropic API key is configured (51 chars)", "error": null },
   { "name": "openai", "status": "degraded", "detail": "openai API key is not configured", "error": null }
- ],
- "ingestion": {
-  "total_entries": 42,
-  "entries_last_7d": 3,
-  "entries_last_30d": 12,
-  "by_source_type": { "photo": 30, "voice": 12 },
-  "avg_words_per_entry": 187.5,
-  "avg_chunks_per_entry": 2.3,
-  "last_ingestion_at": "2026-04-11T08:12:33Z",
-  "total_chunks": 98,
-  "row_counts": {
-   "entries": 42,
-   "entry_pages": 53,
-   "entry_chunks": 98,
-   "mood_scores": 0,
-   "source_files": 45,
-   "entities": 0,
-   "entity_aliases": 0,
-   "entity_mentions": 0,
-   "entity_relationships": 0
-  }
- },
- "queries": {
-  "total_queries": 17,
-  "uptime_seconds": 3821.42,
-  "started_at": "2026-04-11T07:30:00+00:00",
-  "by_type": {
-   "hybrid_search": { "count": 17, "latency": { "p50_ms": 184.2, "p95_ms": 412.7, "p99_ms": 588.3 } }
-  }
- }
+ ]
 }
 ```
+
+The authenticated [`GET /api/health`](#get-apihealth) returns the same `status` and `checks` plus `ingestion`,
+`queries` and `fitness` blocks.
 
 **Status semantics:**
 
@@ -937,7 +907,11 @@ after the store query, so `total` reflects the unfiltered count for the given `e
    "entity_type": "person",
    "aliases": ["Atlas G."],
    "mention_count": 23,
-   "first_seen": "2026-01-04"
+   "first_seen": "2026-01-04",
+   "last_seen": "2026-03-22",
+   "is_quarantined": false,
+   "quarantine_reason": "",
+   "quarantined_at": ""
   }
  ],
  "total": 42,
@@ -961,9 +935,14 @@ Return the full detail record for a single entity.
  "description": "Long-time friend, lives in Vienna.",
  "first_seen": "2026-01-04",
  "created_at": "2026-01-04T10:22:13+00:00",
- "updated_at": "2026-03-18T14:01:55+00:00"
+ "updated_at": "2026-03-18T14:01:55+00:00",
+ "is_quarantined": false,
+ "quarantine_reason": "",
+ "quarantined_at": ""
 }
 ```
+
+`quarantine_reason` and `quarantined_at` are empty strings unless the entity is quarantined.
 
 **Response (404):**
 
@@ -1074,7 +1053,11 @@ The `quotes` array contains the deduplicated text spans that Claude extracted fr
    "aliases": ["Atlas G."],
    "mention_count": 2,
    "quotes": ["Atlas", "Atlas G."],
-   "first_seen": "2026-01-04"
+   "first_seen": "2026-01-04",
+   "last_seen": "2026-03-22",
+   "is_quarantined": false,
+   "quarantine_reason": "",
+   "quarantined_at": ""
   }
  ],
  "total": 1
@@ -1511,6 +1494,7 @@ keys — so clients can rely on a fixed schema.
  "progress_total": 48,
  "result": null,
  "error_message": null,
+ "status_detail": null,
  "created_at": "2026-04-12T09:14:33+00:00",
  "started_at": "2026-04-12T09:14:33+00:00",
  "finished_at": null,
@@ -1520,7 +1504,9 @@ keys — so clients can rely on a fixed schema.
 }
 ```
 
-- `type` is `entity_extraction` or `mood_backfill`.
+- `type` is the job type, for example `entity_extraction`, `mood_backfill` or `save_entry_pipeline`.
+- `status_detail` (nullable string) is a short note on what the job is doing now, such as a retry wait. It is `null`
+  when there is nothing to say.
 - `status` transitions `queued` → `running` → `succeeded` | `failed`.
 - `result` is populated on success (shape depends on `type` — see [jobs.md](jobs.md)).
 - `error_message` is populated when `status = failed`, including the sentinel `"server restarted before job completed"`
@@ -1996,12 +1982,17 @@ List all users with stats (entry counts, last activity, etc.). The exact stat fi
    "id": 1,
    "email": "alice@example.com",
    "display_name": "Alice",
-   "is_admin": false,
-   "is_active": true,
-   "email_verified": true,
+   "is_admin": 0,
+   "is_active": 1,
+   "email_verified": 1,
    "is_demo": 0,
+   "created_at": "2026-01-03T09:12:00+00:00",
    "entry_count": 42,
-   "last_entry_at": "2026-04-12"
+   "last_entry_at": "2026-04-12",
+   "total_words": 18250,
+   "job_count": 57,
+   "cost_estimate": 1.84,
+   "cost_this_week": 0.12
   }
  ]
 }
@@ -2142,7 +2133,17 @@ owner. A non-admin gets `"runtime": []` and no `journal_author_name` key; every 
 **Response (200):**
 
 ```json
-{ "settings": [ { "key": "registration_enabled", "value": true, "type": "bool", "description": "..." } ] }
+{
+ "settings": [
+  {
+   "key": "registration_enabled",
+   "label": "Registration enabled",
+   "value": true,
+   "type": "bool",
+   "description": "..."
+  }
+ ]
+}
 ```
 
 ---
@@ -2172,7 +2173,18 @@ Return the model-pricing table used for cost reporting (token-cost-per-million p
 **Response (200):**
 
 ```json
-{ "pricing": [ { "model_name": "claude-haiku-4-5", "input_per_mtok": 1.0, "output_per_mtok": 5.0, "cached_input_per_mtok": 0.1, "updated_at": "..." } ] }
+{
+ "pricing": [
+  {
+   "model": "claude-haiku-4-5",
+   "category": "llm",
+   "input_cost_per_mtok": 1.0,
+   "output_cost_per_mtok": 5.0,
+   "cost_per_minute": null,
+   "last_verified": "2026-04-01"
+  }
+ ]
+}
 ```
 
 ---
@@ -2239,18 +2251,52 @@ values are any JSON-serialisable scalars/objects.
 
 ### GET /api/health
 
-Authenticated mirror of `/health` plus a per-user `fitness` block surfacing the
-configured sources' auth status and freshness. Provided because the webapp's
-nginx only proxies `/api/*` through to the server, so the unauthenticated
-`/health` path is unreachable from the browser. The unauthenticated `/health`
-does **not** include the `fitness` block — the per-user filter only applies on
-this route.
+Authenticated mirror of `/health` (same `status` and `checks`, see above) plus the `ingestion` and `queries` blocks and
+a per-user `fitness` block surfacing the configured sources' auth status and freshness. Provided because the webapp's
+nginx only proxies `/api/*` through to the server, so the unauthenticated `/health` path is unreachable from the browser.
+The unauthenticated `/health` does **not** include the `ingestion`, `queries` or `fitness` blocks. The per-user filters
+only apply on this route.
 
-The `fitness` block, when populated, has one entry per source the user has
-configured:
+**Response (200):**
 
 ```json
 {
+ "status": "ok",
+ "checks": [
+  { "name": "sqlite", "status": "ok", "detail": "SELECT 1 succeeded", "error": null },
+  { "name": "chromadb", "status": "ok", "detail": "collection count = 0", "error": null },
+  { "name": "anthropic", "status": "ok", "detail": "anthropic API key is configured (51 chars)", "error": null },
+  { "name": "openai", "status": "degraded", "detail": "openai API key is not configured", "error": null }
+ ],
+ "ingestion": {
+  "total_entries": 42,
+  "entries_last_7d": 3,
+  "entries_last_30d": 12,
+  "by_source_type": { "photo": 30, "voice": 12 },
+  "avg_words_per_entry": 187.5,
+  "avg_chunks_per_entry": 2.3,
+  "last_ingestion_at": "2026-04-11T08:12:33Z",
+  "total_chunks": 98,
+  "row_counts": {
+   "entries": 42,
+   "entry_pages": 53,
+   "entry_chunks": 98,
+   "mood_scores": 0,
+   "source_files": 45,
+   "entities": 0,
+   "entity_aliases": 0,
+   "entity_mentions": 0,
+   "entity_relationships": 0
+  }
+ },
+ "queries": {
+  "total_queries": 17,
+  "uptime_seconds": 3821.42,
+  "started_at": "2026-04-11T07:30:00+00:00",
+  "by_type": {
+   "hybrid_search": { "count": 17, "latency": { "p50_ms": 184.2, "p95_ms": 412.7, "p99_ms": 588.3 } }
+  }
+ },
  "fitness": {
   "strava": {
    "auth_status": "ok",
@@ -2265,6 +2311,8 @@ configured:
  }
 }
 ```
+
+The `fitness` block, when populated, has one entry per source the user has configured (`strava` and `garmin` above).
 
 A source is omitted when the user has no `fitness_auth_state` row and no
 `fitness_sync_runs` rows for it (i.e. never connected).
@@ -2338,8 +2386,8 @@ Top-N entity mention counts over time, bucketed by `bin`. Used to show which top
  "entity_type": "person",
  "entities": ["Atlas", "Lizzie", "Robyn"],
  "bins": [
-  { "period": "2026-01-01", "entity_name": "Atlas", "mention_count": 4 },
-  { "period": "2026-02-01", "entity_name": "Atlas", "mention_count": 7 }
+  { "period": "2026-01-01", "entity": "Atlas", "mention_count": 4 },
+  { "period": "2026-02-01", "entity": "Atlas", "mention_count": 7 }
  ]
 }
 ```
@@ -2376,8 +2424,8 @@ that correlate with feeling X".
  "entity_type": null,
  "overall_avg": 0.21,
  "items": [
-  { "canonical_name": "Atlas", "entity_type": "person", "avg_score": 0.62, "entry_count": 11 },
-  { "canonical_name": "rain", "entity_type": "topic", "avg_score": -0.34, "entry_count": 6 }
+  { "entity": "Atlas", "entity_type": "person", "avg_score": 0.62, "entry_count": 11 },
+  { "entity": "rain", "entity_type": "topic", "avg_score": -0.34, "entry_count": 6 }
  ]
 }
 ```
@@ -2406,10 +2454,10 @@ Histogram of entry word counts plus summary statistics. Used to characterise typ
  "to": "2026-04-20",
  "bucket_size": 100,
  "buckets": [
-  { "bucket_start": 0, "bucket_end": 100, "entry_count": 4 },
-  { "bucket_start": 100, "bucket_end": 200, "entry_count": 9 }
+  { "range_start": 0, "range_end": 100, "count": 4 },
+  { "range_start": 100, "range_end": 200, "count": 9 }
  ],
- "stats": { "min": 12, "max": 1840, "mean": 412.7, "median": 380, "p90": 940, "total_entries": 42 }
+ "stats": { "min": 12, "max": 1840, "avg": 412.7, "median": 380, "total_entries": 42 }
 }
 ```
 
@@ -2440,7 +2488,7 @@ List the authenticated user's stored pair-rejection decisions.
    "id": 4,
    "entity_a": { "id": 5, "canonical_name": "Liz", "entity_type": "person", "...": "..." },
    "entity_b": { "id": 12, "canonical_name": "Lizzie", "entity_type": "person", "...": "..." },
-   "decision": "not_duplicate",
+   "decision": "rejected",
    "decided_at": "2026-04-12T10:30:00+00:00"
   }
  ],
@@ -2604,6 +2652,10 @@ runs. Mirrors `journal fitness-status` (which does not print the
     "status": "success",
     "rows_fetched": 12,
     "rows_normalized": 12,
+    "workouts_fetched": 12,
+    "workouts_normalized": 12,
+    "wellness_fetched": 0,
+    "wellness_normalized": 0,
     "error_class": null,
     "error_message": null
    }

@@ -126,6 +126,12 @@ E       AssertionError: Routes with no response contract: ['api_example']. Add a
   `server/tests/test_auth_api.py` does.
 - **Values that type-check but are wrong.** The check validates types and keys only. `/api/auth/me` once returned empty
   strings for `created_at` and `updated_at`, which matched `str`. Only a test that asserts values catches this.
+- **The response examples in `server/docs/api.md`.** The gates above don't read the docs, so an example can drift from
+  the schema. `server/scripts/check_api_doc_examples.py` validates every 2xx `json` example against its route's schema
+  in `contract/api.schema.json`. Run it from `server/` with
+  `uv run --with jsonschema python scripts/check_api_doc_examples.py [--verbose]`; it exits 1 on any failure. It is not
+  a CI gate yet, so run it after editing `api.md` or a response `TypedDict`. It skips request bodies, MCP tool examples
+  and fields elided as `"...": "..."`, and lists non-2xx examples against `ErrorResponse` for information only.
 - **Non-2xx bodies.** Error bodies are not validated at runtime. `ErrorResponse` is exported for the webapp's use only.
 - **The browser.** The webapp doesn't validate responses at runtime. `apiFetch<T>` trusts the server, so a deployed
   server that drifts from the committed contract goes unnoticed until something renders wrong.
