@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import contextvars
 import logging
+from collections import OrderedDict
 from typing import TYPE_CHECKING
 
 from starlette.authentication import (
@@ -37,7 +38,7 @@ from journal.services.demo.gate import (
 if TYPE_CHECKING:
     from starlette.requests import HTTPConnection, Request
     from starlette.responses import Response
-    from starlette.types import ASGIApp, Receive, Scope, Send
+    from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
     from journal.services.auth import AuthService
     from journal.services.demo.gate import DemoRefreshGate
@@ -335,6 +336,140 @@ class RequireAuthMiddleware:
                 gate.leave(gated_user)
 
 
+MCP_SESSION_HEADER = "mcp-session-id"
+
+# Same body and status the MCP SDK sends for an unknown session, so a
+# rejected request is indistinguishable from one for a session that never
+# existed. INVALID_REQUEST is JSON-RPC's -32600.
+_MCP_SESSION_NOT_FOUND = {
+    "jsonrpc": "2.0",
+    "id": "server-error",
+    "error": {"code": -32600, "message": "Session not found"},
+}
+
+
+class McpSessionOwnerMiddleware:
+    """Pure-ASGI middleware that ties each MCP session to the user who opened it.
+
+    An MCP session (the ``mcp-session-id`` header) spans many HTTP requests.
+    The SDK only binds a session to its creator when the request carries the
+    SDK's own OAuth user type, which this server's auth does not use. Without
+    this layer, a request authenticated as one user but carrying another
+    user's session ID runs its tool calls inside that other user's session.
+
+    Applied inside :class:`RequireAuthMiddleware`, so every request that
+    reaches it is authenticated and ``scope["user"]`` has a ``user_id``.
+
+    - A request to the MCP path **without** a session ID may open a session:
+      the session ID the response carries is recorded against the user.
+    - A request **with** a session ID passes only if that session was opened
+      by the same user. Otherwise it gets the SDK's own 404 "Session not
+      found", whether the session belongs to someone else or to nobody.
+    - A successful ``DELETE`` forgets the session.
+
+    The table is bounded (*max_sessions*, oldest dropped first). A client
+    whose session was dropped gets a 404 and opens a new session, which the
+    MCP spec requires clients to do. The table is per process, as the SDK's
+    own session table is.
+    """
+
+    def __init__(
+        self,
+        app: ASGIApp,
+        *,
+        mcp_path: str = "/mcp",
+        max_sessions: int = 10_000,
+    ) -> None:
+        self.app = app
+        self._mcp_path = mcp_path.rstrip("/")
+        self._max_sessions = max_sessions
+        self._owners: OrderedDict[str, int] = OrderedDict()
+
+    def owner_of(self, session_id: str) -> int | None:
+        """The user ID that opened *session_id*, or ``None`` if unknown."""
+        return self._owners.get(session_id)
+
+    async def __call__(
+        self, scope: Scope, receive: Receive, send: Send
+    ) -> None:
+        if (
+            scope["type"] != "http"
+            or scope["path"].rstrip("/") != self._mcp_path
+            or scope.get("method") == "OPTIONS"
+        ):
+            await self.app(scope, receive, send)
+            return
+
+        user_id: int | None = getattr(scope.get("user"), "user_id", None)
+        session_id = _header(scope, MCP_SESSION_HEADER)
+
+        if session_id is None:
+            await self._open(scope, receive, send, user_id)
+            return
+
+        if user_id is None or self._owners.get(session_id) != user_id:
+            log.warning(
+                "Rejected an MCP request for a session its user did not open"
+            )
+            response = JSONResponse(_MCP_SESSION_NOT_FOUND, status_code=404)
+            await response(scope, receive, send)
+            return
+
+        self._owners.move_to_end(session_id)
+        status = await _send_and_capture(self.app, scope, receive, send)
+        if scope.get("method") == "DELETE" and status is not None and status < 300:
+            self._owners.pop(session_id, None)
+
+    async def _open(
+        self, scope: Scope, receive: Receive, send: Send, user_id: int | None
+    ) -> None:
+        async def record_session(message: Message) -> None:
+            if message["type"] == "http.response.start" and user_id is not None:
+                new_id = _response_header(message, MCP_SESSION_HEADER)
+                if new_id is not None:
+                    self._owners[new_id] = user_id
+                    self._owners.move_to_end(new_id)
+                    while len(self._owners) > self._max_sessions:
+                        self._owners.popitem(last=False)
+            await send(message)
+
+        await self.app(scope, receive, record_session)
+
+
+def _header(scope: Scope, name: str) -> str | None:
+    """The first value of request header *name* (lower case), or ``None``."""
+    wanted = name.encode("latin-1")
+    for key, value in scope.get("headers", []):
+        if key.lower() == wanted:
+            return value.decode("latin-1")
+    return None
+
+
+def _response_header(message: Message, name: str) -> str | None:
+    """The first value of header *name* in an ``http.response.start``."""
+    wanted = name.encode("latin-1")
+    for key, value in message.get("headers", []):
+        if key.lower() == wanted:
+            return value.decode("latin-1")
+    return None
+
+
+async def _send_and_capture(
+    app: ASGIApp, scope: Scope, receive: Receive, send: Send
+) -> int | None:
+    """Run *app* and return the HTTP status it answered with."""
+    status: int | None = None
+
+    async def watch(message: Message) -> None:
+        nonlocal status
+        if message["type"] == "http.response.start":
+            status = message["status"]
+        await send(message)
+
+    await app(scope, receive, watch)
+    return status
+
+
 # ---------------------------------------------------------------------------
 # Helper functions
 # ---------------------------------------------------------------------------
@@ -418,12 +553,14 @@ def build_auth_middleware_stack(
     Layer order (outer to inner)::
 
         [AuthRateLimitMiddleware ->] AuthenticationMiddleware
-            -> RequireAuthMiddleware -> route
+            -> RequireAuthMiddleware -> McpSessionOwnerMiddleware -> route
 
     ``AuthenticationMiddleware`` populates ``scope["user"]`` (either an
     :class:`AuthenticatedUser` or Starlette's ``UnauthenticatedUser``).
     ``RequireAuthMiddleware`` then reads ``scope["user"]`` and enforces
-    access rules before the request reaches the route handler.
+    access rules before the request reaches the route handler, and
+    ``McpSessionOwnerMiddleware`` keeps each MCP session to the user who
+    opened it.
 
     When *rate_limiter* is provided, :class:`AuthRateLimitMiddleware`
     wraps the whole stack so over-limit POSTs to the anonymous auth
@@ -434,7 +571,7 @@ def build_auth_middleware_stack(
     default, Docker's address range).
     """
     require_auth = RequireAuthMiddleware(
-        app,
+        McpSessionOwnerMiddleware(app),
         exempt_paths=exempt_paths,
         verification_exempt_paths=verification_exempt_paths,
         refresh_gate=refresh_gate,
