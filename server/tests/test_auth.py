@@ -692,6 +692,7 @@ class TestPathSets:
         expected = {
             "/health",
             "/api/auth/login",
+            "/api/auth/demo",
             "/api/auth/register",
             "/api/auth/config",
             "/api/auth/forgot-password",

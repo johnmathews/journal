@@ -366,12 +366,19 @@
       "additionalProperties": false,
       "description": "Body of `GET /api/auth/config` (no auth required).",
       "properties": {
+        "demo_accounts": {
+          "items": {
+            "$ref": "#/$defs/DemoAccountOption"
+          },
+          "type": "array"
+        },
         "registration_enabled": {
           "type": "boolean"
         }
       },
       "required": [
-        "registration_enabled"
+        "registration_enabled",
+        "demo_accounts"
       ],
       "title": "AuthConfigResponse",
       "type": "object"
@@ -1040,6 +1047,24 @@
       ],
       "title": "DashboardBin",
       "type": "string"
+    },
+    "DemoAccountOption": {
+      "additionalProperties": false,
+      "description": "A demo account \"Try the demo\" on the sign-in page can open.",
+      "properties": {
+        "corpus": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "corpus",
+        "name"
+      ],
+      "title": "DemoAccountOption",
+      "type": "object"
     },
     "DemoRunNowResponse": {
       "additionalProperties": false,
@@ -5640,6 +5665,9 @@
     "api_auth_config": {
       "$ref": "#/$defs/AuthConfigResponse"
     },
+    "api_auth_demo": {
+      "$ref": "#/$defs/AuthUserResponse"
+    },
     "api_auth_forgot_password": {
       "$ref": "#/$defs/MessageResponse"
     },
@@ -5954,6 +5982,7 @@
     "api_auth_api_key_revoke",
     "api_auth_api_keys",
     "api_auth_config",
+    "api_auth_demo",
     "api_auth_forgot_password",
     "api_auth_login",
     "api_auth_logout",

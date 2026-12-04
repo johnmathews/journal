@@ -1,11 +1,14 @@
 """Core auth routes: session lifecycle + current-user reads + public auth-config flag.
 
-Four routes:
+Five routes:
 
 - ``POST /api/auth/login`` — authenticate, issue session cookie.
+- ``POST /api/auth/demo`` — open a demo account by its diary, no password
+  ("Try the demo" on the sign-in page).
 - ``POST /api/auth/logout`` — clear the session cookie and revoke server-side state.
 - ``GET  /api/auth/me`` — return the currently authenticated user.
-- ``GET  /api/auth/config`` — return the public registration-enabled flag (no auth required).
+- ``GET  /api/auth/config`` — return the public registration-enabled flag and the
+  demo accounts the sign-in page offers (no auth required).
 
 Profile mutations (``PATCH /api/auth/me``) live in ``profile.py``; account
 lifecycle (register / verify / reset) lives in ``account.py``. The auth-config
@@ -26,6 +29,7 @@ from journal.api import _runtime_get
 from journal.auth import clear_session_cookie, get_authenticated_user, set_session_cookie
 from journal.auth_api._shared import _services_or_503, _user_to_dict
 from journal.services.auth import LOGIN_DEVICE_COOKIE, LOGIN_DEVICE_MAX_AGE_S
+from journal.services.demo.sign_in import demo_account_for, demo_accounts
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -110,6 +114,63 @@ def register_core_routes(
         log.info("Login succeeded for user %d (%s)", user.id, user.email)
         return response
 
+    # ── POST /api/auth/demo ────────────────────────────────────────────
+
+    @mcp.custom_route("/api/auth/demo", methods=["POST"], name="api_auth_demo")
+    async def auth_demo(request: Request) -> JSONResponse:
+        """Sign in to a demo account by its diary, with no password.
+
+        Body ``{"corpus": "pepys"}``. The account is read-only and shared,
+        so its password protects nothing a visitor could not see anyway
+        (``docs/demo-accounts.md`` §5). Rate-limited per IP like login, and
+        off when the ``demo_sign_in_enabled`` runtime setting is.
+        """
+        result = _services_or_503(services_getter)
+        if isinstance(result, JSONResponse):
+            return result
+        services = result
+        auth_service: AuthService = services["auth_service"]
+        user_repo: SQLiteUserRepository = services["user_repo"]
+
+        try:
+            body = await request.json()
+        except (json.JSONDecodeError, ValueError):
+            body = None
+        corpus = body.get("corpus") if isinstance(body, dict) else None
+        if not isinstance(corpus, str) or not corpus:
+            return JSONResponse(
+                {"error": "invalid_body", "message": "Name a demo diary in \"corpus\""},
+                status_code=400,
+            )
+
+        user = (
+            demo_account_for(user_repo, corpus)
+            if _runtime_get(services, "demo_sign_in_enabled")
+            else None
+        )
+        if user is None:
+            return JSONResponse(
+                {"error": "demo_unavailable", "message": "That demo isn't available."},
+                status_code=404,
+            )
+
+        # Replace, don't stack: a browser switching diaries leaves no live
+        # session behind.
+        old_session = request.cookies.get("session_id")
+        if old_session:
+            auth_service.logout(old_session)
+
+        session_id = auth_service.create_session(
+            user.id,
+            user_agent=request.headers.get("user-agent"),
+            ip_address=request.client.host if request.client else None,
+        )
+        body_out: contract.AuthUserResponse = {"user": _user_to_dict(user)}
+        response = JSONResponse(body_out)
+        set_session_cookie(response, session_id)
+        log.info("Demo sign-in to user %d (%s)", user.id, corpus)
+        return response
+
     # ── POST /api/auth/logout ──────────────────────────────────────────
 
     @mcp.custom_route("/api/auth/logout", methods=["POST"], name="api_auth_logout")
@@ -168,4 +229,14 @@ def register_core_routes(
         services = result
 
         reg = _runtime_get(services, "registration_enabled")
-        return JSONResponse({"registration_enabled": reg})
+        demos: list[contract.DemoAccountOption] = []
+        if _runtime_get(services, "demo_sign_in_enabled"):
+            demos = [
+                {"corpus": a.corpus, "name": a.user.display_name}
+                for a in demo_accounts(services["user_repo"])
+            ]
+        body: contract.AuthConfigResponse = {
+            "registration_enabled": bool(reg),
+            "demo_accounts": demos,
+        }
+        return JSONResponse(body)

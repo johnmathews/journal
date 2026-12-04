@@ -1774,3 +1774,180 @@ def test_admin_patch_reports_the_database_refusal(
     )
     assert resp.status_code == 400
     assert resp.json()["error"] == "invalid_field"
+
+
+# ---------------------------------------------------------------------------
+# One-click demo sign-in (POST /api/auth/demo, demo list in /api/auth/config)
+# ---------------------------------------------------------------------------
+
+
+def _make_demo(
+    auth_service: AuthService,
+    user_repo: SQLiteUserRepository,
+    email: str,
+    name: str,
+    corpus: str | None,
+    *,
+    verified: bool = True,
+    active: bool = True,
+) -> Any:
+    """A demo account as the operator makes one: registered, verified, flagged, corpus set."""
+    user = auth_service.register_user(email, "a-long-demo-password", name)
+    user_repo.update_user(
+        user.id, email_verified=verified, is_demo=True, is_active=active
+    )
+    if corpus is not None:
+        user_repo.set_preference(user.id, "demo_corpus", corpus)
+    return user
+
+
+@pytest.fixture
+def demo_users(
+    auth_service: AuthService, user_repo: SQLiteUserRepository
+) -> dict[str, Any]:
+    # Dorothy first, so the config's order is not just insertion order.
+    dorothy = _make_demo(
+        auth_service, user_repo, "dorothy@demo.invalid", "Dorothy Wordsworth", "dorothy"
+    )
+    pepys = _make_demo(
+        auth_service, user_repo, "pepys@demo.invalid", "Samuel Pepys", "pepys"
+    )
+    return {"pepys": pepys, "dorothy": dorothy}
+
+
+class TestDemoSignIn:
+    def test_config_lists_demo_accounts_pepys_first(
+        self, client: TestClient, demo_users: dict[str, Any]
+    ) -> None:
+        resp = client.get("/api/auth/config")
+        assert resp.status_code == 200
+        assert resp.json()["demo_accounts"] == [
+            {"corpus": "pepys", "name": "Samuel Pepys"},
+            {"corpus": "dorothy", "name": "Dorothy Wordsworth"},
+        ]
+
+    def test_config_lists_nothing_without_demo_accounts(
+        self, client: TestClient, auth_service: AuthService
+    ) -> None:
+        auth_service.register_user("alice@example.com", "securepassword", "Alice")
+        assert client.get("/api/auth/config").json()["demo_accounts"] == []
+
+    def test_config_skips_unusable_demo_accounts(
+        self,
+        client: TestClient,
+        auth_service: AuthService,
+        user_repo: SQLiteUserRepository,
+    ) -> None:
+        _make_demo(auth_service, user_repo, "a@demo.invalid", "No corpus", None)
+        _make_demo(auth_service, user_repo, "b@demo.invalid", "Bad corpus", "kafka")
+        _make_demo(
+            auth_service, user_repo, "c@demo.invalid", "Unverified", "pepys",
+            verified=False,
+        )
+        _make_demo(
+            auth_service, user_repo, "d@demo.invalid", "Disabled", "dorothy",
+            active=False,
+        )
+        # A normal account with a stray corpus preference is not a demo.
+        normal = auth_service.register_user("e@example.com", "securepassword", "E")
+        user_repo.set_preference(normal.id, "demo_corpus", "pepys")
+        assert client.get("/api/auth/config").json()["demo_accounts"] == []
+
+    def test_config_lists_nothing_when_switched_off(
+        self,
+        client: TestClient,
+        demo_users: dict[str, Any],
+        auth_config: Config,
+    ) -> None:
+        object.__setattr__(auth_config, "demo_sign_in_enabled", False)
+        assert client.get("/api/auth/config").json()["demo_accounts"] == []
+
+    def test_demo_sign_in_opens_the_account(
+        self, client: TestClient, demo_users: dict[str, Any]
+    ) -> None:
+        resp = client.post("/api/auth/demo", json={"corpus": "dorothy"})
+        assert resp.status_code == 200
+        user = resp.json()["user"]
+        assert user["id"] == demo_users["dorothy"].id
+        assert user["is_demo"] is True
+        assert "session_id" in resp.cookies
+        # A shared login never gets a known-device cookie (it is never locked).
+        assert "login_device" not in resp.cookies
+
+        me = client.get(
+            "/api/auth/me", cookies={"session_id": resp.cookies["session_id"]}
+        )
+        assert me.status_code == 200
+        assert me.json()["user"]["id"] == demo_users["dorothy"].id
+
+    def test_demo_sign_in_revokes_the_session_it_replaces(
+        self,
+        client: TestClient,
+        auth_service: AuthService,
+        demo_users: dict[str, Any],
+    ) -> None:
+        first = client.post("/api/auth/demo", json={"corpus": "pepys"})
+        old_session = first.cookies["session_id"]
+        second = client.post(
+            "/api/auth/demo",
+            json={"corpus": "dorothy"},
+            cookies={"session_id": old_session},
+        )
+        assert second.status_code == 200
+        assert second.cookies["session_id"] != old_session
+        assert auth_service.validate_session(old_session) is None
+
+    def test_demo_sign_in_unknown_corpus(
+        self, client: TestClient, demo_users: dict[str, Any]
+    ) -> None:
+        resp = client.post("/api/auth/demo", json={"corpus": "kafka"})
+        assert resp.status_code == 404
+        assert resp.json()["error"] == "demo_unavailable"
+        assert "session_id" not in resp.cookies
+
+    def test_demo_sign_in_with_no_such_account(self, client: TestClient) -> None:
+        resp = client.post("/api/auth/demo", json={"corpus": "pepys"})
+        assert resp.status_code == 404
+        assert resp.json()["error"] == "demo_unavailable"
+
+    def test_demo_sign_in_when_switched_off(
+        self,
+        client: TestClient,
+        demo_users: dict[str, Any],
+        auth_config: Config,
+    ) -> None:
+        object.__setattr__(auth_config, "demo_sign_in_enabled", False)
+        resp = client.post("/api/auth/demo", json={"corpus": "pepys"})
+        assert resp.status_code == 404
+        assert resp.json()["error"] == "demo_unavailable"
+
+    @pytest.mark.parametrize("body", [b"not json", b"[]", b'{"corpus": 3}', b"{}"])
+    def test_demo_sign_in_bad_body(
+        self, client: TestClient, demo_users: dict[str, Any], body: bytes
+    ) -> None:
+        resp = client.post(
+            "/api/auth/demo", content=body, headers={"content-type": "application/json"}
+        )
+        assert resp.status_code == 400
+        assert resp.json()["error"] == "invalid_body"
+
+    def test_demo_sign_in_is_public_and_rate_limited(self) -> None:
+        from journal.auth import PUBLIC_PATHS
+        from journal.ratelimit import RATE_LIMITED_AUTH_PATHS
+
+        assert "/api/auth/demo" in PUBLIC_PATHS
+        assert "/api/auth/demo" in RATE_LIMITED_AUTH_PATHS
+
+    def test_lowest_id_wins_when_two_accounts_share_a_corpus(
+        self,
+        client: TestClient,
+        auth_service: AuthService,
+        user_repo: SQLiteUserRepository,
+    ) -> None:
+        first = _make_demo(auth_service, user_repo, "p1@demo.invalid", "Pepys one", "pepys")
+        _make_demo(auth_service, user_repo, "p2@demo.invalid", "Pepys two", "pepys")
+        assert client.get("/api/auth/config").json()["demo_accounts"] == [
+            {"corpus": "pepys", "name": "Pepys one"}
+        ]
+        resp = client.post("/api/auth/demo", json={"corpus": "pepys"})
+        assert resp.json()["user"]["id"] == first.id

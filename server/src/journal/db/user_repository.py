@@ -109,6 +109,8 @@ class UserRepository(Protocol):
 
     def delete_preference(self, user_id: int, key: str) -> bool: ...
 
+    def list_usable_demo_users(self, pref_key: str) -> list[tuple[User, Any]]: ...
+
 
 class SQLiteUserRepository:
     """SQLite-backed repository for users, sessions, and API keys.
@@ -545,3 +547,28 @@ class SQLiteUserRepository:
         )
         conn.commit()
         return cursor.rowcount > 0
+
+    # ── Demo accounts ──────────────────────────────────────────────────
+
+    def list_usable_demo_users(self, pref_key: str) -> list[tuple[User, Any]]:
+        """Active, verified demo accounts with ``pref_key`` set, lowest id first.
+
+        Each comes with that preference's value: the one-click demo sign-in
+        reads ``demo_corpus`` to tell the accounts apart.
+        """
+        conn = self._conn()
+        rows = conn.execute(
+            "SELECT u.*, p.value AS pref_value FROM users u "
+            "JOIN user_preferences p ON p.user_id = u.id AND p.key = ? "
+            "WHERE u.is_demo = 1 AND u.is_active = 1 AND u.email_verified = 1 "
+            "ORDER BY u.id",
+            (pref_key,),
+        ).fetchall()
+        result: list[tuple[User, Any]] = []
+        for r in rows:
+            try:
+                value = json.loads(r["pref_value"])
+            except (TypeError, ValueError):
+                value = r["pref_value"]
+            result.append((_row_to_user(r), value))
+        return result

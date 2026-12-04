@@ -78,6 +78,16 @@ SETTING_DEFS: list[SettingDef] = [
         config_attr="registration_enabled",
     ),
     SettingDef(
+        key="demo_sign_in_enabled",
+        type="bool",
+        label="Demo Sign-In",
+        description=(
+            "Show \"Try the demo\" on the sign-in page, so a visitor can open "
+            "a demo account with one click."
+        ),
+        config_attr="demo_sign_in_enabled",
+    ),
+    SettingDef(
         key="transcript_formatting",
         type="bool",
         label="Transcript Paragraph Formatting",

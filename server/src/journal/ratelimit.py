@@ -44,6 +44,7 @@ log = logging.getLogger(__name__)
 RATE_LIMITED_AUTH_PATHS: frozenset[str] = frozenset(
     {
         "/api/auth/login",
+        "/api/auth/demo",
         "/api/auth/register",
         "/api/auth/forgot-password",
         "/api/auth/reset-password",
