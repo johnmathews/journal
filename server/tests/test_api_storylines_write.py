@@ -12,7 +12,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 import pytest
-from mcp.server.fastmcp import FastMCP
+from mcp.server.mcpserver import MCPServer
 
 from journal.api.storylines import register_storylines_routes
 from journal.api.storylines_write import MAX_ANCHORS, register_storylines_write_routes
@@ -151,7 +151,7 @@ def app_with_storylines(
         "job_runner": runner,
     }
 
-    mcp = FastMCP("test-storylines-write")
+    mcp = MCPServer("test-storylines-write")
     register_storylines_routes(mcp, lambda: services_dict)
     register_storylines_write_routes(mcp, lambda: services_dict)
 

@@ -1,6 +1,6 @@
-"""FastMCP instance and REST route registrations.
+"""MCPServer instance and REST route registrations.
 
-`mcp` is the single FastMCP application — every `@mcp.tool()` in the
+`mcp` is the single MCPServer application — every `@mcp.tool()` in the
 `tools/` package and every `register_*_routes(mcp, ...)` call below
 attaches to this instance. Tools modules import `mcp` from here.
 
@@ -10,13 +10,13 @@ lambda resolves lazily at request time, so the dict can stay empty
 until `bootstrap._init_services()` runs.
 """
 
-from mcp.server.fastmcp import FastMCP
+from mcp.server.mcpserver import MCPServer
 
 from journal.api import register_api_routes
 from journal.auth_api import register_admin_routes, register_auth_routes
 from journal.mcp_server import bootstrap
 
-mcp = FastMCP("journal", lifespan=bootstrap.lifespan)
+mcp = MCPServer("journal", lifespan=bootstrap.lifespan)
 
 # Register REST API routes — they access the shared services dict
 # through a lambda so the registration sees a freshly populated dict

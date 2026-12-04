@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 import pytest
-from mcp.server.fastmcp import FastMCP
+from mcp.server.mcpserver import MCPServer
 
 from journal.api.conversations import register_conversations_routes
 from journal.auth import AuthenticatedUser, _current_user_id
@@ -99,7 +99,7 @@ def _make_client(
         handlers=handlers,
     )
     services: dict[str, Any] = {"conversation": svc}
-    mcp = FastMCP("test-conversations")
+    mcp = MCPServer("test-conversations")
     register_conversations_routes(mcp, lambda: services)
     app = mcp.streamable_http_app()
     app.add_middleware(_FakeAuthMiddleware)
@@ -224,7 +224,7 @@ def test_delete_other_id_is_404(client: TestClient) -> None:
 
 
 def test_service_unwired_is_503() -> None:
-    mcp = FastMCP("test-unwired")
+    mcp = MCPServer("test-unwired")
     register_conversations_routes(mcp, lambda: {})
     app = mcp.streamable_http_app()
     app.add_middleware(_FakeAuthMiddleware)

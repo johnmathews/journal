@@ -28,7 +28,7 @@ import logging
 import time
 from typing import Annotated, Any
 
-from mcp.server.fastmcp import Context
+from mcp.server.mcpserver import Context
 from pydantic import Field
 
 from journal.mcp_server.app import mcp

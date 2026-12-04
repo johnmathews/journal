@@ -11,7 +11,7 @@ Covers:
 - `GET /api/jobs/{id}` -> full serialised job dict after success
 
 The fixture boots a minimal test app by registering the REST routes
-against an in-process FastMCP instance, plus a real JobRunner wired
+against an in-process MCPServer instance, plus a real JobRunner wired
 to fake services. Tests wait on `job_runner.shutdown(wait=True, cancel_futures=False)` to
 flush the executor before asserting terminal state — the brief's
 "never assert immediately after submit" discipline.
@@ -212,11 +212,11 @@ def services(
 
 @pytest.fixture
 def client(services: dict) -> Generator[TestClient]:
-    from mcp.server.fastmcp import FastMCP
+    from mcp.server.mcpserver import MCPServer
 
     from journal.api import register_api_routes
 
-    test_mcp = FastMCP("test-journal-jobs")
+    test_mcp = MCPServer("test-journal-jobs")
     register_api_routes(test_mcp, lambda: services)
     app = _FakeAuthMiddleware(test_mcp.streamable_http_app())
     with ContractTestClient(app, raise_server_exceptions=False) as tc:

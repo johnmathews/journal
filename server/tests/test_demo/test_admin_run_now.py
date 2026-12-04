@@ -65,11 +65,11 @@ def services(auth: AuthService, user_repo: SQLiteUserRepository) -> dict[str, An
 
 @pytest.fixture
 def client(services: dict[str, Any], auth: AuthService) -> Generator[TestClient]:
-    from mcp.server.fastmcp import FastMCP
+    from mcp.server.mcpserver import MCPServer
 
     from journal.api.admin_demo import register_admin_demo_routes
 
-    mcp = FastMCP("test-admin-demo")
+    mcp = MCPServer("test-admin-demo")
     register_admin_demo_routes(mcp, lambda: services)
     app = build_auth_middleware_stack(mcp.streamable_http_app(), auth)
     with ContractTestClient(app, raise_server_exceptions=False) as tc:

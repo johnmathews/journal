@@ -9,7 +9,7 @@ job-creation route in ``api/ingestion.py``:
 - ``POST /api/fitness/sync/{source}``  (job creation, in ``ingestion.py``)
 - ``GET  /api/fitness/integrity``
 
-The fixture stack mirrors ``test_api_jobs.py``: an in-process FastMCP
+The fixture stack mirrors ``test_api_jobs.py``: an in-process MCPServer
 with the real route registrations and a fake auth middleware that
 injects ``user_id=1``. Anonymous-401 enforcement lives in the
 ``RequireAuthMiddleware`` covered by ``test_auth.py`` — these tests
@@ -213,11 +213,11 @@ def configured_services(
 
 
 def _build_client(services: dict) -> TestClient:
-    from mcp.server.fastmcp import FastMCP
+    from mcp.server.mcpserver import MCPServer
 
     from journal.api import register_api_routes
 
-    test_mcp = FastMCP("test-journal-fitness")
+    test_mcp = MCPServer("test-journal-fitness")
     register_api_routes(test_mcp, lambda: services)
     app = _FakeAuthMiddleware(test_mcp.streamable_http_app())
     return ContractTestClient(app, raise_server_exceptions=False)
@@ -1006,7 +1006,7 @@ def _build_client_for_user(services: dict, user_id: int) -> TestClient:
     """Same plumbing as ``_build_client`` but authenticates as ``user_id``
     instead of the module-level ``_TEST_USER_ID``. Used by the cross-user
     integrity tests (W1 of the fitness multi-user final-mile plan)."""
-    from mcp.server.fastmcp import FastMCP
+    from mcp.server.mcpserver import MCPServer
 
     from journal.api import register_api_routes
 
@@ -1034,7 +1034,7 @@ def _build_client_for_user(services: dict, user_id: int) -> TestClient:
             else:
                 await self.app(scope, receive, send)
 
-    test_mcp = FastMCP(f"test-journal-fitness-user-{user_id}")
+    test_mcp = MCPServer(f"test-journal-fitness-user-{user_id}")
     register_api_routes(test_mcp, lambda: services)
     app = _ClientAuthMiddleware(test_mcp.streamable_http_app())
     return ContractTestClient(app, raise_server_exceptions=False)

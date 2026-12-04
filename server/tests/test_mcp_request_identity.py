@@ -17,7 +17,7 @@ import json
 from typing import TYPE_CHECKING, Any
 
 import pytest
-from mcp.server.fastmcp import FastMCP
+from mcp.server.mcpserver import MCPServer
 from mcp.server.transport_security import TransportSecuritySettings
 
 from journal.auth import (
@@ -70,14 +70,7 @@ def make_user(
 
 
 def _build_app(auth: AuthService) -> Any:
-    server = FastMCP(
-        "identity-test",
-        transport_security=TransportSecuritySettings(
-            enable_dns_rebinding_protection=True,
-            allowed_hosts=["testserver"],
-            allowed_origins=["http://testserver"],
-        ),
-    )
+    server = MCPServer("identity-test")
 
     @server.tool()
     def whoami_sync() -> int:
@@ -87,7 +80,14 @@ def _build_app(auth: AuthService) -> Any:
     async def whoami_async() -> int:
         return get_current_user_id()
 
-    return build_auth_middleware_stack(server.streamable_http_app(), auth)
+    app = server.streamable_http_app(
+        transport_security=TransportSecuritySettings(
+            enable_dns_rebinding_protection=True,
+            allowed_hosts=["testserver"],
+            allowed_origins=["http://testserver"],
+        ),
+    )
+    return build_auth_middleware_stack(app, auth)
 
 
 def _rpc_body(text: str) -> dict[str, Any]:

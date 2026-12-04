@@ -30,7 +30,7 @@ from journal.services.password_policy import password_problem
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from mcp.server.fastmcp import FastMCP
+    from mcp.server.mcpserver import MCPServer
     from starlette.requests import Request
 
     from journal.config import Config
@@ -42,7 +42,7 @@ log = logging.getLogger(__name__)
 
 
 def register_account_routes(
-    mcp: FastMCP,
+    mcp: MCPServer,
     services_getter: Callable[[], dict | None],
 ) -> None:
     """Register account-lifecycle routes on the MCP server."""

@@ -330,7 +330,7 @@ class TestBatchJobTools:
 
         # The tools read from `ctx.request_context.lifespan_context`
         # via `_get_job_runner(ctx)` helpers. Mock it directly rather
-        # than booting a full FastMCP lifespan.
+        # than booting a full MCPServer lifespan.
         ctx = MagicMock()
         ctx.request_context.lifespan_context = {
             "job_runner": runner,

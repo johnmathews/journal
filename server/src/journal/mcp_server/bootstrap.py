@@ -20,7 +20,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any
 
-from mcp.server.fastmcp import FastMCP
+from mcp.server.mcpserver import MCPServer
 
 from journal.config import load_config
 from journal.db.context_file_repository import SQLiteContextFileRepository
@@ -794,8 +794,9 @@ def _init_services() -> dict:
     if config.fitness_sync_enabled:
         log.info("  Fitness sync scheduler started (daily at 17:00 server-local)")
 
-    # Shutdown hook — FastMCP's lifespan is per-session, not
-    # per-process, so `atexit` is the honest hook here. `wait=False`
+    # Shutdown hook — `_init_services()` also runs outside any lifespan
+    # (runserver calls it eagerly, and the CLI and tests call it
+    # directly), so `atexit` is the one hook every path shares. `wait=False`
     # so an unresponsive job cannot block process exit; the
     # reconcile_stuck_jobs call on the next boot will clean up any
     # row left mid-flight.
@@ -982,6 +983,10 @@ def _init_services() -> dict:
 
 
 @asynccontextmanager
-async def lifespan(server: FastMCP) -> AsyncIterator[dict]:
-    """Yield shared services for MCP sessions."""
+async def lifespan(server: MCPServer) -> AsyncIterator[dict]:
+    """Yield shared services to MCP tools.
+
+    On MCP SDK 2.x the session manager enters this once per process, at
+    app startup, and every session shares the yielded dict.
+    """
     yield _init_services()

@@ -655,7 +655,7 @@ class TestSlackTokenIsolation:
 def _api_client(
     isolation_factory: ConnectionFactory, *, user_id: int, is_admin: bool,
 ):  # noqa: ANN202 — yields a ContractTestClient
-    from mcp.server.fastmcp import FastMCP
+    from mcp.server.mcpserver import MCPServer
 
     from journal.api import register_api_routes
     from journal.auth import AuthenticatedUser, _current_user_id
@@ -703,7 +703,7 @@ def _api_client(
             else:
                 await self.app(scope, receive, send)
 
-    mcp = FastMCP("test-isolation")
+    mcp = MCPServer("test-isolation")
     register_api_routes(mcp, lambda: services)
     return ContractTestClient(_As(mcp.streamable_http_app()), raise_server_exceptions=False)
 

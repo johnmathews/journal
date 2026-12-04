@@ -205,13 +205,13 @@ def world(factory: ConnectionFactory, spies: _Spies) -> dict[str, Any]:
 
 @pytest.fixture
 def app_and_routes(world: dict[str, Any]) -> Generator[tuple[TestClient, list[tuple[str, str]]]]:
-    from mcp.server.fastmcp import FastMCP
+    from mcp.server.mcpserver import MCPServer
 
     from journal.api import register_api_routes
     from journal.auth_api import register_admin_routes, register_auth_routes
 
     services = world["services"]
-    test_mcp = FastMCP("test-demo-free")
+    test_mcp = MCPServer("test-demo-free")
     register_api_routes(test_mcp, lambda: services)
     register_auth_routes(test_mcp, lambda: services)
     register_admin_routes(test_mcp, lambda: services)

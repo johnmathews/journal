@@ -22,10 +22,9 @@ Design choices:
    histogram. O(n log n) on n ≤ 1000 is fast enough that
    `/health` is still sub-millisecond, and it avoids pulling
    in another dependency.
-3. **Thread safety.** FastMCP dispatches request handlers on an
-   asyncio event loop, but the historical record of
-   `_handle_request_async` from FastMCP suggests some adapters
-   push work to a thread pool via `run_in_executor`. A single
+3. **Thread safety.** The MCP SDK (2.x) runs sync tools in
+   worker threads, so records can arrive from several threads
+   at once. A single
    `threading.Lock` around record and snapshot is a tiny
    overhead (microseconds) and makes the data structure safe
    to call from any context.

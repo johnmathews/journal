@@ -53,7 +53,7 @@ from journal.services.ingestion.followups import queue_text_followups
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from mcp.server.fastmcp import FastMCP
+    from mcp.server.mcpserver import MCPServer
     from starlette.requests import Request
 
     from journal.api_utils import UploadedFile
@@ -67,7 +67,7 @@ log = logging.getLogger(__name__)
 
 
 def register_ingestion_routes(
-    mcp: FastMCP,
+    mcp: MCPServer,
     services_getter: Callable[[], ServicesDict | None],
 ) -> None:
     """Register write/job-creation routes (see module docstring for the rule)."""

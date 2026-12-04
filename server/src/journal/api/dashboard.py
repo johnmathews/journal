@@ -29,7 +29,7 @@ from journal.auth import get_authenticated_user
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from mcp.server.fastmcp import FastMCP
+    from mcp.server.mcpserver import MCPServer
     from starlette.requests import Request
 
     from journal.service_registry import ServicesDict
@@ -39,7 +39,7 @@ log = logging.getLogger(__name__)
 
 
 def register_dashboard_routes(
-    mcp: FastMCP,
+    mcp: MCPServer,
     services_getter: Callable[[], ServicesDict | None],
 ) -> None:
     """Register the ``/api/dashboard/*`` routes."""

@@ -21,7 +21,7 @@ from journal.auth_api._shared import _services_or_503, _user_to_dict
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from mcp.server.fastmcp import FastMCP
+    from mcp.server.mcpserver import MCPServer
     from starlette.requests import Request
 
     from journal.db.user_repository import SQLiteUserRepository
@@ -30,7 +30,7 @@ log = logging.getLogger(__name__)
 
 
 def register_profile_routes(
-    mcp: FastMCP,
+    mcp: MCPServer,
     services_getter: Callable[[], dict | None],
 ) -> None:
     """Register profile-mutation routes on the MCP server."""

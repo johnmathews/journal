@@ -479,7 +479,7 @@ def _parse_tool_response(message: Any) -> RawExtractionResult:
             tool_block = block
             break
     if tool_block is None:
-        # Fall back to the first block — FastMCP test stubs sometimes
+        # Fall back to the first block — test stubs sometimes
         # just set `.input` on a MagicMock without a `type` attribute.
         tool_block = content[0]
 

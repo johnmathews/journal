@@ -21,7 +21,7 @@ from journal.services.conversations import ConversationNotFoundError
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from mcp.server.fastmcp import FastMCP
+    from mcp.server.mcpserver import MCPServer
     from starlette.requests import Request
 
     from journal.models import Conversation, ConversationMessage
@@ -51,7 +51,7 @@ def _conversation_dict(c: Conversation) -> dict[str, Any]:
 
 
 def register_conversations_routes(
-    mcp: FastMCP,
+    mcp: MCPServer,
     services_getter: Callable[[], ServicesDict | None],
 ) -> None:
     """Register the /api/conversations routes."""

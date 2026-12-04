@@ -34,10 +34,10 @@ def main() -> None:
 
     # DNS rebinding protection is always on. `mcp_allowed_hosts` defaults
     # to loopback in config.py, so there is no path that disables it.
-    mcp.settings.host = config.mcp_host
-    mcp.settings.port = config.mcp_port
+    # MCP SDK 2.x takes these per app in `streamable_http_app(...)` below;
+    # the port is uvicorn's alone (`_serve`).
     allowed_origins = [f"http://{h}" for h in config.mcp_allowed_hosts]
-    mcp.settings.transport_security = TransportSecuritySettings(
+    transport_security = TransportSecuritySettings(
         enable_dns_rebinding_protection=True,
         allowed_hosts=config.mcp_allowed_hosts,
         allowed_origins=allowed_origins,
@@ -51,8 +51,11 @@ def main() -> None:
     # without waiting for the first MCP session to connect.
     services = _init_services()
 
-    # Build the Starlette app from FastMCP (includes MCP routes + custom_routes)
-    app = mcp.streamable_http_app()
+    # Build the Starlette app from MCPServer (includes MCP routes + custom_routes)
+    app = mcp.streamable_http_app(
+        host=config.mcp_host,
+        transport_security=transport_security,
+    )
 
     # Log registered routes for debugging
     for route in app.routes:

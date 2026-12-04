@@ -13,7 +13,7 @@ import logging
 import time
 from typing import Any
 
-from mcp.server.fastmcp import Context
+from mcp.server.mcpserver import Context
 
 from journal.db.jobs_repository import SQLiteJobRepository
 from journal.mcp_server.app import mcp

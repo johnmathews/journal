@@ -387,12 +387,12 @@ def test_every_denied_sample_is_a_real_route() -> None:
 def prefs_client(
     auth: AuthService, user_repo: SQLiteUserRepository
 ) -> Generator[TestClient]:
-    from mcp.server.fastmcp import FastMCP
+    from mcp.server.mcpserver import MCPServer
 
     from journal.api.users import register_users_routes
 
     services: dict[str, Any] = {"user_repo": user_repo, "auth_service": auth}
-    test_mcp = FastMCP("test-demo-prefs")
+    test_mcp = MCPServer("test-demo-prefs")
     register_users_routes(test_mcp, lambda: services)  # type: ignore[arg-type,return-value]
     app = build_auth_middleware_stack(test_mcp.streamable_http_app(), auth)
     with ContractTestClient(app, raise_server_exceptions=False) as tc:

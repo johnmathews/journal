@@ -180,11 +180,11 @@ def services(
 @pytest.fixture
 def client(services: dict, auth_service: AuthService) -> Generator[TestClient]:
     """Create a TestClient with auth routes + auth middleware."""
-    from mcp.server.fastmcp import FastMCP
+    from mcp.server.mcpserver import MCPServer
 
     from journal.auth_api import register_admin_routes, register_auth_routes
 
-    test_mcp = FastMCP("test-auth-api")
+    test_mcp = MCPServer("test-auth-api")
     register_auth_routes(test_mcp, lambda: services)
     register_admin_routes(test_mcp, lambda: services)
 
@@ -1582,11 +1582,11 @@ class TestUserSerialization:
 
 class TestServicesUnavailable:
     def test_login_503_when_services_not_initialized(self) -> None:
-        from mcp.server.fastmcp import FastMCP
+        from mcp.server.mcpserver import MCPServer
 
         from journal.auth_api import register_auth_routes
 
-        test_mcp = FastMCP("test-503")
+        test_mcp = MCPServer("test-503")
         register_auth_routes(test_mcp, lambda: None)
         app = test_mcp.streamable_http_app()
 
@@ -1598,11 +1598,11 @@ class TestServicesUnavailable:
             assert resp.status_code == 503
 
     def test_me_503_when_services_not_initialized(self) -> None:
-        from mcp.server.fastmcp import FastMCP
+        from mcp.server.mcpserver import MCPServer
 
         from journal.auth_api import register_auth_routes
 
-        test_mcp = FastMCP("test-503")
+        test_mcp = MCPServer("test-503")
         register_auth_routes(test_mcp, lambda: None)
         app = test_mcp.streamable_http_app()
 

@@ -8,7 +8,7 @@ duplicating boilerplate across `queries.py` / `ingestion.py` /
 
 import sqlite3
 
-from mcp.server.fastmcp import Context
+from mcp.server.mcpserver import Context
 
 from journal.auth import get_current_user_id
 from journal.db.fitness_repository import FitnessRepository

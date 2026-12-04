@@ -247,7 +247,7 @@ def test_real_health_response_validates_strictly(
     import sqlite3
     from types import SimpleNamespace
 
-    from mcp.server.fastmcp import FastMCP
+    from mcp.server.mcpserver import MCPServer
 
     from journal.api import register_api_routes
     from journal.config import Config
@@ -262,7 +262,7 @@ def test_real_health_response_validates_strictly(
     }
     if with_config_obj:
         services["config"] = Config(anthropic_api_key="a" * 40, openai_api_key="")
-    test_mcp = FastMCP("test-contract")
+    test_mcp = MCPServer("test-contract")
     register_api_routes(test_mcp, lambda: services)  # type: ignore[arg-type, return-value]
     try:
         with ContractTestClient(test_mcp.streamable_http_app()) as client:

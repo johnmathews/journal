@@ -52,7 +52,7 @@ if TYPE_CHECKING:
     import sqlite3
     from collections.abc import Callable
 
-    from mcp.server.fastmcp import FastMCP
+    from mcp.server.mcpserver import MCPServer
     from starlette.requests import Request
 
     from journal.db.fitness_repository import FitnessRepository
@@ -233,7 +233,7 @@ def _invalid_date(name: str) -> JSONResponse:
 
 
 def register_fitness_routes(
-    mcp: FastMCP,
+    mcp: MCPServer,
     services_getter: Callable[[], ServicesDict | None],
 ) -> None:
     """Register the four ``GET /api/fitness/*`` read routes.

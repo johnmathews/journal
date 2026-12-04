@@ -134,12 +134,12 @@ def services(
 @pytest.fixture
 def client(services: dict) -> Generator[TestClient]:
     """Create a Starlette test client with the API routes registered."""
-    from mcp.server.fastmcp import FastMCP
+    from mcp.server.mcpserver import MCPServer
 
     from journal.api import register_api_routes
 
-    # Create a minimal FastMCP instance for testing
-    test_mcp = FastMCP("test-journal")
+    # Create a minimal MCPServer instance for testing
+    test_mcp = MCPServer("test-journal")
     register_api_routes(test_mcp, lambda: services)
 
     # Build the Starlette app
@@ -1047,7 +1047,7 @@ class TestSearch:
         """Test client that uses a real InMemoryVectorStore so the
         semantic path actually returns results. Yields (client, vector_store)
         so tests can pre-seed the vector store directly."""
-        from mcp.server.fastmcp import FastMCP
+        from mcp.server.mcpserver import MCPServer
 
         from journal.api import register_api_routes
         from journal.services.chunking import FixedTokenChunker
@@ -1072,7 +1072,7 @@ class TestSearch:
         )
         services = {"ingestion": ingestion, "query": query}
 
-        test_mcp = FastMCP("test-journal")
+        test_mcp = MCPServer("test-journal")
         register_api_routes(test_mcp, lambda: services)
         app = _FakeAuthMiddleware(test_mcp.streamable_http_app())
         with ContractTestClient(app, raise_server_exceptions=False) as tc:
@@ -1381,7 +1381,7 @@ class TestDashboardMoodDimensions:
     def mood_client(
         self, repo: SQLiteEntryRepository, mock_embeddings: MagicMock
     ) -> Generator[tuple[TestClient, dict]]:
-        from mcp.server.fastmcp import FastMCP
+        from mcp.server.mcpserver import MCPServer
 
         from journal.api import register_api_routes
         from journal.services.chunking import FixedTokenChunker
@@ -1432,7 +1432,7 @@ class TestDashboardMoodDimensions:
             "mood_dimensions": dimensions,
             "mood_dimensions_meta": meta,
         }
-        test_mcp = FastMCP("test-journal")
+        test_mcp = MCPServer("test-journal")
         register_api_routes(test_mcp, lambda: services)
         app = _FakeAuthMiddleware(test_mcp.streamable_http_app())
         with ContractTestClient(app, raise_server_exceptions=False) as tc:
@@ -1482,7 +1482,7 @@ class TestDashboardMoodDimensions:
         """With scoring disabled, the services dict has no
         `mood_dimensions` key; the endpoint should return an
         empty array, not a 500."""
-        from mcp.server.fastmcp import FastMCP
+        from mcp.server.mcpserver import MCPServer
 
         from journal.api import register_api_routes
         from journal.services.chunking import FixedTokenChunker
@@ -1502,7 +1502,7 @@ class TestDashboardMoodDimensions:
             embeddings_provider=mock_embeddings,
         )
         services = {"ingestion": ingestion, "query": query}
-        test_mcp = FastMCP("test-journal")
+        test_mcp = MCPServer("test-journal")
         register_api_routes(test_mcp, lambda: services)
         with ContractTestClient(
             _FakeAuthMiddleware(test_mcp.streamable_http_app()),
@@ -1566,11 +1566,11 @@ class TestDashboardMoodTrends:
         assert resp.json()["bins"] == []
 
     def test_503_when_services_not_initialized(self) -> None:
-        from mcp.server.fastmcp import FastMCP
+        from mcp.server.mcpserver import MCPServer
 
         from journal.api import register_api_routes
 
-        test_mcp = FastMCP("test-journal")
+        test_mcp = MCPServer("test-journal")
         register_api_routes(test_mcp, lambda: None)
         with ContractTestClient(
             _FakeAuthMiddleware(test_mcp.streamable_http_app()),
@@ -1592,7 +1592,7 @@ class TestHealth:
         """Health client with real InMemoryVectorStore and a live
         stats collector, so the snapshot-shaped payload matches
         what the production route would return."""
-        from mcp.server.fastmcp import FastMCP
+        from mcp.server.mcpserver import MCPServer
 
         from journal.api import register_api_routes
         from journal.config import Config
@@ -1631,7 +1631,7 @@ class TestHealth:
             "config": config,
             "stats": stats_collector,
         }
-        test_mcp = FastMCP("test-journal")
+        test_mcp = MCPServer("test-journal")
         register_api_routes(test_mcp, lambda: services)
         app = _FakeAuthMiddleware(test_mcp.streamable_http_app())
         with ContractTestClient(app, raise_server_exceptions=False) as tc:
@@ -1724,7 +1724,7 @@ class TestHealth:
         """When api keys are empty the liveness block rolls up to
         `degraded` but the endpoint still returns 200 so a healthcheck
         probe can tell "wrong config" from "container not listening"."""
-        from mcp.server.fastmcp import FastMCP
+        from mcp.server.mcpserver import MCPServer
 
         from journal.api import register_api_routes
         from journal.config import Config
@@ -1756,7 +1756,7 @@ class TestHealth:
             "config": config,
             "stats": stats,
         }
-        test_mcp = FastMCP("test-journal")
+        test_mcp = MCPServer("test-journal")
         register_api_routes(test_mcp, lambda: services)
         app = _FakeAuthMiddleware(test_mcp.streamable_http_app())
         with ContractTestClient(app, raise_server_exceptions=False) as tc:
@@ -1769,11 +1769,11 @@ class TestHealth:
             assert by_name["openai"]["status"] == "degraded"
 
     def test_health_503_when_services_not_initialized(self) -> None:
-        from mcp.server.fastmcp import FastMCP
+        from mcp.server.mcpserver import MCPServer
 
         from journal.api import register_api_routes
 
-        test_mcp = FastMCP("test-journal")
+        test_mcp = MCPServer("test-journal")
         register_api_routes(test_mcp, lambda: None)
         with ContractTestClient(
             _FakeAuthMiddleware(test_mcp.streamable_http_app()),
@@ -1819,7 +1819,7 @@ class TestApiHealthFitness:
         repo: SQLiteEntryRepository,
         mock_embeddings: MagicMock,
     ) -> Generator[tuple[TestClient, dict, FitnessRepository]]:
-        from mcp.server.fastmcp import FastMCP
+        from mcp.server.mcpserver import MCPServer
 
         from journal.api import register_api_routes
         from journal.config import Config
@@ -1858,7 +1858,7 @@ class TestApiHealthFitness:
             "stats": stats,
             "fitness_repo": fitness_repo,
         }
-        test_mcp = FastMCP("test-journal")
+        test_mcp = MCPServer("test-journal")
         register_api_routes(test_mcp, lambda: services)
         app = _FakeAuthMiddleware(test_mcp.streamable_http_app())
         with ContractTestClient(app, raise_server_exceptions=False) as tc:
@@ -2002,7 +2002,7 @@ class TestApiHealthFitness:
         different config."""
         from datetime import UTC, datetime, timedelta
 
-        from mcp.server.fastmcp import FastMCP
+        from mcp.server.mcpserver import MCPServer
 
         from journal.api import register_api_routes
         from journal.config import Config
@@ -2054,7 +2054,7 @@ class TestApiHealthFitness:
             "stats": stats,
             "fitness_repo": fitness_repo,
         }
-        test_mcp = FastMCP("test-journal")
+        test_mcp = MCPServer("test-journal")
         register_api_routes(test_mcp, lambda: services)
         app = _FakeAuthMiddleware(test_mcp.streamable_http_app())
         with ContractTestClient(app, raise_server_exceptions=False) as tc:
@@ -2259,11 +2259,11 @@ class TestDashboardWritingStats:
         assert resp.json()["bins"] == []
 
     def test_503_when_services_not_initialized(self) -> None:
-        from mcp.server.fastmcp import FastMCP
+        from mcp.server.mcpserver import MCPServer
 
         from journal.api import register_api_routes
 
-        test_mcp = FastMCP("test-journal")
+        test_mcp = MCPServer("test-journal")
         register_api_routes(test_mcp, lambda: None)
         with ContractTestClient(
             _FakeAuthMiddleware(test_mcp.streamable_http_app()),
@@ -3366,11 +3366,11 @@ class _FakeNonAdminMiddleware:
 @pytest.fixture
 def non_admin_client(services: dict) -> Generator[TestClient]:
     """Test client authenticated as a non-admin user."""
-    from mcp.server.fastmcp import FastMCP
+    from mcp.server.mcpserver import MCPServer
 
     from journal.api import register_api_routes
 
-    test_mcp = FastMCP("test-journal")
+    test_mcp = MCPServer("test-journal")
     register_api_routes(test_mcp, lambda: services)
     app = _FakeNonAdminMiddleware(test_mcp.streamable_http_app())
     with ContractTestClient(app, raise_server_exceptions=False) as tc:

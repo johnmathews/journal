@@ -14,7 +14,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 import pytest
-from mcp.server.fastmcp import FastMCP
+from mcp.server.mcpserver import MCPServer
 
 from journal.api.storylines import register_storylines_routes
 from journal.api.storylines_write import register_storylines_write_routes
@@ -169,7 +169,7 @@ def app_with_storylines(
         "job_runner": runner,
     }
 
-    mcp = FastMCP("test-storylines")
+    mcp = MCPServer("test-storylines")
     register_storylines_routes(mcp, lambda: services_dict)
     register_storylines_write_routes(mcp, lambda: services_dict)
 
@@ -416,7 +416,7 @@ class TestStorylineChapterDetail:
 
 class TestStorylines503WhenUnwired:
     def test_list_503_when_repo_missing(self) -> None:
-        mcp = FastMCP("test-storylines-unwired")
+        mcp = MCPServer("test-storylines-unwired")
         register_storylines_routes(mcp, lambda: {})
         app = mcp.streamable_http_app()
         app.add_middleware(_FakeAuthMiddleware)
@@ -425,7 +425,7 @@ class TestStorylines503WhenUnwired:
         assert resp.status_code == 503
 
     def test_detail_503_when_repo_missing(self) -> None:
-        mcp = FastMCP("test-storylines-unwired-2")
+        mcp = MCPServer("test-storylines-unwired-2")
         register_storylines_routes(mcp, lambda: {})
         app = mcp.streamable_http_app()
         app.add_middleware(_FakeAuthMiddleware)
