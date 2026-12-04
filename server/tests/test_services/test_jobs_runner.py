@@ -428,6 +428,7 @@ class TestEntityExtractionHappyPath:
             "mentions_created": 7,
             "relationships_created": 3,
             "warnings": ["w1", "w2", "w3"],
+            "entries_failed": 0,
         }
 
         assert extraction.batch_calls == [
@@ -1588,6 +1589,9 @@ class FakeMoodScoringService:
             raise self._raise
         return self._scores
 
+    def score_entry_or_raise(self, entry_id: int, text: str) -> int:
+        return self.score_entry(entry_id, text)
+
 
 class FakeEntryRepository:
     """Returns a canned Entry from get_entry."""
@@ -2640,3 +2644,154 @@ class TestQuarantinedIngestSkipsFollowUps:
         assert parent is not None and parent.result is not None
         assert parent.result["follow_up_jobs"] == {}
         assert parent.result.get("quarantined") is True
+
+
+# --------------------------------------------------------------------
+# Provider failures must fail the job (#88)
+# --------------------------------------------------------------------
+
+
+class _RaisingMoodScorer:
+    """A `MoodScorer` whose model call always raises, like a refused
+    Anthropic request."""
+
+    def score(self, entry_text: str, dimensions: Any) -> list[Any]:
+        raise RuntimeError("provider refused the request")
+
+
+class _NoScoresMoodScorer:
+    """A `MoodScorer` whose call returns nothing usable."""
+
+    def score(self, entry_text: str, dimensions: Any) -> list[Any]:
+        return []
+
+
+def _mood_dims() -> tuple[Any, ...]:
+    from journal.services.mood_dimensions import MoodDimension
+
+    return (
+        MoodDimension(
+            name="joy_sadness",
+            positive_pole="joy",
+            negative_pole="sadness",
+            scale_type="bipolar",
+            notes="...",
+        ),
+    )
+
+
+class TestProviderFailureFailsJob:
+    """A model call that fails must not leave a job marked succeeded
+    with nothing written (#88)."""
+
+    def _make_runner(
+        self,
+        jobs_repo: SQLiteJobRepository,
+        *,
+        scorer: Any,
+        extraction: FakeEntityExtractionService | None = None,
+        mood_backfill: Any = None,
+    ) -> tuple[JobRunner, FakeNotificationService]:
+        from journal.services.mood_scoring import MoodScoringService
+
+        notif = FakeNotificationService()
+        entries = FakeEntryRepository()
+        runner = JobRunner(
+            job_repository=jobs_repo,
+            entity_extraction_service=extraction or FakeEntityExtractionService(),
+            mood_backfill_callable=mood_backfill or FakeMoodBackfill(),
+            mood_scoring_service=MoodScoringService(
+                scorer, entries, _mood_dims(),  # type: ignore[arg-type]
+            ),
+            entry_repository=entries,  # type: ignore[arg-type]
+            ingestion_service=FakeIngestionService(),
+            notification_service=notif,  # type: ignore[arg-type]
+        )
+        return runner, notif
+
+    def test_mood_job_fails_when_scorer_raises(
+        self, jobs_repo: SQLiteJobRepository,
+    ) -> None:
+        runner, notif = self._make_runner(jobs_repo, scorer=_RaisingMoodScorer())
+        job = runner.submit_mood_score_entry(1, user_id=1)
+        runner.shutdown(wait=True, cancel_futures=False)
+
+        final = jobs_repo.get(job.id)
+        assert final is not None
+        assert final.status == "failed"
+        assert final.error_message
+        assert notif.success_calls == []
+        assert [c[1] for c in notif.failure_calls] == ["mood_score_entry"]
+
+    def test_mood_job_fails_when_scorer_returns_nothing(
+        self, jobs_repo: SQLiteJobRepository,
+    ) -> None:
+        runner, _ = self._make_runner(jobs_repo, scorer=_NoScoresMoodScorer())
+        job = runner.submit_mood_score_entry(1, user_id=1)
+        runner.shutdown(wait=True, cancel_futures=False)
+
+        final = jobs_repo.get(job.id)
+        assert final is not None
+        assert final.status == "failed"
+
+    def test_extraction_batch_fails_when_every_entry_failed(
+        self, jobs_repo: SQLiteJobRepository,
+    ) -> None:
+        failed = _make_extraction_result(707)
+        failed.error = "provider refused the request"
+        extraction = FakeEntityExtractionService(batch_results=[failed])
+        runner, notif = self._make_runner(
+            jobs_repo, scorer=_RaisingMoodScorer(), extraction=extraction,
+        )
+        job = runner.submit_entity_extraction({"stale_only": True}, user_id=1)
+        runner.shutdown(wait=True, cancel_futures=False)
+
+        final = jobs_repo.get(job.id)
+        assert final is not None
+        assert final.status == "failed"
+        assert final.error_message is not None
+        assert "provider refused the request" in final.error_message
+        assert notif.success_calls == []
+        assert [c[1] for c in notif.failure_calls] == ["entity_extraction"]
+
+    def test_extraction_batch_partial_failure_succeeds_with_count(
+        self, jobs_repo: SQLiteJobRepository,
+    ) -> None:
+        failed = _make_extraction_result(2)
+        failed.error = "provider refused the request"
+        extraction = FakeEntityExtractionService(
+            batch_results=[_make_extraction_result(1, entities_created=3), failed],
+        )
+        runner, notif = self._make_runner(
+            jobs_repo, scorer=_RaisingMoodScorer(), extraction=extraction,
+        )
+        job = runner.submit_entity_extraction({"stale_only": True}, user_id=1)
+        runner.shutdown(wait=True, cancel_futures=False)
+
+        final = jobs_repo.get(job.id)
+        assert final is not None
+        assert final.status == "succeeded"
+        assert final.result is not None
+        assert final.result["entries_failed"] == 1
+        assert len(notif.success_calls) == 1
+
+    def test_mood_backfill_fails_when_nothing_scored_and_errors(
+        self, jobs_repo: SQLiteJobRepository,
+    ) -> None:
+        mood_backfill = FakeMoodBackfill(
+            result=MoodBackfillResult(
+                scored=0, skipped=0, errors=["entry 707: provider refused"],
+            ),
+        )
+        runner, notif = self._make_runner(
+            jobs_repo, scorer=_RaisingMoodScorer(), mood_backfill=mood_backfill,
+        )
+        job = runner.submit_mood_backfill({"mode": "stale-only"}, user_id=1)
+        runner.shutdown(wait=True, cancel_futures=False)
+
+        final = jobs_repo.get(job.id)
+        assert final is not None
+        assert final.status == "failed"
+        assert final.error_message is not None
+        assert "provider refused" in final.error_message
+        assert notif.success_calls == []

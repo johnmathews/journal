@@ -1062,3 +1062,74 @@ class TestNonAdminSendsNothingWithoutOwnKeys:
         assert result.sent is False
         assert result.error == "Add your Pushover keys to send a test notification."
         mock_urlopen.assert_not_called()
+
+
+class TestDemoAccountsSendNoJobPushes:
+    """A demo account's job notifications must not reach anyone: demo
+    users are shared logins, and a failure there must not page the
+    owner through the admin fan-out (#88)."""
+
+    @pytest.fixture
+    def demo_repo(self, mock_user_repo: MagicMock) -> MagicMock:
+        demo = User(id=4, email="demo@x.com", display_name="Demo", is_demo=True)
+        admin = User(id=1, email="o@x.com", display_name="Owner", is_admin=True)
+        mock_user_repo.get_user_by_id.side_effect = (
+            lambda uid: demo if uid == 4 else admin
+        )
+        mock_user_repo.list_users.return_value = [admin, demo]
+        # Even with keys of its own, a demo account gets no push.
+        mock_user_repo.get_preference.side_effect = lambda uid, key: (
+            "k" if key in ("pushover_user_key", "pushover_app_token") else None
+        )
+        return mock_user_repo
+
+    @patch("journal.services.notifications.urllib.request.urlopen")
+    def test_admin_fan_out_skips_demo_job_failure(
+        self, mock_urlopen: MagicMock, svc: PushoverNotificationService,
+        demo_repo: MagicMock,
+    ) -> None:
+        mock_urlopen.return_value = _make_urlopen_response({"status": 1})
+        svc.notify_admin_job_failed(4, "mood_score_entry", "refused", None)
+        mock_urlopen.assert_not_called()
+
+    @patch("journal.services.notifications.urllib.request.urlopen")
+    def test_demo_user_gets_no_job_pushes(
+        self, mock_urlopen: MagicMock, svc: PushoverNotificationService,
+        demo_repo: MagicMock,
+    ) -> None:
+        mock_urlopen.return_value = _make_urlopen_response({"status": 1})
+        svc.notify_job_failed(4, "mood_score_entry", "refused", None)
+        svc.notify_job_success(4, "entity_extraction", {"entries_processed": 1})
+        svc.notify_job_retrying(4, "ingest_images", 1, 180, "busy", None)
+        svc.notify_pipeline_failed(4, "save_entry_pipeline", "body")
+        mock_urlopen.assert_not_called()
+
+    @patch("journal.services.notifications.urllib.request.urlopen")
+    def test_non_demo_failure_still_reaches_admin(
+        self, mock_urlopen: MagicMock, svc: PushoverNotificationService,
+        demo_repo: MagicMock,
+    ) -> None:
+        mock_urlopen.return_value = _make_urlopen_response({"status": 1})
+        svc.notify_admin_job_failed(3, "mood_score_entry", "refused", None)
+        assert mock_urlopen.call_count == 1
+
+
+class TestSuccessMessageReportsFailures:
+    def test_entity_extraction_reports_failed_entries(self) -> None:
+        msg = build_success_message(
+            "entity_extraction",
+            {"entries_processed": 3, "entries_failed": 1},
+        )
+        assert "- Failed 1 entries" in msg
+
+    def test_mood_backfill_reports_errors(self) -> None:
+        msg = build_success_message(
+            "mood_backfill", {"scored": 2, "skipped": 0, "errors": ["x"]},
+        )
+        assert "- Failed 1 entries" in msg
+
+    def test_no_failure_line_when_clean(self) -> None:
+        msg = build_success_message(
+            "entity_extraction", {"entries_processed": 3, "entries_failed": 0},
+        )
+        assert "Failed" not in msg

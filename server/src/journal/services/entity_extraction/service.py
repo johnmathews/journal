@@ -531,9 +531,9 @@ class EntityExtractionService:
     ) -> list[ExtractionResult]:
         """Run extraction across many entries with filter support.
 
-        Per-entry exceptions are captured and surfaced as warnings on
-        a synthetic ExtractionResult so one bad entry can't halt the
-        whole batch.
+        Per-entry exceptions are captured on a synthetic
+        ExtractionResult (``error`` set, plus a warning) so one bad
+        entry can't halt the whole batch.
 
         Args:
             on_progress: Optional keyword-only callback invoked as
@@ -574,6 +574,7 @@ class EntityExtractionService:
                         mentions_created=0,
                         relationships_created=0,
                         warnings=[f"extraction failed: {e}"],
+                        error=str(e),
                     )
                 )
             _report_progress(on_progress, idx, total)

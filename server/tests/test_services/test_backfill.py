@@ -492,10 +492,9 @@ class TestBackfillMoodScores:
 
         repo.create_entry("2026-04-01", "photo", "one", 1)
         repo.create_entry("2026-04-02", "photo", "two", 1)
-        # The MoodScoringService swallows exceptions internally and
-        # returns 0 — so the service itself never raises at the
-        # backfill layer. But we still want to verify that a
-        # returned-zero-score counts as a skip, not a crash.
+        # A provider failure is an error, not a skip: the backfill must
+        # report it so the job can fail instead of succeeding with
+        # nothing written (#88).
         from journal.providers.mood_scorer import RawMoodScore
 
         scorer = MagicMock()
@@ -512,11 +511,12 @@ class TestBackfillMoodScores:
         result = backfill_mood_scores(
             repository=repo, mood_scoring=svc, mode="stale-only"
         )
-        # First entry scored OK, second entry returned 0 (warning
-        # logged). The backfill counts both but distinguishes
-        # scored vs skipped.
+        # First entry scored OK; the second's provider failure is
+        # recorded as an error and the batch carries on.
         assert result.scored == 1
-        assert result.skipped == 1
+        assert result.skipped == 0
+        assert len(result.errors) == 1
+        assert "boom" in result.errors[0]
 
     def test_empty_dimensions_is_noop(self, repo):
         from journal.services.backfill import backfill_mood_scores

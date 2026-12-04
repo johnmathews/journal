@@ -263,11 +263,17 @@ def build_success_message(job_type: str, result: dict[str, Any]) -> str:
         parts.append(f"- Processed {processed} entries")
         parts.append(f"- Created {created} entities")
         parts.append(f"- Recorded {mentions} mentions")
+        failed = result.get("entries_failed", 0)
+        if failed:
+            parts.append(f"- Failed {failed} entries")
     elif job_type == "mood_backfill":
         scored = result.get("scored", 0)
         skipped = result.get("skipped", 0)
         parts.append(f"- Scored {scored} entries")
         parts.append(f"- Skipped {skipped} entries")
+        errors = result.get("errors") or []
+        if errors:
+            parts.append(f"- Failed {len(errors)} entries")
     elif job_type == "mood_score_entry":
         # The number of mood scores per entry is constant (one per
         # mood dimension), so the raw count adds no information.
@@ -502,6 +508,8 @@ class PushoverNotificationService:
         a lightweight notification when triggered manually.
         """
         try:
+            if self._is_demo_user(user_id):
+                return
             topic_key = _SUCCESS_TOPIC_MAP.get(job_type)
             if topic_key is not None and not self._is_topic_enabled(user_id, topic_key):
                 return
@@ -535,6 +543,8 @@ class PushoverNotificationService:
     ) -> None:
         """Notify a user that their job entered retry backoff."""
         try:
+            if self._is_demo_user(user_id):
+                return
             if not self._is_topic_enabled(user_id, "notif_job_retrying"):
                 return
 
@@ -572,6 +582,8 @@ class PushoverNotificationService:
     ) -> None:
         """Notify a user that their job failed permanently."""
         try:
+            if self._is_demo_user(user_id):
+                return
             if not self._is_topic_enabled(user_id, "notif_job_failed"):
                 return
 
@@ -613,6 +625,8 @@ class PushoverNotificationService:
         job failed.
         """
         try:
+            if self._is_demo_user(user_id):
+                return
             topic_key = _PIPELINE_FAILURE_TOPIC_MAP.get(
                 parent_job_type, "notif_job_failed",
             )
@@ -649,6 +663,11 @@ class PushoverNotificationService:
         already receive one from ``notify_job_failed``.
         """
         try:
+            # A demo account is a shared login: its failures are not
+            # the owner's to be paged about (the nightly demo cycle
+            # re-queues the work).
+            if self._is_demo_user(job_owner_user_id):
+                return
             label = _JOB_TYPE_LABELS.get(job_type, job_type)
             is_external = is_transient(exc) if exc is not None else False
             cause_tag = "External API issue" if is_external else "Internal error"
@@ -927,6 +946,15 @@ class PushoverNotificationService:
             if topic["key"] == topic_key:
                 return topic["default"]
         return False
+
+    def _is_demo_user(self, user_id: int) -> bool:
+        """True for a demo account (``users.is_demo``).
+
+        Job notifications for a demo account go to no one: the login
+        is shared, and its jobs are repaired by the nightly demo cycle.
+        """
+        user = self._user_repo.get_user_by_id(user_id)
+        return bool(user is not None and user.is_demo)
 
     def _get_admin_user_ids(self) -> list[int]:
         """Return IDs of all active admin users."""

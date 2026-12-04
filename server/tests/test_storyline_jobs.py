@@ -181,6 +181,7 @@ class _FakeExtractionResult:
     mentions_created: int = 0
     relationships_created: int = 0
     warnings: list[str] = field(default_factory=list)
+    error: str | None = None
 
 
 class _FakeExtraction:
@@ -869,6 +870,9 @@ def _build_minimal_runner(
 
     class _StubMood:
         def score_entry(self, *_a: Any, **_k: Any) -> int:  # noqa: ANN401
+            return 0
+
+        def score_entry_or_raise(self, *_a: Any, **_k: Any) -> int:  # noqa: ANN401
             return 0
 
     return JobRunner(

@@ -57,11 +57,18 @@ subdirectory with one file per job type.) Its contract:
 3. **Always reach a terminal state.** The worker body is wrapped in `try/except` so any exception — including unexpected
    ones from inside the service layer — is caught, logged, and recorded as `failed` with the exception message. A "stuck
    running" row is impossible under normal process lifetime.
-4. **Progress via callback.** `extract_batch` and `backfill_mood_scores` both accept an optional
+4. **A failed model call fails the job.** `mood_score_entry` calls `MoodScoringService.score_entry_or_raise`, so a
+   refused or empty model call ends the job `failed` instead of `succeeded` with nothing written (#88). Batch jobs
+   carry on past a failed entry and count it: `mood_backfill` records it in `errors`, and `entity_extraction` sets
+   `ExtractionResult.error` and reports `entries_failed`. A batch where every entry failed (`mood_backfill` with errors
+   and nothing scored, or `entity_extraction` with `entries_failed == entries_processed`) is marked `failed`; a partial
+   failure succeeds, and its success push adds a "Failed N entries" line. Failed work stays visible to a later run:
+   the entry still has no mood scores, or `entity_extraction_stale = 1`.
+5. **Progress via callback.** `extract_batch` and `backfill_mood_scores` both accept an optional
    `on_progress: Callable[[int, int], None]`. The runner passes a closure that writes to
    `jobs.progress_current / progress_total`. Callback exceptions in the service layer are swallowed and logged — a broken
    sink must never abort the batch.
-5. **Shutdown.** `JobRunner.shutdown(wait=False)` cancels pending futures and stops accepting new submissions. Registered
+6. **Shutdown.** `JobRunner.shutdown(wait=False)` cancels pending futures and stops accepting new submissions. Registered
    with `atexit` in `mcp_server/bootstrap.py`. Any job still running when the process dies will be left with `status=running` — see
    [restart recovery](#restart-recovery).
 
@@ -262,12 +269,14 @@ Entity extraction jobs store this summary in `result_json`:
 
 ```json
 {
- "processed": 42,
+ "entries_processed": 42,
  "entities_created": 18,
  "entities_matched": 67,
+ "entities_deleted": 0,
  "mentions_created": 112,
  "relationships_created": 9,
- "warnings": ["..."]
+ "warnings": ["..."],
+ "entries_failed": 0
 }
 ```
 
@@ -451,6 +460,12 @@ in-browser toast compression (which groups related toasts via job grouping in th
 
 Jobs triggered manually (entity extraction batch from the settings page, mood backfill) have no `parent_job_id` and
 notify individually as before. The pipeline grouping only applies to follow-up jobs auto-triggered by ingestion.
+
+### Demo accounts
+
+A demo account (`users.is_demo`) gets no job pushes, and its failures are left out of the admin fan-out
+(`notify_admin_job_failed`): the login is shared, and the nightly demo cycle re-queues the work. `PushoverNotificationService`
+checks the flag in every job notification method.
 
 ### Edge case: follow-ups fail to queue
 

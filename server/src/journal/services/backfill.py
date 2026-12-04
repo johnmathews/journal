@@ -325,7 +325,7 @@ def backfill_mood_scores(
                 continue
 
             try:
-                n = mood_scoring.score_entry(entry.id, text)
+                n = mood_scoring.score_entry_or_raise(entry.id, text)
             except Exception as exc:  # noqa: BLE001 — batch resilience
                 result.errors.append(f"entry {entry.id}: {exc}")
                 continue

@@ -9,7 +9,7 @@ import pytest
 from journal.db.repository import SQLiteEntryRepository
 from journal.providers.mood_scorer import RawMoodScore
 from journal.services.mood_dimensions import MoodDimension
-from journal.services.mood_scoring import MoodScoringService
+from journal.services.mood_scoring import MoodScoringError, MoodScoringService
 
 
 @pytest.fixture
@@ -132,3 +132,48 @@ class TestScoreEntry:
         by_dim = {s.dimension: s.score for s in stored}
         assert by_dim["joy_sadness"] == -0.2
         assert by_dim["agency"] == 0.3
+
+
+class TestScoreEntryOrRaise:
+    """The job worker's variant: a failed model call raises so the job
+    can be marked failed instead of succeeded-with-nothing (#88)."""
+
+    def test_scorer_exception_propagates(self, repo, dims) -> None:
+        scorer = MagicMock()
+        scorer.score.side_effect = RuntimeError("anthropic is down")
+        service = MoodScoringService(scorer, repo, dims)
+        entry = repo.create_entry("2026-04-01", "photo", "test", 1)
+
+        with pytest.raises(RuntimeError, match="anthropic is down"):
+            service.score_entry_or_raise(entry.id, "some text")
+        assert repo.get_mood_scores(entry.id) == []
+
+    def test_empty_result_raises(self, repo, dims) -> None:
+        scorer = MagicMock()
+        scorer.score.return_value = []
+        service = MoodScoringService(scorer, repo, dims)
+        entry = repo.create_entry("2026-04-01", "photo", "test", 1)
+
+        with pytest.raises(MoodScoringError, match="no scores"):
+            service.score_entry_or_raise(entry.id, "some text")
+
+    def test_nothing_to_score_returns_zero(self, repo, dims) -> None:
+        scorer = MagicMock()
+        entry = repo.create_entry("2026-04-01", "photo", "test", 1)
+
+        assert MoodScoringService(scorer, repo, ()).score_entry_or_raise(
+            entry.id, "text",
+        ) == 0
+        assert MoodScoringService(scorer, repo, dims).score_entry_or_raise(
+            entry.id, "  ",
+        ) == 0
+        scorer.score.assert_not_called()
+
+    def test_happy_path_writes_scores(self, repo, dims) -> None:
+        scorer = MagicMock()
+        scorer.score.return_value = [RawMoodScore("joy_sadness", 0.5, 0.9)]
+        service = MoodScoringService(scorer, repo, dims)
+        entry = repo.create_entry("2026-04-01", "photo", "test", 1)
+
+        assert service.score_entry_or_raise(entry.id, "text") == 1
+        assert len(repo.get_mood_scores(entry.id)) == 1
