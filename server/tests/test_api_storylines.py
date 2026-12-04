@@ -150,6 +150,9 @@ def app_with_storylines(
         def score_entry(self, *_a: Any, **_k: Any) -> int:  # noqa: ANN401
             return 0
 
+        def score_entry_or_raise(self, *_a: Any, **_k: Any) -> int:  # noqa: ANN401
+            return 0
+
     runner = JobRunner(
         job_repository=job_repo,
         entity_extraction_service=_StubExtraction(),  # type: ignore[arg-type]

@@ -4,9 +4,16 @@ the SQLite repository.
 Kept as a thin layer with one job: run the scorer against an
 entry, translate the provider's `RawMoodScore` objects into the
 repository's `(dimension, score, confidence)` tuples, persist them
-via `replace_mood_scores`, and log — but never raise — if the
-scorer fails. Ingestion must never fail because mood scoring had
-a bad day.
+via `replace_mood_scores`.
+
+Two entry points, for two kinds of caller:
+
+- `score_entry` logs and never raises. Inline ingestion uses it:
+  ingestion must never fail because mood scoring had a bad day.
+- `score_entry_or_raise` raises when the model call fails or returns
+  nothing usable. The `mood_score_entry` job and the backfill use it,
+  so a failed call ends as a failed job or a counted error instead of
+  a success with nothing written (#88).
 """
 
 from __future__ import annotations
@@ -20,6 +27,10 @@ if TYPE_CHECKING:
     from journal.services.mood_dimensions import MoodDimension
 
 log = logging.getLogger(__name__)
+
+
+class MoodScoringError(Exception):
+    """The scorer answered but gave nothing usable to store."""
 
 
 class MoodScoringService:
@@ -51,12 +62,31 @@ class MoodScoringService:
     def score_entry(self, entry_id: int, text: str) -> int:
         """Score a single entry and persist the results.
 
-        Returns the number of scores written. Zero means either
-        the scorer returned nothing usable or the underlying API
-        call raised — in both cases a warning has been logged and
-        the caller (typically ingestion) can continue unchanged.
+        Returns the number of scores written. Zero means there was
+        nothing to score, the scorer returned nothing usable, or the
+        model call raised. A warning is logged for the last two, and
+        the caller (inline ingestion) carries on unchanged.
 
-        Never raises. Scoring is an enrichment, not a core step.
+        Never raises. Callers that must know about a failure use
+        `score_entry_or_raise`.
+        """
+        try:
+            return self.score_entry_or_raise(entry_id, text)
+        except Exception as e:  # noqa: BLE001 — enrichment must not break ingestion
+            log.warning("Mood scorer failed for entry %d: %s", entry_id, e)
+            return 0
+
+    def score_entry_or_raise(self, entry_id: int, text: str) -> int:
+        """Score a single entry and persist the results, or raise.
+
+        Returns the number of scores written, or 0 when there is
+        nothing to score (no dimensions loaded, or empty text): those
+        are not failures.
+
+        Raises the scorer's own exception when the model call fails,
+        so `friendly_error` and `is_transient` see the real type, and
+        `MoodScoringError` when the call returns no scores. Nothing is
+        written in either case.
         """
         if not self._dimensions:
             log.debug(
@@ -70,19 +100,11 @@ class MoodScoringService:
             )
             return 0
 
-        try:
-            raw_scores = self._scorer.score(text, self._dimensions)
-        except Exception as e:
-            log.warning(
-                "Mood scorer failed for entry %d: %s", entry_id, e
-            )
-            return 0
-
+        raw_scores = self._scorer.score(text, self._dimensions)
         if not raw_scores:
-            log.warning(
-                "Mood scorer returned no scores for entry %d", entry_id
+            raise MoodScoringError(
+                f"Mood scorer returned no scores for entry {entry_id}"
             )
-            return 0
 
         rows: list[tuple[str, float, float | None, str | None]] = [
             (r.dimension_name, r.value, r.confidence, r.rationale)

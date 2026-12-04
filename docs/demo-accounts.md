@@ -59,7 +59,8 @@ same mood scoring, entity extraction and storyline checks as one typed into the 
    (`server/src/journal/demo/seeds/<corpus>/context/`).
 5. **Publish** every due entry not in the account's `demo_feed_ledger`, oldest first, at most one a minute, waiting for
    each entry's jobs before the next. Then any entry still missing its extraction or mood scores (a restart cancels
-   queued jobs) gets them queued again.
+   queued jobs, or a refused model call fails them) gets them queued again. A demo account's job failures push to no
+   one, the owner included ([`server/docs/jobs.md`](../server/docs/jobs.md#demo-accounts)).
 6. **Seed storylines.** Each seed storyline (`seeds/<corpus>/storylines.json`) the account lacks is created on the
    entities its anchor names match, and bootstrapped once.
 7. **Snapshot and reopen.** The new snapshot replaces the old, which is kept as `.prev`. When the cycle restored or

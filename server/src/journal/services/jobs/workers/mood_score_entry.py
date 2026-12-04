@@ -51,7 +51,10 @@ def run_mood_score_entry(
                 )
             return
 
-        count = ctx.mood_scoring.score_entry(entry_id, text)
+        # Raises when the model call fails or returns no scores, so the
+        # except below marks the job failed instead of succeeded with
+        # nothing written (#88).
+        count = ctx.mood_scoring.score_entry_or_raise(entry_id, text)
         ctx.jobs.update_progress(job_id, 1, 1)
         result = {"entry_id": entry_id, "scores_written": count}
         ctx.jobs.mark_succeeded(job_id, result)

@@ -329,6 +329,10 @@ class ExtractionResult:
     # only meaningful for single-entry re-extractions triggered by an
     # edit-save pipeline.
     entities_deleted: int = 0
+    # Set by ``extract_batch`` when this entry's extraction raised (a
+    # refused model call, say); the counts are then all 0. The job
+    # worker counts these to decide whether the batch failed (#88).
+    error: str | None = None
 
 
 JobStatus = Literal["queued", "running", "succeeded", "failed"]

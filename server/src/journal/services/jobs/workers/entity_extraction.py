@@ -13,6 +13,10 @@ if TYPE_CHECKING:
 log = logging.getLogger(__name__)
 
 
+class BatchExtractionError(Exception):
+    """Every entry in an extraction batch failed."""
+
+
 def run_entity_extraction(
     ctx: WorkerContext, job_id: str, params: dict[str, Any],
 ) -> None:
@@ -48,6 +52,7 @@ def run_entity_extraction(
                 user_id=job_user_id,
             )
 
+        failed = [r for r in results if r.error is not None]
         summary: dict[str, Any] = {
             "entries_processed": len(results),
             "entities_created": sum(r.entities_created for r in results),
@@ -58,7 +63,18 @@ def run_entity_extraction(
                 r.relationships_created for r in results
             ),
             "warnings": [w for r in results for w in r.warnings],
+            "entries_failed": len(failed),
         }
+        if failed and len(failed) == len(results):
+            # Every entry's extraction raised (a provider outage, say):
+            # nothing was written, so the job must not say succeeded
+            # (#88). The except below marks it failed and notifies.
+            # A partial failure still succeeds, and the success push
+            # reports the failed count.
+            raise BatchExtractionError(
+                f"Entity extraction failed for all {len(failed)} entries: "
+                f"{failed[0].error}"
+            )
         ctx.jobs.mark_succeeded(job_id, summary)
 
         # Single-entry extraction corresponds to one newly-ingested (or

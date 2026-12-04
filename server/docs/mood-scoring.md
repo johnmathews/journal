@@ -10,6 +10,12 @@ Claude Sonnet 4.6, `claude-sonnet-4-6`, via the Anthropic Messages tool-use API)
 `mood_scores` table via `replace_mood_scores`. Scoring failures are logged but never propagate back into ingestion — an
 entry is always saved even if scoring fails.
 
+The service has two entry points. `score_entry` logs a failure and returns 0; inline ingestion uses it.
+`score_entry_or_raise` raises when the model call fails or returns no scores, and returns 0 only when there is nothing
+to score (no facets loaded, empty text). The `mood_score_entry` job and `journal backfill-mood` use it, so a failed call
+ends the job `failed`, or is counted in the backfill's `errors`, instead of passing as a success
+([`jobs.md`](jobs.md#jobrunner)).
+
 ## Runtime toggle
 
 The `enable_mood_scoring` setting is editable at runtime from the webapp's Settings page. The runtime settings callback

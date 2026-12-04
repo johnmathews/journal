@@ -425,6 +425,10 @@ class TestBatchExtraction:
         assert len(results) == 2
         assert results[0].entities_created == 1
         assert any("extraction failed" in w for w in results[1].warnings)
+        # The failure is also flagged structurally, so the job worker
+        # can count it without parsing warning strings (#88).
+        assert results[0].error is None
+        assert results[1].error == "boom"
 
     def test_stale_only_filter(
         self,

@@ -13,6 +13,10 @@ if TYPE_CHECKING:
 log = logging.getLogger(__name__)
 
 
+class MoodBackfillError(Exception):
+    """Every scoring attempt in a mood backfill failed."""
+
+
 def run_mood_backfill(
     ctx: WorkerContext, job_id: str, params: dict[str, Any],
 ) -> None:
@@ -42,6 +46,15 @@ def run_mood_backfill(
             "skipped": backfill_result.skipped,
             "errors": list(backfill_result.errors),
         }
+        if backfill_result.errors and backfill_result.scored == 0:
+            # Every scoring attempt failed (a provider outage, say):
+            # nothing was written, so the job must not say succeeded
+            # (#88). A partial failure still succeeds, and the success
+            # push reports the failed count.
+            raise MoodBackfillError(
+                f"Mood scoring failed for all {len(backfill_result.errors)} "
+                f"entries: {backfill_result.errors[0]}"
+            )
         ctx.jobs.mark_succeeded(job_id, summary)
         ctx.notifier.notify_success(
             params.get("user_id"), "mood_backfill", summary,
