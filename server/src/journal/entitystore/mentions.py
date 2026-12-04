@@ -86,6 +86,32 @@ class _MentionsMixin:
         rows = conn.execute(sql, params).fetchall()
         return [_row_to_mention(r) for r in rows]
 
+    def get_mentions_with_dates_for_entity(
+        self,
+        entity_id: int,
+        limit: int = 50,
+        offset: int = 0,
+        user_id: int | None = None,
+    ) -> list[tuple[EntityMention, str]]:
+        """``get_mentions_for_entity`` with each mention's entry date.
+
+        One query joins the source entry, so callers need no per-mention
+        entry lookup. Same rows, order and ``user_id`` scoping as
+        ``get_mentions_for_entity``; the inner join is safe because
+        ``entity_mentions.entry_id`` cascades on delete.
+        """
+        user_filter = " AND e.user_id = ?" if user_id is not None else ""
+        user_params: tuple[int, ...] = (user_id,) if user_id is not None else ()
+        sql = (
+            "SELECT m.*, e.entry_date AS entry_date FROM entity_mentions m"
+            " JOIN entries e ON e.id = m.entry_id"
+            f" WHERE m.entity_id = ?{user_filter}"
+            " ORDER BY m.created_at DESC, m.id DESC LIMIT ? OFFSET ?"
+        )
+        conn = self._conn()  # type: ignore[attr-defined]
+        rows = conn.execute(sql, (entity_id, *user_params, limit, offset)).fetchall()
+        return [(_row_to_mention(r), r["entry_date"]) for r in rows]
+
     def get_dated_entity_excerpts(
         self,
         entity_id: int,

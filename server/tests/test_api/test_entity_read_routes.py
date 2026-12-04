@@ -9,9 +9,12 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    import sqlite3
+
     import pytest
     from starlette.testclient import TestClient
 
+    from journal.db.factory import ConnectionFactory
     from journal.db.repository import SQLiteEntryRepository
     from journal.entitystore.store import SQLiteEntityStore
 
@@ -166,22 +169,74 @@ class TestEntityMentions:
         assert mention["entry_date"] == "2026-03-22"
         assert client.contract_check.checked[-1] == "api_entity_mentions"
 
-    def test_mention_whose_entry_is_gone_has_a_null_entry_date(
+    def test_mentions_are_scoped_to_the_users_entries(
         self,
         client: TestClient,
         repo: SQLiteEntryRepository,
         services: dict,
+    ) -> None:
+        """A mention in another user's entry is not returned."""
+        entity_store: SQLiteEntityStore = services["entity_store"]
+        alice_id, entry_id = self._seed_mention(repo, entity_store)
+        other = services["user_repo"].create_user("other@example.com", "Other")
+        theirs = repo.create_entry(
+            "2026-03-23", "photo", "Alice again.", 2, user_id=other.id,
+        )
+        entity_store.create_mention(alice_id, theirs.id, "Alice again", 0.5, "run-2")
+
+        body = client.get(f"/api/entities/{alice_id}/mentions").json()
+
+        assert [m["entry_id"] for m in body["mentions"]] == [entry_id]
+        assert body["total"] == 1
+
+    def test_entry_dates_are_not_looked_up_one_mention_at_a_time(
+        self,
+        client: TestClient,
+        repo: SQLiteEntryRepository,
+        services: dict,
+        api_factory: ConnectionFactory,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        """F19: the route looks each mention's entry up separately, so an
-        entry deleted between the two reads yields ``entry_date: null``.
-        The contract declares it nullable; the runtime check validates it."""
-        alice_id, _ = self._seed_mention(repo, services["entity_store"])
-        monkeypatch.setattr(services["query"], "get_entry", lambda *a, **kw: None)
+        """#43 F29: the statement count must not grow with the mentions, and
+        the route must not fetch each mention's entry separately."""
+        entity_store: SQLiteEntityStore = services["entity_store"]
+        few = entity_store.create_entity("person", "Bea", "", "2026-03-01", user_id=1)
+        many = entity_store.create_entity("person", "Cy", "", "2026-03-01", user_id=1)
+        for entity, count in ((few, 1), (many, 4)):
+            for i in range(count):
+                entry = repo.create_entry(
+                    f"2026-03-{i + 1:02d}", "photo", f"Saw {entity.canonical_name}.", 2,
+                )
+                entity_store.create_mention(entity.id, entry.id, "q", 0.9, "run-1")
 
-        resp = client.get(f"/api/entities/{alice_id}/mentions")
+        get_entry_calls: list[int] = []
+        real_get_entry = services["query"].get_entry
 
-        assert resp.status_code == 200
-        [mention] = resp.json()["mentions"]
-        assert mention["entry_date"] is None
-        assert client.contract_check.checked[-1] == "api_entity_mentions"
+        def get_entry_spy(entry_id: int, *args: object, **kwargs: object) -> object:
+            get_entry_calls.append(entry_id)
+            return real_get_entry(entry_id, *args, **kwargs)
+
+        monkeypatch.setattr(services["query"], "get_entry", get_entry_spy)
+
+        # The handler runs on the TestClient's thread, which has its own
+        # connection: trace every connection the factory hands out.
+        statements: list[str] = []
+        real_get = api_factory.get
+
+        def traced_get() -> sqlite3.Connection:
+            conn = real_get()
+            conn.set_trace_callback(statements.append)
+            return conn
+
+        monkeypatch.setattr(api_factory, "get", traced_get)
+
+        counts: dict[int, int] = {}
+        for entity, count in ((few, 1), (many, 4)):
+            statements.clear()
+            body = client.get(f"/api/entities/{entity.id}/mentions").json()
+            assert body["total"] == count
+            assert all(m["entry_date"] for m in body["mentions"])
+            counts[count] = len(statements)
+
+        assert counts[4] == counts[1], counts
+        assert get_entry_calls == []

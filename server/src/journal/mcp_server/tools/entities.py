@@ -161,26 +161,25 @@ def journal_get_entity_relationships(
     entity = store.get_entity(entity_id, user_id=user_id)
     if entity is None:
         return f"Entity {entity_id} not found."
-    outgoing, incoming = store.get_relationships_for_entity(entity_id, user_id=user_id)
+    # Joined with both entities, so no per-edge name lookup (#43 F29).
+    outgoing, incoming = store.get_relationship_details_for_entity(
+        entity_id, user_id=user_id,
+    )
     if not outgoing and not incoming:
         return f"No relationships recorded for {entity.canonical_name}."
     lines = [f"Relationships for {entity.canonical_name}:"]
     if outgoing:
         lines.append(f"  Outgoing ({len(outgoing)}):")
         for r in outgoing:
-            other = store.get_entity(r.object_entity_id, user_id=user_id)
-            other_name = other.canonical_name if other else f"#{r.object_entity_id}"
             lines.append(
-                f"    -> {r.predicate} -> {other_name} "
+                f"    -> {r.predicate} -> {r.object_name} "
                 f"(entry {r.entry_id}, conf {r.confidence:.2f})"
             )
     if incoming:
         lines.append(f"  Incoming ({len(incoming)}):")
         for r in incoming:
-            other = store.get_entity(r.subject_entity_id, user_id=user_id)
-            other_name = other.canonical_name if other else f"#{r.subject_entity_id}"
             lines.append(
-                f"    <- {r.predicate} <- {other_name} "
+                f"    <- {r.predicate} <- {r.subject_name} "
                 f"(entry {r.entry_id}, conf {r.confidence:.2f})"
             )
     return "\n".join(lines)
