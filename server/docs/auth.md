@@ -80,6 +80,12 @@ briefly in Admin → Runtime (there is no CLI that creates users), then off agai
    }
    ```
 4. Server validates the key by SHA-256 hashing and looking up in `api_keys`
+5. The client's `initialize` request opens an MCP session, and the response's `mcp-session-id` header names it.
+   `McpSessionOwnerMiddleware` (`auth.py`) records the user who opened it. A later request carrying that session
+   ID passes only if it is authenticated as the same user. Any other request gets the SDK's own 404
+   `Session not found`, as for a session that does not exist, so a tool call always runs as the user who sent it.
+   The table is per process and bounded (10,000 sessions, oldest dropped first). A dropped or restarted session
+   answers 404, and MCP clients then open a new one.
 
 ## Account Lockout and Login Errors
 
@@ -187,6 +193,7 @@ All user-generated data is scoped by `user_id`:
 - **FTS5 search** — scoped via JOIN with entries table
 
 A user can never see another user's data through any API endpoint or MCP tool.
+An MCP session belongs to the user who opened it (see [Login Flow (MCP / API)](#login-flow-mcp--api)).
 
 Every write names its owner. The ingest methods (`IngestionService.ingest_*`, re-embed and rechunk),
 `SQLiteEntityStore.create_entity` and entity extraction take a required `user_id`; there is no fallback to
