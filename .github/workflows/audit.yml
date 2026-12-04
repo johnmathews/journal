@@ -1,0 +1,63 @@
+name: Dependency audit
+
+# Runs the dependency audits on their own, every week, so an advisory shows up
+# as a red scheduled run (GitHub emails the owner) rather than as a surprise
+# blocker on an unrelated pull request. server.yml still runs pip-audit on
+# every server change; this adds the weekly run and the webapp's npm audit,
+# which no other workflow runs. Builds and pushes nothing.
+#
+# GitHub disables scheduled workflows in a public repo after 60 days with no
+# repository activity. Re-enable it in the Actions tab if that happens.
+
+on:
+  schedule:
+    - cron: "0 6 * * 1" # Mondays 06:00 UTC
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/audit.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  server:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: "latest"
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+
+      # Same command as server.yml's gate: audit the exact pinned set from
+      # uv.lock, without installing anything.
+      - name: Audit dependencies (pip-audit)
+        run: |
+          uv export --no-emit-project --format requirements-txt > /tmp/audit-reqs.txt
+          uvx pip-audit -r /tmp/audit-reqs.txt --disable-pip
+
+  webapp:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: webapp
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: webapp/.nvmrc
+
+      # Reads package-lock.json against the npm advisory database. High and
+      # critical advisories fail the run; lower ones are printed only.
+      - name: Audit dependencies (npm audit)
+        run: npm audit --audit-level=high

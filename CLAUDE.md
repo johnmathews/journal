@@ -60,7 +60,8 @@ Skip noisy folders: `webapp/node_modules`, `webapp/dist`, `server/htmlcov`, `ser
 
 ## CI
 
-Three workflows, each triggered only by its own folder (plus `contract/` and the workflow file itself):
+Three workflows run on changes, each triggered only by its own folder (plus `contract/` and the workflow file itself),
+and one runs on a schedule:
 
 - `.github/workflows/server.yml` — ruff, unit tests with coverage, pip-audit, ChromaDB integration tests; on `main`
   pushes the server and chromadb images.
@@ -68,6 +69,8 @@ Three workflows, each triggered only by its own folder (plus `contract/` and the
   `tokens:check`, build; on `main` pushes the webapp image.
 - `.github/workflows/design-system.yml` — the design-system gate (`scripts/check_design_system.py --complete`) on
   `brand/design-system/**`. No image.
+- `.github/workflows/audit.yml` — pip-audit (server) and `npm audit --audit-level=high` (webapp), every Monday at
+  06:00 UTC and on demand. A red run means a new advisory: GitHub emails the owner. No image.
 
 After pushing, watch the run(s) for the parts you changed (`gh run list -R johnmathews/journal --limit 5`, then
 `gh run watch <id>`). Work is not done until CI is green. If CI fails: read the logs, fix, run the suite locally,
