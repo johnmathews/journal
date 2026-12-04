@@ -1,3 +1,5 @@
+**Status:** closed 2026-07-13.
+
 # Entry Date Integrity (Webapp) Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
@@ -8,7 +10,7 @@
 
 **Tech Stack:** Vue 3 + TypeScript, Pinia, Tailwind CSS 4, Vitest + Vue Test Utils.
 
-**Spec:** `../journal-server` repo → `docs/superpowers/specs/2026-07-13-entry-date-integrity-design.md`. Server plan: same repo → `docs/superpowers/plans/2026-07-13-entry-date-integrity-server.md` (must be deployed first — the field must exist in API payloads).
+**Spec:** [`server/docs/archive/2026-07-13-entry-date-integrity-design.md`](../../../server/docs/archive/2026-07-13-entry-date-integrity-design.md). Server plan: [`server/docs/archive/2026-07-13-entry-date-integrity-server.md`](../../../server/docs/archive/2026-07-13-entry-date-integrity-server.md) (must be deployed first — the field must exist in API payloads).
 
 ## Global Constraints
 
