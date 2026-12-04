@@ -497,6 +497,21 @@ describe('EntryDetailView in a demo account', () => {
     expect(wrapper.find('[data-testid="date-input"]').exists()).toBe(false)
   })
 
+  it('shows the unconfirmed-date pill disabled and faded (#87)', async () => {
+    const wrapper = await mountWithEntry({ date_confirmed: false }, demoPinia())
+    const pill = wrapper.find('[data-testid="unconfirmed-date-pill"]')
+    expect(pill.attributes('disabled')).toBeDefined()
+    // The design system's disabled rule (Button and Locked cards).
+    expect(pill.classes()).toEqual(
+      expect.arrayContaining([
+        'disabled:opacity-50',
+        'disabled:cursor-not-allowed',
+      ]),
+    )
+    await pill.trigger('click')
+    expect(wrapper.find('[data-testid="date-input"]').exists()).toBe(false)
+  })
+
   it('shows no lock line in a normal account', async () => {
     const wrapper = await mountWithEntry()
     await switchToEditMode(wrapper)
