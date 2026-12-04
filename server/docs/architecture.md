@@ -69,6 +69,9 @@ packages during the 2026-05-07/08 refactor round; references below are to the pa
   [`docs/api-contract.md`](../../docs/api-contract.md) at the repo root).
 - **Auth REST surface** (`auth_api/`) — login/logout, registration, profile, API keys, admin reload endpoints.
   Split across `auth_api/{core,account,profile,api_keys,admin,_shared}.py`. See `docs/auth.md`.
+- **Auth middleware** (`auth.py`) — session or API-key authentication on every route, the demo-account lock,
+  and `McpSessionOwnerMiddleware`, which ties each MCP session to the user who opened it (`docs/auth.md`,
+  "Login Flow (MCP / API)").
 - **CLI** (`cli/`) — argparse-based command-line interface. All argparse setup and `cmd_*` handlers for the simple
   subcommands live in `cli/__init__.py`; per-resource handler modules `cli/entities.py` and `cli/mood.py` hold the
   larger entity- and mood-related commands, with shared service wiring in `cli/_services.py` and seed data in

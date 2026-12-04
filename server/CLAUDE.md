@@ -16,7 +16,8 @@ src/journal/
   config.py             — Configuration from environment variables
   logging.py            — Structured logging setup
   models.py             — Shared data models (dataclasses)
-  auth.py               — Session/API-key auth middleware (incl. the demo-account lock)
+  auth.py               — Session/API-key auth middleware (incl. the demo-account lock);
+                          McpSessionOwnerMiddleware ties each MCP session to its opener
   demo_policy.py        — What a shared demo account may not do (route deny rules,
                           appearance-only preferences)
   demo/                 — Demo diary corpora (data/), date mapping (mapping.py) and seeds
@@ -123,13 +124,14 @@ journal/                — Development journal entries (YYMMDD-name.md)
 - `uv run ruff check src/ tests/` — Lint
 - `uv run journal` — Run CLI
 - `uv run journal contract export` — Regenerate `../contract/api.schema.json` after changing a response TypedDict
+- `uv run --with jsonschema python scripts/check_api_doc_examples.py` — Check `docs/api.md`'s response examples against the contract
 - `docker compose up` — Run full stack (app + ChromaDB)
 
 ## Running tests locally
 
 The suite has two tiers:
 
-- **Unit tests** (~2950 tests): pure Python + in-memory SQLite. No
+- **Unit tests** (~4000 tests): pure Python + in-memory SQLite. No
   external services. `uv run pytest` runs them and they always pass.
 - **Integration tests** (`tests/integration/`, marked
   `@pytest.mark.integration`): need a real ChromaDB. `tests/integration/
@@ -139,7 +141,7 @@ The suite has two tiers:
   **auto-skips the suite
   with an actionable reason** if Chroma isn't reachable. So plain
   `uv run pytest` from a cold dev box now reports
-  "2954 passed, 11 skipped" rather than 11 errors.
+  "N passed, 13 skipped" rather than 13 errors.
 
 Three modes:
 
@@ -148,12 +150,12 @@ Three modes:
 2. **Run integration tests too:** bring up Chroma first, then run.
    ```bash
    docker compose -f docker-compose.dev.yml up -d   # Chroma on :8401
-   uv run pytest                                    # all 2594 pass
+   uv run pytest                                    # unit + integration
    ```
 3. **Match what CI does for the unit job (force-skip integration even
    if Chroma is up):** `uv run pytest -m "not integration"`. CI runs
    the integration job separately with `CHROMADB_PORT=8000` against its
-   own service container — see `.github/workflows/ci-and-deploy.yml`.
+   own service container — see `../.github/workflows/server.yml`.
 
 `CHROMADB_PORT` defaults to `8401` locally because that's what
 `docker-compose.dev.yml` exposes; the previous default of 8000 silently

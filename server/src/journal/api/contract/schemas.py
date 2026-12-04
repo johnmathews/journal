@@ -316,7 +316,8 @@ class EntityMention(TypedDict):
     entity_id: int
     entry_id: int
     entry_date: str | None
-    """Null when the entry could not be loaded (e.g. deleted mid-request)."""
+    """The source entry's date. Always set in practice: mentions are read joined with
+    their entry, and a deleted entry takes its mentions with it."""
     quote: str
     confidence: float
     extraction_run_id: str

@@ -70,7 +70,7 @@ This starts:
 ```
                     MCP Client (Nanoclaw)
                           |
-                    MCP Server (FastMCP)
+                    MCP Server (MCPServer)
                           |
               +-----------+-----------+
               |                       |
