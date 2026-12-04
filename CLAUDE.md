@@ -122,6 +122,14 @@ applies to bugs found in development, review, CI or production.
   entries (`yymmdd-name.md`) go in the part's `journal/`, or the root `journal/` when they span both.
 - Python: type annotations everywhere, `uv` only, `pytest` + `coverage`.
 
+## Verification artefacts
+
+Screenshots, Playwright output, review diffs and other captures from a verification run go outside the repo: the
+session's scratchpad, or `/tmp`. Never write them into the checkout, where `.gitignore` hides them and they pile up
+unseen. Delete what you made when the run ends. To see leftovers: `git status --short --ignored`, ignoring
+`node_modules/`, `.venv/` and caches. [`webapp/docs/development.md`](webapp/docs/development.md#verification-artefacts)
+has the cleanup command.
+
 ## Documentation lifecycle
 
 - Prefer shorter docs over long ones, but no hard length cap — let scope and detail required dictate length.

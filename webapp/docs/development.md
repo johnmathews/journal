@@ -168,6 +168,29 @@ cd server && docker compose -f docker-compose.dev.yml down   # from the repo roo
 
 The SQLite DB persists between runs at `server/journal.db`. Delete it to start clean — it will be re-created on next backend start.
 
+### Verification artefacts
+
+Screenshots and Playwright output from checking UI work go outside the repo, in the session's scratchpad or `/tmp`.
+Inside the checkout, `.gitignore` hides them (`screenshots/`, `/*.png`, `.playwright-mcp/`), so they pile up
+unseen; the 2026-09-07 tidy removed about 31 MB of them.
+
+To see what has piled up, from the repo root:
+
+```bash
+git status --short --ignored | grep -v -e node_modules -e __pycache__ -e '\.venv'
+```
+
+To remove the usual capture and build output (named folders only; data, dependencies and run state are untouched):
+
+```bash
+rm -rf screenshots webapp/screenshots webapp/coverage webapp/dist server/htmlcov \
+  .playwright-mcp webapp/.playwright-mcp server/.playwright-mcp
+```
+
+Delete a stray image at the webapp root by name. Don't reach for `git clean -X`: it removes every ignored path,
+including `node_modules/`, `.venv/`, `.env` and the engineering-team run folders. A dry run with a pathspec still
+listed all of those.
+
 ## Commands
 
 | Command              | Description                                      |
