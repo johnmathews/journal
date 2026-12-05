@@ -27,6 +27,7 @@ from journal.cli.demo import add_demo_parser, cmd_demo
 from journal.cli.entities import (
     cmd_backfill_entity_embeddings,
     cmd_extract_entities,
+    cmd_purge_function_word_entities,
     cmd_renormalise_entity_casing,
     cmd_repair_entity_names,
 )
@@ -729,6 +730,22 @@ def main():
         help="Apply proposed repairs (default is dry-run)",
     )
 
+    # purge-function-word-entities
+    p_purge = subparsers.add_parser(
+        "purge-function-word-entities",
+        help=(
+            "Delete entities named only with function words ('The', 'And'). "
+            "Dry-run by default; pass --apply to delete. Rewrites a demo "
+            "account's snapshot so the nightly reset keeps the cleanup."
+        ),
+    )
+    p_purge.add_argument(
+        "--user-id", type=int, default=None, help="Only this user's entities"
+    )
+    p_purge.add_argument(
+        "--apply", action="store_true", help="Delete (default is dry-run)"
+    )
+
     # renormalise-entity-casing
     p_renorm = subparsers.add_parser(
         "renormalise-entity-casing",
@@ -1010,6 +1027,7 @@ def main():
         "extract-entities": cmd_extract_entities,
         "backfill-entity-embeddings": cmd_backfill_entity_embeddings,
         "repair-entity-names": cmd_repair_entity_names,
+        "purge-function-word-entities": cmd_purge_function_word_entities,
         "renormalise-entity-casing": cmd_renormalise_entity_casing,
         "migrate-chromadb": cmd_migrate_chromadb,
         "fitness-reauth-strava": cmd_fitness_reauth_strava,

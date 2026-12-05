@@ -19,6 +19,8 @@ import logging
 import re
 from typing import TYPE_CHECKING
 
+from journal.services.entity_naming import is_function_words_only
+
 if TYPE_CHECKING:
     from journal.db.repository import EntryRepository
     from journal.entitystore.store import EntityStore
@@ -34,6 +36,8 @@ def is_canonical_name_supported(
     mention quotes, or in the ``final_text`` of any entry the entity is
     mentioned in.
 
+    A name made only of function words ("The", "And") is never supported.
+
     Comparison is **case-insensitive** and **whitespace-tolerant**:
     whitespace runs on both sides are collapsed to a single space before
     substring matching. This mirrors the provider-level repair so a
@@ -45,6 +49,10 @@ def is_canonical_name_supported(
         # An empty canonical can't be 'found' anywhere meaningful;
         # don't quarantine on that signal alone.
         return True
+    if is_function_words_only(canonical):
+        # "The" or "And" is in nearly every quote, so the substring
+        # check below would always pass. Such a name is never a name.
+        return False
     canonical_lower = re.sub(r"\s+", " ", canonical.lower())
 
     # 1. Mention quotes — there may be many across all entries. We pull

@@ -54,6 +54,36 @@ _DUTCH_PARTICLES: frozenset[str] = frozenset({
 # All particles checked in the algorithm.
 _NON_LEADING_LOWERCASE: frozenset[str] = _LOWERCASE_ARTICLES | _DUTCH_PARTICLES
 
+# Words that cannot be an entity name on their own, and that a name does
+# not end with. Extraction once cut hallucinated names down to "The" or
+# "And" because those were the only words of the name found in the quote.
+FUNCTION_WORDS: frozenset[str] = _LOWERCASE_ARTICLES | frozenset({
+    "from", "into", "about", "as", "but", "nor", "so", "than", "that", "this",
+    "these", "those", "my", "his", "her", "its", "our", "their", "your",
+})
+
+_TOKEN_PUNCTUATION = ",.;:!?\"'()[]{}"
+
+
+def _function_word_flags(name: str) -> list[bool]:
+    tokens = (t.strip(_TOKEN_PUNCTUATION).lower() for t in name.split())
+    return [t in FUNCTION_WORDS for t in tokens if t]
+
+
+def is_function_words_only(name: str) -> bool:
+    """True if every word of ``name`` is a function word ("The", "of the").
+
+    An empty or blank name is not: there is nothing to judge.
+    """
+    flags = _function_word_flags(name)
+    return bool(flags) and all(flags)
+
+
+def ends_with_function_word(name: str) -> bool:
+    """True if the last word of ``name`` is a function word ("Bank of")."""
+    flags = _function_word_flags(name)
+    return bool(flags) and flags[-1]
+
 
 def _word_should_preserve_verbatim(word: str) -> bool:
     """Return True if a word looks deliberately cased and should not be re-cased.

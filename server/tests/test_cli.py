@@ -1070,3 +1070,87 @@ def test_cmd_bootstrap_storylines_storyline_id_restricts_to_one(
     out = capsys.readouterr().out
     assert "New Job" in out
     assert "Trip to Vienna" not in out
+
+
+def _function_word_db(tmp_path, *, demo: bool):
+    """A DB whose user 1 has a junk 'The' entity and a real 'London' one."""
+    import json
+
+    from journal.db.factory import ConnectionFactory
+    from journal.db.migrations import run_migrations
+    from journal.entitystore.store import SQLiteEntityStore
+
+    db_path = tmp_path / "purge.db"
+    factory = ConnectionFactory(db_path)
+    run_migrations(factory.get())
+    store = SQLiteEntityStore(factory)
+    junk = store.create_entity("topic", "The", "", "2026-05-03", user_id=1)
+    store.create_entity("place", "London", "", "2026-05-03", user_id=1)
+    if demo:
+        factory.get().execute(
+            "INSERT INTO user_preferences (user_id, key, value) VALUES (1, 'demo_corpus', ?)",
+            (json.dumps("pepys"),),
+        )
+        factory.get().commit()
+    factory.get().close()
+    return db_path, junk.id
+
+
+def _entity_names(db_path):
+    import sqlite3
+
+    c = sqlite3.connect(db_path)
+    try:
+        return sorted(r[0] for r in c.execute("SELECT canonical_name FROM entities"))
+    finally:
+        c.close()
+
+
+def test_cmd_purge_function_word_entities_dry_run(tmp_path, capsys):
+    from unittest.mock import MagicMock
+
+    from journal.cli import cmd_purge_function_word_entities
+    from journal.config import Config
+
+    db_path, junk_id = _function_word_db(tmp_path, demo=False)
+    cmd_purge_function_word_entities(
+        MagicMock(apply=False, user_id=None), Config(db_path=db_path)
+    )
+
+    out = capsys.readouterr().out
+    assert f"[{junk_id}] 'The'" in out
+    assert "Dry run" in out
+    assert _entity_names(db_path) == ["London", "The"]
+
+
+def test_cmd_purge_function_word_entities_apply_resnapshots_demo(
+    tmp_path, capsys, monkeypatch
+):
+    """Deleting from a demo account rewrites its snapshot: otherwise the
+    nightly restore brings the junk back."""
+    from unittest.mock import MagicMock
+
+    from journal.cli import cmd_purge_function_word_entities
+    from journal.cli import entities as cli_entities
+    from journal.config import Config
+    from journal.services.demo.snapshot import Snapshot, SnapshotStore
+    from journal.vectorstore.store import InMemoryVectorStore
+
+    db_path, _ = _function_word_db(tmp_path, demo=True)
+    snap_dir = tmp_path / "snaps"
+    SnapshotStore(snap_dir).save(Snapshot(user_id=1, taken_at="2026-12-05T02:00:00Z"))
+    monkeypatch.setattr(
+        cli_entities, "ChromaVectorStore", lambda **_: InMemoryVectorStore()
+    )
+
+    config = Config(db_path=db_path, demo_snapshot_dir=str(snap_dir))
+    cmd_purge_function_word_entities(MagicMock(apply=True, user_id=1), config)
+
+    assert _entity_names(db_path) == ["London"]
+    out = capsys.readouterr().out
+    assert "new demo snapshot for user 1" in out
+    saved = SnapshotStore(snap_dir).load(1)
+    assert saved is not None
+    table = saved.tables["entities"]
+    col = table.columns.index("canonical_name")
+    assert [row[col] for row in table.rows] == ["London"]

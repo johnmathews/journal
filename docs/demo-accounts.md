@@ -107,7 +107,12 @@ All server commands run inside the container: `docker exec journal-server uv run
 | Pause one account's backfill | Delete its `demo_corpus` row from `user_preferences`, then `docker restart journal-server`. The cycle stops; the account is retried (and skipped) every 10 minutes. `journal demo set-corpus` resumes it at the next unpublished day |
 | Run a cycle now | `JOURNAL_API_KEY=<admin key> journal demo run-now --user-id N [--url http://host:8400]`, or `POST /api/admin/demo/run-now` |
 | Turn it off | `DEMO_FEED_ENABLED=false`, restart; the accounts stay as they are |
+| Delete junk "The"/"And" entities | `journal purge-function-word-entities --user-id N --apply`; it rewrites the snapshot so the cleanup survives the next cycle ([entity-tracking](../server/docs/entity-tracking.md#journal-purge-function-word-entities)) |
 | Roll back a bad night | Stop the server, replace `user-N.json.gz` with `user-N.json.gz.prev` in the snapshot directory, start it, run a cycle |
+
+The demo banner and the sign-in page say the account "resets at 3am Amsterdam time", which is the default
+`DEMO_MAINTENANCE_HOUR` in production's `Europe/Amsterdam` zone. Change that copy (`DemoBanner.vue`, `LoginView.vue`)
+if you change the hour.
 
 Settings (`DEMO_*`): [`server/docs/configuration.md`](../server/docs/configuration.md#optional--demo-accounts).
 Snapshots live in `DEMO_SNAPSHOT_DIR`, by default `demo-snapshots/` beside the database.

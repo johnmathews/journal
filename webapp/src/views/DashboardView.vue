@@ -15,6 +15,7 @@ import {
   type DashboardTileId,
 } from '@/types/dashboard'
 import type { InsightsEntityType } from '@/types/insights'
+import { alignToPeriodStart } from '@/utils/bins'
 import RangeBinControls from '@/components/RangeBinControls.vue'
 import TileGrid from '@/components/TileGrid.vue'
 import CalendarHeatmap from '@/components/dashboard/CalendarHeatmap.vue'
@@ -137,7 +138,10 @@ const heatmapDateRange = computed<{ from: string | null; to: string | null }>(
     // computed padding can't be parsed (happy-dom returns '').
     if (!(cw > 0)) {
       // Container not measured yet — use the selected range as fallback
-      return { from: rangeFrom, to: rangeFrom ? to : null }
+      return {
+        from: rangeFrom ? alignToPeriodStart(rangeFrom, 'week') : null,
+        to: rangeFrom ? to : null,
+      }
     }
 
     const maxWeeks = Math.floor(
@@ -155,7 +159,13 @@ const heatmapDateRange = computed<{ from: string | null; to: string | null }>(
       if (rangeStart < expandedStart) finalStart = rangeStart
     }
 
-    return { from: finalStart.toISOString().slice(0, 10), to }
+    // The grid's first column starts on a Monday; fetch from it too, or
+    // its days before the range start look like days without an entry.
+    const from = alignToPeriodStart(
+      finalStart.toISOString().slice(0, 10),
+      'week',
+    )
+    return { from, to }
   },
 )
 

@@ -1202,6 +1202,31 @@ class TestPostExtractionSanitySweep:
         assert refreshed.quarantine_reason
         assert "Atlantis" in refreshed.quarantine_reason
 
+    def test_function_word_canonical_quarantined_even_though_in_quote(
+        self,
+        repo: SQLiteEntryRepository,
+        entity_store: SQLiteEntityStore,
+    ) -> None:
+        """Prod 2026-12: entities named 'The' passed the sweep because
+        'the' is in nearly every quote. A name made only of function
+        words is never supported."""
+        entry = repo.create_entry(
+            "2026-05-03", "photo", "Great fears of the sickenesse here.", 6,
+        )
+        existing = entity_store.create_entity(
+            "topic", "The", "", "2026-05-01", user_id=1,
+        )
+        extractor = MagicMock()
+        extractor.extract_entities.return_value = _raw(
+            entities=[_entity("The", "topic", quote="the sickenesse")],
+        )
+        service = _make_service(repo, entity_store, extractor)
+        service.extract_from_entry(entry.id)
+
+        refreshed = entity_store.get_entity(existing.id, user_id=None)
+        assert refreshed is not None
+        assert refreshed.is_quarantined is True
+
     def test_reextraction_after_entry_edit_quarantines_orphaned_canonical(
         self,
         repo: SQLiteEntryRepository,

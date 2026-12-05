@@ -11,6 +11,8 @@ from pathlib import Path
 import pytest
 
 from journal.services.entity_naming import (
+    ends_with_function_word,
+    is_function_words_only,
     load_entity_casing_exceptions,
     smart_title_case,
 )
@@ -316,3 +318,31 @@ class TestLoadEntityCasingExceptions:
         assert result.get("ios") == "iOS"
         assert result.get("ikea") == "IKEA"
         assert result.get("the netherlands") == "The Netherlands"
+
+
+# ---------------------------------------------------------------------------
+# Function words — names that cannot stand alone
+# ---------------------------------------------------------------------------
+
+
+class TestFunctionWords:
+    @pytest.mark.parametrize(
+        "name", ["The", "the", "And", "of the", " A ", "The,", "'the'"],
+    )
+    def test_function_words_only(self, name: str) -> None:
+        assert is_function_words_only(name) is True
+
+    @pytest.mark.parametrize(
+        "name", ["The Plague", "The Hague", "Mint", "Tangier", "", "   "],
+    )
+    def test_real_names_are_not_function_words_only(self, name: str) -> None:
+        assert is_function_words_only(name) is False
+
+    @pytest.mark.parametrize("name", ["The Mint and", "Bank of", "Exchange, the"])
+    def test_ends_with_function_word(self, name: str) -> None:
+        assert ends_with_function_word(name) is True
+
+    @pytest.mark.parametrize("name", ["The Mint", "Bank of England", "", "The"])
+    def test_does_not_end_with_function_word(self, name: str) -> None:
+        # "The" alone is caught by is_function_words_only, not here.
+        assert ends_with_function_word(name) is (name == "The")

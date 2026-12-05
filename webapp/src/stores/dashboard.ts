@@ -13,6 +13,7 @@ import {
 import { fetchEntityDistribution, fetchMoodDrilldown } from '@/api/insights'
 import { fetchPreferences, updatePreferences } from '@/api/preferences'
 import { MOOD_GROUPS } from '@/utils/mood-groups'
+import { alignToPeriodStart } from '@/utils/bins'
 import type {
   CalendarDay,
   DashboardBin,
@@ -74,6 +75,22 @@ export function rangeToDates(
       break
   }
   return { from: from.toISOString().slice(0, 10), to }
+}
+
+/**
+ * `rangeToDates`, with `from` moved back to the start of its bucket (the
+ * Monday for `week`, the 1st for `month`). Bucketed fetches use it so the
+ * first bucket counts a whole period: "last 6 months" from Sat 5 Dec
+ * starts Fri 5 Jun, and the week of 1 Jun would otherwise count only its
+ * last three days.
+ */
+export function binnedRangeToDates(
+  range: DashboardRange,
+  bin: DashboardBin,
+  now: Date = new Date(),
+): { from: string | null; to: string | null } {
+  const { from, to } = rangeToDates(range, now)
+  return { from: from === null ? null : alignToPeriodStart(from, bin), to }
 }
 
 /** The fewest entries in a range for the dashboard to draw its charts. */
@@ -259,7 +276,7 @@ export const useDashboardStore = defineStore('dashboard', () => {
     loading.value = true
     error.value = null
     try {
-      const { from, to } = rangeToDates(range.value)
+      const { from, to } = binnedRangeToDates(range.value, bin.value)
       const response = await fetchWritingStats({
         bin: bin.value,
         from: from ?? undefined,
@@ -324,7 +341,7 @@ export const useDashboardStore = defineStore('dashboard', () => {
     moodLoading.value = true
     moodError.value = null
     try {
-      const { from, to } = rangeToDates(range.value)
+      const { from, to } = binnedRangeToDates(range.value, bin.value)
       const response = await fetchMoodTrends({
         bin: bin.value,
         from: from ?? undefined,
@@ -527,7 +544,7 @@ export const useDashboardStore = defineStore('dashboard', () => {
     entityTrendsLoading.value = true
     entityTrendsError.value = null
     try {
-      const { from, to } = rangeToDates(range.value)
+      const { from, to } = binnedRangeToDates(range.value, bin.value)
       const response = await fetchEntityTrends({
         bin: bin.value,
         from: from ?? undefined,
