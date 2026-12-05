@@ -183,6 +183,35 @@ describe('LoginView', () => {
     expect(wrapper.text()).not.toContain("Don't have an account?")
   })
 
+  // 2026-12-05: the server was down for seven hours and this page showed a
+  // plain form with no demo button and no sign of trouble.
+  it('says the server is unreachable when config fetch fails', async () => {
+    mockApiFetch.mockRejectedValue(new Error('HTTP 502'))
+
+    const router = createTestRouter()
+    await router.isReady()
+    const wrapper = mountComponent(router)
+    await flushPromises()
+
+    const notice = wrapper.find('[data-testid="server-unreachable"]')
+    expect(notice.exists()).toBe(true)
+    expect(notice.attributes('role')).toBe('alert')
+    expect(notice.text()).toBe(
+      "Couldn't reach the server, so you can't sign in right now. Reload the page in a few minutes to try again.",
+    )
+  })
+
+  it('shows no unreachable notice when config loads', async () => {
+    const router = createTestRouter()
+    await router.isReady()
+    const wrapper = mountComponent(router)
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="server-unreachable"]').exists()).toBe(
+      false,
+    )
+  })
+
   it('clears error on email input focus', async () => {
     const router = createTestRouter()
     await router.isReady()

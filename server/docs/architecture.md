@@ -104,7 +104,9 @@ Adapters for external APIs, each behind a Protocol interface:
 ### Storage Layer
 
 - **EntryRepository** — SQLite with FTS5 for structured data and keyword search
-- **VectorStore** — ChromaDB for semantic similarity search
+- **VectorStore** — ChromaDB for semantic similarity search. `ChromaVectorStore` connects at construction when
+  ChromaDB is up. When it is down, the server starts anyway and each call tries to connect again, so only search
+  and ingestion fail until ChromaDB is back.
 - **FitnessRepository** — SQLite tables for the fitness pipeline (raw archive
   per source, normalized activities and daily wellness rollups, auth state,
   sync-run audit trail). See "Fitness Pipeline" below.

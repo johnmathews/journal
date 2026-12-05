@@ -57,7 +57,7 @@ passwords stored in `journal.db`, so key + DB backup together reveal them.
 |---|---|---|---|
 | `journal-server` | `ghcr.io/johnmathews/journal-server:latest` | `8400:8400` | `always` |
 | `journal-webapp` | `ghcr.io/johnmathews/journal-webapp:latest` | `8402:80` | `unless-stopped` |
-| `journal-chromadb` | `ghcr.io/johnmathews/journal-chromadb:latest` (custom image, not upstream `chromadb/chroma`) | `8401:8000` | (compose default) |
+| `journal-chromadb` | `ghcr.io/johnmathews/journal-chromadb:latest` (custom image, not upstream `chromadb/chroma`) | `127.0.0.1:8401:8000` | `unless-stopped` |
 
 The `journal-chromadb` image is a custom build defined by `Dockerfile.chromadb` in the
 server repo, not the upstream `chromadb/chroma` image. A future ChromaDB version bump
@@ -351,6 +351,16 @@ themselves are reproducible from `ghcr.io` and don't need to be backed up.
   reaches production as soon as CI publishes it, so the CI gate (tests + `pip-audit`) is
   the only check before deploy. Rollback is manual: pin a SHA tag and pause WUD
   (home-server `documentation/wud.md` §5).
+- **journal-server needs ChromaDB for search and ingestion, but starts without it.** Until
+  2026-12-05 `journal-chromadb` had no restart policy and `journal-server` raised at startup when
+  it could not connect. After a VM reboot that day ChromaDB stayed down and the server
+  crash-looped for about seven hours, so every `/api/*` request returned 502. Now ChromaDB has
+  `restart: unless-stopped` (home-server #553), and `ChromaVectorStore` connects on first use
+  when ChromaDB is down at startup. With ChromaDB down, sign-in and the pages that do not search
+  work, search and ingestion fail, `/health` reports `chromadb: error`, and the sign-in page says
+  the server can't be reached only when the whole API is down. Check:
+  `ssh media 'cd /srv/media && docker compose ps -a journal-chromadb'`. Start it with
+  `docker compose up -d journal-chromadb`.
 - **Custom `journal-chromadb` image.** It is built locally from `Dockerfile.chromadb` and
   pushed to `ghcr.io/johnmathews/journal-chromadb`, not pulled from upstream
   `chromadb/chroma`. A ChromaDB version bump requires a coordinated rebuild.

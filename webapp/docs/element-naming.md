@@ -153,6 +153,7 @@ choices keep `id="demo-choices"` because the button's `aria-controls` names it w
 
 | `data-testid`          | Element                                                               |
 | ---------------------- | --------------------------------------------------------------------- |
+| `server-unreachable`   | The notice shown when `GET /api/auth/config` fails                    |
 | `demo-section`         | The demo block; absent when the server lists no demo accounts         |
 | `try-demo`             | The "Try the demo" button that shows and hides the choices            |
 | `demo-choices`         | The shown choices and the shared-and-resets note                      |

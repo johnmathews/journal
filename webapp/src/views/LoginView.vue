@@ -14,6 +14,9 @@ const authStore = useAuthStore()
 const email = ref('')
 const password = ref('')
 const registrationEnabled = ref(false)
+// Set when /api/auth/config fails: the server is down or unreachable, so
+// signing in will fail too. Say so instead of showing a stripped-down form.
+const serverUnreachable = ref(false)
 const sessionExpired = route.query.expired === '1'
 
 // "Try the demo" (mockups/261204-try-the-demo, option B): one button that
@@ -33,7 +36,8 @@ onMounted(async () => {
     registrationEnabled.value = config.registration_enabled
     demoAccounts.value = config.demo_accounts ?? []
   } catch {
-    // If the config endpoint fails, hide registration and the demo
+    // Registration and the demo stay hidden, and the page says why.
+    serverUnreachable.value = true
   }
 })
 
@@ -84,6 +88,17 @@ async function openDemo(corpus: string) {
           class="mb-4 rounded-lg bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-700/60 px-4 py-3 text-sm text-yellow-700 dark:text-yellow-400"
         >
           Your session has expired. Please sign in again.
+        </div>
+
+        <!-- Server unreachable: the error message's box, on the error roles -->
+        <div
+          v-if="serverUnreachable"
+          data-testid="server-unreachable"
+          role="alert"
+          class="mb-4 rounded-lg bg-error-surface border border-error-line px-4 py-3 text-sm text-error-ink"
+        >
+          Couldn't reach the server, so you can't sign in right now. Reload the
+          page in a few minutes to try again.
         </div>
 
         <!-- Error message -->
