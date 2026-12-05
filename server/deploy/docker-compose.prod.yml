@@ -7,7 +7,7 @@
 # THREE JOURNAL SERVICES of that file verbatim so the journal stack is
 # reproducible from this repo alone.
 #
-# Last synced: 2026-12-02 (ssh media cat /srv/media/docker-compose.yml). The
+# Last synced: 2026-12-05 (ssh media cat /srv/media/docker-compose.yml). The
 # live file is rendered by Ansible from the infra repo (proxmox-setup,
 # roles/media_vm/templates/docker-compose.yml.j2): change it there, never on
 # the VM. Left out here: the wud.* labels on journal-webapp and
@@ -118,6 +118,7 @@ services:
       retries: 3
       start_period: 10s
       start_interval: 2s
+    restart: unless-stopped
 
 networks:
   # journal-webapp and journal-server only; TRUSTED_PROXY_CIDRS on journal-server names this subnet.

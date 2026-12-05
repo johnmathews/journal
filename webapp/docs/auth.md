@@ -129,6 +129,10 @@ cards Banner and Locked).
   (`demo-choice-<corpus>`, the account's name and a line from `DEMO_LINES`) and the note "Read only. Other visitors
   use it too, and it resets every night." A choice calls `loginAsDemo(corpus)` (`POST /api/auth/demo`, no password)
   and goes on like a sign-in. Mockup `brand/design-system/mockups/261204-try-the-demo`, option B.
+- **Server unreachable:** when `GET /api/auth/config` fails (the API is down or returns 5xx), `LoginView` shows
+  "Couldn't reach the server, so you can't sign in right now. Reload the page in a few minutes to try again." in the
+  error message's box, on the error roles (`data-testid="server-unreachable"`, `role="alert"`). Register and Try the
+  demo stay hidden. Before 2026-12-05 the page showed a plain form with no sign of the outage.
 - **Banner:** `DemoBanner` (in `DefaultLayout`, above the sidebar and header) reads "Demo account. Other visitors
   use it too, and it resets every night." on every page. Not dismissible.
 - **Locked, not hidden:** the sidebar's New Entry, Conversations and API Keys links and the Notifications, Fitness

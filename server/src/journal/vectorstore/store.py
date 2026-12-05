@@ -1,10 +1,12 @@
 """Vector store interface and ChromaDB implementation."""
 
 import logging
+import threading
 from dataclasses import dataclass
 from typing import Any, Protocol, runtime_checkable
 
 import chromadb
+from chromadb.api.models.Collection import Collection
 
 log = logging.getLogger(__name__)
 
@@ -77,15 +79,53 @@ _BATCH = 500
 
 
 class ChromaVectorStore:
+    """ChromaDB over HTTP.
+
+    It connects at construction when ChromaDB is up. When it is not, the
+    constructor logs the error and returns anyway, and each later call tries to
+    connect again. The server then starts without ChromaDB: sign-in and every
+    page that does not search keep working, the search and ingestion calls raise
+    the connection error, and `/health` reports `chromadb: error`. Raising here
+    instead crash-looped the whole server for seven hours on 2026-12-05.
+    """
+
     def __init__(self, host: str, port: int, collection_name: str) -> None:
-        self._client = chromadb.HttpClient(host=host, port=port)
-        self._collection = self._client.get_or_create_collection(
-            name=collection_name,
-            metadata={"hnsw:space": "cosine"},
-        )
-        log.info(
-            "Connected to ChromaDB at %s:%d, collection '%s'", host, port, collection_name
-        )
+        self._host = host
+        self._port = port
+        self._collection_name = collection_name
+        self._connected: Collection | None = None
+        self._connect_lock = threading.Lock()
+        try:
+            self._connect()
+        except Exception as e:
+            log.error(
+                "ChromaDB at %s:%d is not reachable (%s). Starting without it; "
+                "search and ingestion fail until it is back.",
+                host,
+                port,
+                e,
+            )
+
+    def _connect(self) -> Collection:
+        with self._connect_lock:
+            if self._connected is None:
+                client = chromadb.HttpClient(host=self._host, port=self._port)
+                self._connected = client.get_or_create_collection(
+                    name=self._collection_name,
+                    metadata={"hnsw:space": "cosine"},
+                )
+                log.info(
+                    "Connected to ChromaDB at %s:%d, collection '%s'",
+                    self._host,
+                    self._port,
+                    self._collection_name,
+                )
+            return self._connected
+
+    @property
+    def _collection(self) -> Collection:
+        """The collection, connecting first if ChromaDB was down until now."""
+        return self._connected if self._connected is not None else self._connect()
 
     def add_entry(
         self,
