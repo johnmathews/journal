@@ -19,6 +19,10 @@ from typing import Any, Protocol, runtime_checkable
 import anthropic
 
 from journal.services import usage
+from journal.services.entity_naming import (
+    ends_with_function_word,
+    is_function_words_only,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -411,6 +415,9 @@ def _longest_canonical_substring_in_quote(
     original casing** (so the post-WU2 smart-title-cased canonical isn't
     re-cased from the quote).
 
+    A candidate that ends in a function word ("The", "The Mint and") is
+    never returned, so a name is not cut down to an article.
+
     Token-aligned: candidates are produced by joining contiguous
     space-separated tokens of ``canonical``. We never return mid-token
     fragments like ``"C Zui"`` from ``"Zij Kanaal C Zuid"``.
@@ -439,6 +446,7 @@ def _longest_canonical_substring_in_quote(
     if (
         canonical_lower in quote_lower
         and len(canonical_collapsed) >= _MIN_SUBSTRING_REPAIR_LEN
+        and not is_function_words_only(canonical_collapsed)
     ):
         return canonical
 
@@ -451,6 +459,10 @@ def _longest_canonical_substring_in_quote(
         for start in range(0, n - length + 1):
             candidate = " ".join(tokens[start : start + length])
             if len(candidate) < _MIN_SUBSTRING_REPAIR_LEN:
+                continue
+            # "The" or "Mint and" is not a name. Without this, every
+            # failed "The ..." name collapsed into one "The" entity.
+            if ends_with_function_word(candidate):
                 continue
             cand_lower = candidate.lower()
             if cand_lower in quote_lower:

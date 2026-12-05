@@ -252,7 +252,7 @@ describe('DashboardView', () => {
       vi.useFakeTimers({ toFake: ['Date'] })
       vi.setSystemTime(new Date('2026-11-27T12:00:00Z'))
       mockFetch.mockImplementation(async (params) => {
-        const n = params?.from === '2026-08-27' ? 2 : 32
+        const n = params?.from === '2026-08-24' ? 2 : 32
         return {
           from: params?.from ?? null,
           to: params?.to ?? null,
@@ -700,6 +700,20 @@ describe('DashboardView — calendar heatmap', () => {
       bins: manyWritingBins,
     })
   }
+
+  it('fetches the heatmap from the Monday of its first column', async () => {
+    // Sat 5 Dec 2026: three months back is Sat 5 Sep. The grid's first
+    // column starts on Mon 31 Aug, so the fetch must too, or those days
+    // look like days without an entry.
+    vi.setSystemTime(new Date('2026-12-05T12:00:00'))
+    setupWritingStats()
+    mockCalendar.mockResolvedValue({ from: null, to: null, days: [] })
+    mountView()
+    await flushPromises()
+    const froms = mockCalendar.mock.calls.map((c) => c[0]?.from)
+    expect(froms.length).toBeGreaterThan(0)
+    expect(froms.every((f) => f === '2026-08-31')).toBe(true)
+  })
 
   it('renders the calendar section when data is present', async () => {
     setupWritingStats()

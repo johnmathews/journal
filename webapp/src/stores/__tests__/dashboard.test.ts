@@ -1,6 +1,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
-import { useDashboardStore, rangeToDates } from '../dashboard'
+import {
+  useDashboardStore,
+  rangeToDates,
+  binnedRangeToDates,
+} from '../dashboard'
 
 vi.mock('@/api/dashboard', () => ({
   fetchWritingStats: vi.fn(),
@@ -80,6 +84,74 @@ describe('rangeToDates', () => {
   it('subtracts one year for last_1_year', () => {
     const { from } = rangeToDates('last_1_year', now)
     expect(from).toBe('2025-04-11')
+  })
+})
+
+describe('binnedRangeToDates', () => {
+  // Sat 5 Dec 2026: six months back is Fri 5 Jun, mid-week.
+  const now = new Date('2026-12-05T12:00:00Z')
+
+  it('starts a weekly range on the Monday of its first week', () => {
+    expect(binnedRangeToDates('last_6_months', 'week', now)).toEqual({
+      from: '2026-06-01',
+      to: '2026-12-05',
+    })
+    expect(binnedRangeToDates('last_1_year', 'week', now).from).toBe(
+      '2025-12-01',
+    )
+  })
+
+  it('starts a monthly range on the 1st', () => {
+    expect(binnedRangeToDates('last_3_months', 'month', now).from).toBe(
+      '2026-09-01',
+    )
+  })
+
+  it('keeps "all" open-ended', () => {
+    expect(binnedRangeToDates('all', 'week', now)).toEqual({
+      from: null,
+      to: null,
+    })
+  })
+})
+
+describe('bucketed fetches start on a whole period', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.clearAllMocks()
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-05T12:00:00Z'))
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('writing stats, mood trends and entity trends ask from the Monday', async () => {
+    mockFetch.mockResolvedValue({ from: null, to: null, bin: 'week', bins: [] })
+    mockMoodTrends.mockResolvedValue({
+      from: null,
+      to: null,
+      bin: 'week',
+      bins: [],
+    })
+    mockEntityTrends.mockResolvedValue({
+      from: null,
+      to: null,
+      bin: 'week',
+      entity_type: null,
+      entities: [],
+      bins: [],
+    })
+    const store = useDashboardStore()
+    store.range = 'last_6_months'
+    await store.loadWritingStats()
+    await store.loadMoodTrends()
+    await store.loadEntityTrends()
+
+    expect(mockFetch.mock.calls[0]?.[0]?.from).toBe('2026-06-01')
+    expect(mockMoodTrends.mock.calls[0]?.[0]?.from).toBe('2026-06-01')
+    expect(mockEntityTrends.mock.calls[0]?.[0]?.from).toBe('2026-06-01')
   })
 })
 
@@ -195,10 +267,11 @@ describe('useDashboardStore — first load opens on a range with enough entries'
   // Prod on 27 Nov 2026 (mockups/261127-dashboard-empty-state, option C):
   // the last entry was 16 Oct, so the default "last 3 months" holds 2
   // entries while the account holds 77.
+  // Keys are each range's `from`, moved back to its Monday.
   const COUNTS_BY_FROM: Record<string, number> = {
-    '2026-08-27': 2, // last_3_months
-    '2026-05-27': 32, // last_6_months
-    '2025-11-27': 77, // last_1_year
+    '2026-08-24': 2, // last_3_months
+    '2026-05-25': 32, // last_6_months
+    '2025-11-24': 77, // last_1_year
     all: 77,
   }
 
@@ -236,13 +309,13 @@ describe('useDashboardStore — first load opens on a range with enough entries'
     expect(store.totalEntriesInRange).toBe(32)
     expect(store.widenedFrom).toEqual({ range: 'last_3_months', count: 2 })
     expect(mockFetch.mock.calls.map((c) => c[0]?.from)).toEqual([
-      '2026-08-27',
-      '2026-05-27',
+      '2026-08-24',
+      '2026-05-25',
     ])
   })
 
   it('skips ranges still below the threshold', async () => {
-    respondWith({ ...COUNTS_BY_FROM, '2026-05-27': 4 })
+    respondWith({ ...COUNTS_BY_FROM, '2026-05-25': 4 })
     const store = useDashboardStore()
     await store.loadInitialWritingStats()
 
@@ -251,7 +324,7 @@ describe('useDashboardStore — first load opens on a range with enough entries'
   })
 
   it('keeps the default range when it already has enough', async () => {
-    respondWith({ ...COUNTS_BY_FROM, '2026-08-27': 5 })
+    respondWith({ ...COUNTS_BY_FROM, '2026-08-24': 5 })
     const store = useDashboardStore()
     await store.loadInitialWritingStats()
 
@@ -261,7 +334,7 @@ describe('useDashboardStore — first load opens on a range with enough entries'
   })
 
   it('returns to the default range when no range has enough', async () => {
-    respondWith({ '2026-08-27': 2, '2026-05-27': 3, '2025-11-27': 3, all: 4 })
+    respondWith({ '2026-08-24': 2, '2026-05-25': 3, '2025-11-24': 3, all: 4 })
     const store = useDashboardStore()
     await store.loadInitialWritingStats()
 

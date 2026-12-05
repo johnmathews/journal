@@ -9,6 +9,9 @@ Four commands lifted out of ``cli/__init__.py``:
 - ``journal renormalise-entity-casing``: re-apply ``smart_title_case`` to
   every existing ``entities.canonical_name`` so legacy rows get the
   current rules.
+- ``journal purge-function-word-entities``: delete entities named only
+  with function words ("The", "And"); a demo account's snapshot is
+  rewritten so the nightly reset keeps the cleanup.
 """
 
 from __future__ import annotations
@@ -21,13 +24,21 @@ from journal.db.factory import ConnectionFactory
 from journal.db.migrations import run_migrations
 from journal.entitystore.store import SQLiteEntityStore
 from journal.providers.embeddings import OpenAIEmbeddingsProvider
+from journal.services.demo.feed import corpus_of
+from journal.services.demo.snapshot import SnapshotStore, take_snapshot
+from journal.services.entity_cleanup import (
+    delete_entities,
+    find_function_word_entities,
+)
 from journal.services.entity_naming import (
     load_entity_casing_exceptions,
     smart_title_case,
 )
+from journal.vectorstore.store import ChromaVectorStore
 
 if TYPE_CHECKING:
     import argparse
+    import sqlite3
 
     from journal.config import Config
 
@@ -397,3 +408,67 @@ def cmd_renormalise_entity_casing(
     conn.commit()
     conn.close()
     print(f"Applied {applied}/{len(proposed_renames)} rename(s).")
+
+
+def cmd_purge_function_word_entities(
+    args: argparse.Namespace, config: Config,
+) -> None:
+    """Delete entities named only with function words ("The", "And").
+
+    Dry run by default; ``--apply`` deletes. Mentions, aliases and
+    relationships go with each entity, and a storyline loses its anchor
+    on it. A demo account's snapshot is then rewritten from the cleaned
+    rows, because the nightly cycle restores the snapshot before anything
+    else and would bring the entities back.
+    """
+    db_factory = ConnectionFactory(config.db_path)
+    run_migrations(db_factory.get())
+    conn = db_factory.get()
+
+    found = find_function_word_entities(conn, user_id=args.user_id)
+    if not found:
+        print("No function-word entities.")
+        return
+
+    print(f"Function-word entities ({len(found)}):")
+    for f in found:
+        anchors = (
+            f", anchors storylines {list(f.storyline_ids)}" if f.storyline_ids else ""
+        )
+        print(
+            f"  [{f.id}] {f.canonical_name!r}  (type={f.entity_type}, "
+            f"user_id={f.user_id}, mentions={f.mention_count}{anchors})"
+        )
+    if not args.apply:
+        print()
+        print("Dry run: nothing deleted. Pass --apply to delete.")
+        return
+
+    delete_entities(conn, [f.id for f in found])
+    print(f"Deleted {len(found)} entities.")
+
+    demo_users = sorted(
+        {f.user_id for f in found if corpus_of(conn, f.user_id) is not None}
+    )
+    if demo_users:
+        _resnapshot_demo_accounts(config, conn, demo_users)
+
+
+def _resnapshot_demo_accounts(
+    config: Config, conn: sqlite3.Connection, user_ids: list[int],
+) -> None:
+    store = SnapshotStore(config.demo_snapshot_path)
+    vectors = ChromaVectorStore(
+        host=config.chromadb_host,
+        port=config.chromadb_port,
+        collection_name=config.chromadb_collection,
+    )
+    for uid in user_ids:
+        if not store.exists(uid):
+            print(f"User {uid} has no demo snapshot yet; nothing to rewrite.")
+            continue
+        store.save(take_snapshot(conn, vectors, uid))
+        print(
+            f"Saved a new demo snapshot for user {uid}, so the nightly reset "
+            "keeps the cleanup."
+        )

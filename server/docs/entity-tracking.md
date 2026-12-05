@@ -304,7 +304,9 @@ Three paths:
 1. **Automatic, post-extraction sanity sweep.** After extraction completes for an entry, the service re-checks every
    entity that was touched by the run (created or matched). If the entity's `canonical_name` does not appear (case-
    insensitively, whitespace-tolerant) in any of its mention quotes, and does not appear in the `final_text` of any
-   entry it is mentioned in, the entity is flagged as quarantined. This catches the LLM-hallucination failure mode
+   entry it is mentioned in, the entity is flagged as quarantined. A name made only of function words ("The", "And";
+   the list is `FUNCTION_WORDS` in `services/entity_naming.py`) is always quarantined, because such a word is in
+   almost every quote. This catches the LLM-hallucination failure mode
    where a canonical name was invented out of partial context and never actually written by the author. It also
    catches the "zombie rebound" case where a hallucinated canonical (e.g. `"Zij Kanaal C Zuid"`) re-binds to a
    corrected entry text via embedding similarity. The journal author entity is exempt — first-person prose ("I
@@ -315,7 +317,8 @@ Three paths:
 2. **Automatic, hallucinated-name rejection at the LLM layer.** When the extraction provider receives an entity whose
    `canonical_name` is not a substring of its source quote, it first tries a longest-token-substring repair against the
    quote (rebinding `"Zij Kanaal C Zuid"` to `"Zij Kanaal C"` when the quote contains only the shorter form). If no
-   token-aligned substring of length ≥ 3 chars matches, the entity is still surfaced (so the audit trail isn't lost)
+   token-aligned substring of length ≥ 3 chars matches (a substring that ends in a function word never counts, so
+   `"The Plague"` is not cut to `"The"`), the entity is still surfaced (so the audit trail isn't lost)
    but is flagged with `pending_quarantine_reason`; the extraction service quarantines the new row at creation time.
    See `_longest_canonical_substring_in_quote` and `_parse_tool_response`
    (`src/journal/providers/extraction.py`).
@@ -418,7 +421,7 @@ A separate `WARNING` log fires whenever a repair triggers, so the rate of LLM mi
 
 When the canonical_name is not a substring of the quote at all and the prefix-repair above produces nothing,
 `_longest_canonical_substring_in_quote` looks for the longest **token-aligned** substring of the canonical that does appear in
-the quote (case-insensitive, whitespace-tolerant, minimum 3 characters). If found, the canonical is renamed to that substring
+the quote (case-insensitive, whitespace-tolerant, minimum 3 characters, not ending in a function word). If found, the canonical is renamed to that substring
 and an `INFO` log is emitted. If not, the original canonical is preserved (for the audit trail) but the parsed entity carries
 a `pending_quarantine_reason` field; the extraction service soft-quarantines the new row immediately on creation. Together with
 the post-extraction sanity sweep above, this catches both fresh hallucinations and zombie rebounds.
@@ -432,6 +435,20 @@ update rows. Skips proposed repairs that would collide with the canonical_name o
 ```
 docker exec journal-server uv run journal repair-entity-names               # dry run, prints proposed repairs
 docker exec journal-server uv run journal repair-entity-names --apply       # actually update
+```
+
+### `journal purge-function-word-entities`
+
+Deletes entities whose whole name is function words ("The", "And"). Extraction made these before the function-word
+guard above shipped (2026-12-05): it cut a hallucinated name such as `"The Plague"` down to `"The"`, and every later
+failed `"The …"` name of the same type merged into that entity, so one "The" place collected "office", "the
+Exchange" and "Cockpitt". Mentions, aliases, relationships and merge rows cascade with the entity; a storyline's
+anchor on it is removed first, and the storyline keeps its other anchors. For a demo account the command then rewrites
+the account's snapshot, because the nightly cycle restores the snapshot first and would bring the entities back.
+
+```
+docker exec journal-server uv run journal purge-function-word-entities                    # dry run, all users
+docker exec journal-server uv run journal purge-function-word-entities --user-id 4 --apply
 ```
 
 ## Known risks

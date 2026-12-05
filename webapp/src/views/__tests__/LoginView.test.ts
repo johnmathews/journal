@@ -302,7 +302,7 @@ describe('LoginView', () => {
       expect(dorothy.text()).toContain('Dorothy Wordsworth')
       expect(dorothy.text()).toContain('The Lake District, 1798 to 1803')
       expect(wrapper.text()).toContain(
-        'Read only. Other visitors use it too, and it resets every night.',
+        'Read only. Other visitors use it too. It resets at 3am Amsterdam time.',
       )
 
       await button.trigger('click')

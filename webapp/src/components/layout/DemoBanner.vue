@@ -14,7 +14,7 @@ const authStore = useAuthStore()
     class="shrink-0 bg-accent-tint text-accent-tint-ink text-sm px-4 sm:px-8 pt-[calc(0.5rem+env(safe-area-inset-top))] pb-2 sm:text-center"
     data-testid="demo-banner"
   >
-    <b class="font-semibold">Demo account.</b> Other visitors use it too, and it
-    resets every night.
+    <b class="font-semibold">Demo account.</b> Other visitors use it too. It
+    resets at 3am Amsterdam time.
   </div>
 </template>

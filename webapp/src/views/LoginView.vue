@@ -223,7 +223,8 @@ async function openDemo(corpus: string) {
             <p
               class="mt-4 text-center text-[13px] leading-[18px] text-ink-secondary"
             >
-              Read only. Other visitors use it too, and it resets every night.
+              Read only. Other visitors use it too. It resets at 3am Amsterdam
+              time.
             </p>
           </div>
         </div>

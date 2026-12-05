@@ -520,6 +520,30 @@ class TestRepairOrQuarantineHallucinations:
         assert result is None
 
 
+    def test_never_repairs_to_a_bare_article(self) -> None:
+        """Prod 2026-12: 'The Plague' with a quote about 'the sickenesse'
+        was cut to 'The', which then absorbed every later failed
+        'The ...' name of the same type."""
+        result = _longest_canonical_substring_in_quote(
+            "The Plague", "Great fears of the sickenesse here in the City",
+        )
+        assert result is None
+
+    def test_never_repairs_to_a_bare_conjunction(self) -> None:
+        result = _longest_canonical_substring_in_quote(
+            "Coinage and Bullion", "about the Mint and coynage of money",
+        )
+        assert result is None
+
+    def test_repair_drops_a_trailing_function_word(self) -> None:
+        """'The Mint and' is in the quote, but a name does not end in
+        'and': the repair settles on 'The Mint'."""
+        result = _longest_canonical_substring_in_quote(
+            "The Mint and Bullion", "about the Mint and coynage of money",
+        )
+        assert result == "The Mint"
+
+
 class TestParseToolResponseFlagsHallucinations:
     """Integration: when the canonical name can't be substring-repaired,
     the parsed entity carries a ``pending_quarantine_reason`` for the
@@ -572,3 +596,23 @@ class TestParseToolResponseFlagsHallucinations:
         assert len(result.entities) == 1
         assert result.entities[0]["canonical_name"] == "Zij Kanaal C"
         assert not result.entities[0].get("pending_quarantine_reason", "")
+
+    def test_article_only_repair_is_flagged_not_renamed(self) -> None:
+        tool_block = MagicMock()
+        tool_block.type = "tool_use"
+        tool_block.input = {
+            "entities": [
+                {
+                    "entity_type": "topic",
+                    "canonical_name": "The Plague",
+                    "quote": "Great fears of the sickenesse here in the City",
+                    "confidence": 0.95,
+                },
+            ],
+            "relationships": [],
+        }
+        mock = MagicMock()
+        mock.content = [tool_block]
+        result = _parse_tool_response(mock)
+        assert result.entities[0]["canonical_name"] == "The Plague"
+        assert result.entities[0]["pending_quarantine_reason"]

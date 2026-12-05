@@ -27,7 +27,7 @@ describe('DemoBanner', () => {
   it('tells a demo visitor the login is shared and resets nightly', () => {
     const banner = mountAs(true).find('[data-testid="demo-banner"]')
     expect(banner.text()).toBe(
-      'Demo account. Other visitors use it too, and it resets every night.',
+      'Demo account. Other visitors use it too. It resets at 3am Amsterdam time.',
     )
     expect(banner.classes()).toContain('bg-accent-tint')
   })
