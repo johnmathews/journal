@@ -14,6 +14,7 @@ from journal.db.context_file_repository import SQLiteContextFileRepository
 from journal.db.factory import ConnectionFactory
 from journal.db.migrations import run_migrations
 from journal.db.repository import SQLiteEntryRepository
+from journal.db.user_repository import SQLiteUserRepository
 from journal.entitystore.store import SQLiteEntityStore
 from journal.providers.embeddings import OpenAIEmbeddingsProvider
 from journal.providers.extraction import AnthropicExtractionProvider
@@ -94,6 +95,9 @@ def build_services(
         embeddings_provider=embeddings,
         author_name=config.journal_author_name,
         dedup_similarity_threshold=config.entity_dedup_similarity_threshold,
+        # Each account's author is its own display name, as in the server;
+        # without this every account's author would be the global default.
+        user_repo=SQLiteUserRepository(db_factory),
         llm_candidate_top_k=config.entity_llm_candidate_top_k,
         llm_candidate_threshold=config.entity_llm_candidate_threshold,
         llm_match_min_cosine=config.entity_llm_match_min_cosine,
