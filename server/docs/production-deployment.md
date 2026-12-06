@@ -315,7 +315,10 @@ ssh media 'docker logs --since 1h journal-server 2>&1 | grep -i error'
 # Restart server
 ssh media 'cd /srv/media && docker compose restart journal-server'
 
-# Read-only DB query (no sqlite3 binary in container — use python3 -c)
+# Read-only DB query (no sqlite3 binary in container — use python3 -c).
+# To WRITE, prefer a `journal` CLI command. A raw sqlite3 connection has foreign keys
+# OFF, so deletes do not cascade: run "PRAGMA foreign_keys=ON" first. (A manual delete
+# of 8 entities on 2026-04-21 left orphaned alias and merge-history rows this way.)
 ssh media 'docker exec journal-server python3 -c "
 import sqlite3
 c = sqlite3.connect(\"/data/journal.db\")

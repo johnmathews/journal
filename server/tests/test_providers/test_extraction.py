@@ -530,10 +530,12 @@ class TestRepairOrQuarantineHallucinations:
         assert result is None
 
     def test_never_repairs_to_a_bare_conjunction(self) -> None:
+        # "and" is in the quote but is no name; "coynage" is Pepys's
+        # spelling of "Coinage", which is.
         result = _longest_canonical_substring_in_quote(
             "Coinage and Bullion", "about the Mint and coynage of money",
         )
-        assert result is None
+        assert result == "Coinage"
 
     def test_repair_drops_a_trailing_function_word(self) -> None:
         """'The Mint and' is in the quote, but a name does not end in
@@ -542,6 +544,102 @@ class TestRepairOrQuarantineHallucinations:
             "The Mint and Bullion", "about the Mint and coynage of money",
         )
         assert result == "The Mint"
+
+
+class TestRepairNeverSettlesOnATitle:
+    """Prod 2026-12: 'Colonel Blunt' for 'Colonell Blunts' was cut to
+    'Colonel' (a raw substring of 'Colonell'), 'Lord Belasses' to
+    'Lord'. Each such name then absorbed every later colonel or lord."""
+
+    def test_title_is_skipped_for_the_name_after_it(self) -> None:
+        result = _longest_canonical_substring_in_quote(
+            "Mr. Hill", "comes Mr. Andrews and Hill",
+        )
+        assert result == "Hill"
+
+    def test_title_alone_is_never_the_repair(self) -> None:
+        result = _longest_canonical_substring_in_quote(
+            "Lord Brouncker", "my Lord Brunkard",
+        )
+        assert result is None
+
+    def test_fragment_starting_with_a_preposition_is_skipped(self) -> None:
+        result = _longest_canonical_substring_in_quote(
+            "Duke of Albemarle", "my Lord of Albemarle's lodgings",
+        )
+        assert result == "Albemarle"
+
+    def test_family_word_is_never_the_repair(self) -> None:
+        result = _longest_canonical_substring_in_quote(
+            "Pepys's Father", "my father being much supported by my purse",
+        )
+        assert result is None
+
+    def test_generic_noun_is_never_the_repair(self) -> None:
+        result = _longest_canonical_substring_in_quote(
+            "Povy's House", "so to his house and dined",
+        )
+        assert result is None
+
+    def test_partial_name_may_be_in_an_old_spelling(self) -> None:
+        """Pepys wrote 'mast docke'; the repair keeps 'Mast Dock', not
+        'Mast'."""
+        result = _longest_canonical_substring_in_quote(
+            "Mast Dock Project", "the business of the mast docke",
+        )
+        assert result == "Mast Dock"
+
+    def test_fragment_ending_in_a_preposition_is_skipped(self) -> None:
+        result = _longest_canonical_substring_in_quote(
+            "Victory Over the Dutch", "news of a victory over them",
+        )
+        assert result == "Victory"
+
+    def test_repair_matches_whole_words_only(self) -> None:
+        result = _longest_canonical_substring_in_quote(
+            "Will Hewer", "he was willing to go",
+        )
+        assert result is None
+
+
+class TestParseToolResponseKeepsSpellingVariants:
+    @staticmethod
+    def _parse(name: str, quote: str) -> dict:
+        tool_block = MagicMock()
+        tool_block.type = "tool_use"
+        tool_block.input = {
+            "entities": [
+                {
+                    "entity_type": "person",
+                    "canonical_name": name,
+                    "quote": quote,
+                    "confidence": 0.9,
+                },
+            ],
+            "relationships": [],
+        }
+        mock = MagicMock()
+        mock.content = [tool_block]
+        return _parse_tool_response(mock).entities[0]
+
+    def test_old_spelling_keeps_the_ai_name(self) -> None:
+        entity = self._parse(
+            "Colonel Blunt", "going by coach to Colonell Blunts to dinner",
+        )
+        assert entity["canonical_name"] == "Colonel Blunt"
+        assert not entity["pending_quarantine_reason"]
+
+    def test_initials_keep_the_ai_name(self) -> None:
+        entity = self._parse(
+            "Sir William Coventry", "hearty love from Sir W. Coventry",
+        )
+        assert entity["canonical_name"] == "Sir William Coventry"
+        assert not entity["pending_quarantine_reason"]
+
+    def test_unsupported_title_name_is_flagged_not_cut(self) -> None:
+        entity = self._parse("Lord Brouncker", "my Lord Brunkard")
+        assert entity["canonical_name"] == "Lord Brouncker"
+        assert entity["pending_quarantine_reason"]
 
 
 class TestParseToolResponseFlagsHallucinations:

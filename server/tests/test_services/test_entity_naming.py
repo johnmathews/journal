@@ -13,7 +13,9 @@ import pytest
 from journal.services.entity_naming import (
     ends_with_function_word,
     is_function_words_only,
+    is_too_generic_to_rename_to,
     load_entity_casing_exceptions,
+    matches_with_spelling_variants,
     smart_title_case,
 )
 
@@ -346,3 +348,69 @@ class TestFunctionWords:
     def test_does_not_end_with_function_word(self, name: str) -> None:
         # "The" alone is caught by is_function_words_only, not here.
         assert ends_with_function_word(name) is (name == "The")
+
+
+class TestTooGenericToRenameTo:
+    """A shorter name the repair step may NOT settle on. Prod 2026-12: the
+    Pepys demo grew "Lord", "Sir", "Mr." and "Colonel" entities that
+    absorbed every later lord, knight or colonel."""
+
+    @pytest.mark.parametrize(
+        "name",
+        [
+            "Lord", "Sir", "Mr.", "Mrs.", "Lady", "Colonel", "Rear-Admiral",
+            "Sir W.", "Duke of", "King's", "Father", "Daughter", "Mother",
+            "Of York", "At Clerkenwell", "With Holland", "And Wounded Seamen",
+            "House", "Street", "Office", "Business", "The",
+            "Victory Over", "Committee", "Isle",
+        ],
+    )
+    def test_generic(self, name: str) -> None:
+        assert is_too_generic_to_rename_to(name) is True
+
+    @pytest.mark.parametrize(
+        "name",
+        [
+            "Hill", "Coventry", "Albemarle", "The Mint", "Zij Kanaal C",
+            "William", "Lord Sandwich", "Mr. Povy", "Povy",
+        ],
+    )
+    def test_specific(self, name: str) -> None:
+        assert is_too_generic_to_rename_to(name) is False
+
+
+class TestMatchesWithSpellingVariants:
+    """The AI writes modern spellings; old diaries do not. A name that
+    differs from the quote only by spelling is supported as written."""
+
+    @pytest.mark.parametrize(
+        ("name", "quote"),
+        [
+            ("Colonel Blunt", "going by coach to Colonell Blunts to dinner"),
+            ("Lord Belasses", "spoke with my Lord Bellasses"),
+            ("Sir William Coventry", "hearty love from Sir W. Coventry"),
+            ("Sir Philip Warwick", "by coach to Sir Ph. Warwicke's about"),
+            ("Lombard Street", "in Lumbard Streete"),
+            ("Somerset House", "Mr. Povy carried me to Somersett House"),
+            ("Duke of York", "the Duke of Yorke"),
+            ("Isle of Dogs", "down to the Isle of Doggs"),
+            ("Amsterdam", "I went to Amsterdam yesterday"),
+        ],
+    )
+    def test_supported(self, name: str, quote: str) -> None:
+        assert matches_with_spelling_variants(name, quote) is True
+
+    @pytest.mark.parametrize(
+        ("name", "quote"),
+        [
+            ("Atlantis", "Just a quiet day at home."),
+            ("Lord Brouncker", "my Lord Brunkard"),
+            ("Will Hewer", "he was willing to go"),
+            # A closing quotation mark ends a name: "Zuid" is outside it.
+            ("Zij Kanaal C Zuid", '"Zij Kanaal C" Zuid is clearly a canal'),
+            ("Het Groenschap", "we walked in het gonneschap"),
+            ("", "anything"),
+        ],
+    )
+    def test_not_supported(self, name: str, quote: str) -> None:
+        assert matches_with_spelling_variants(name, quote) is False

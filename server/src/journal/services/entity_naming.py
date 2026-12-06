@@ -60,6 +60,8 @@ _NON_LEADING_LOWERCASE: frozenset[str] = _LOWERCASE_ARTICLES | _DUTCH_PARTICLES
 FUNCTION_WORDS: frozenset[str] = _LOWERCASE_ARTICLES | frozenset({
     "from", "into", "about", "as", "but", "nor", "so", "than", "that", "this",
     "these", "those", "my", "his", "her", "its", "our", "their", "your",
+    "over", "under", "after", "before", "against", "between", "through",
+    "upon", "near", "off", "within", "without", "towards", "toward", "via",
 })
 
 _TOKEN_PUNCTUATION = ",.;:!?\"'()[]{}"
@@ -83,6 +85,130 @@ def ends_with_function_word(name: str) -> bool:
     """True if the last word of ``name`` is a function word ("Bank of")."""
     flags = _function_word_flags(name)
     return bool(flags) and flags[-1]
+
+
+# Words a name is never cut down to on their own. The extraction repair
+# step once cut "Colonel Blunt" to "Colonel" and "Lord Belasses" to
+# "Lord"; each such entity then absorbed every later colonel or lord.
+TITLE_WORDS: frozenset[str] = frozenset({
+    "mr", "mrs", "ms", "miss", "master", "mistress", "madam", "madame",
+    "sir", "dame", "lord", "lords", "lady", "ladies", "dr", "doctor",
+    "rev", "reverend", "parson", "dean", "bishop", "archbishop",
+    "captain", "capt", "colonel", "col", "general", "admiral",
+    "rear-admiral", "vice-admiral", "major", "lieutenant", "sergeant",
+    "commissioner", "alderman", "mayor", "judge", "duke", "duchess",
+    "earl", "countess", "baron", "viscount", "marquis", "king", "queen",
+    "prince", "princess", "st", "saint", "president", "secretary",
+})
+KINSHIP_WORDS: frozenset[str] = frozenset({
+    "father", "mother", "wife", "husband", "brother", "sister", "son",
+    "daughter", "uncle", "aunt", "cousin", "nephew", "niece", "mum",
+    "mom", "dad", "grandfather", "grandmother", "grandson",
+    "granddaughter", "father-in-law", "mother-in-law", "brother-in-law",
+    "sister-in-law", "child", "children", "baby",
+})
+# Common nouns that are the tail of many names ("Lombard Street",
+# "Povy's House"); on their own they name nothing in particular.
+GENERIC_NOUNS: frozenset[str] = frozenset({
+    "house", "home", "street", "lane", "road", "office", "inn", "hall",
+    "court", "church", "chapel", "yard", "dock", "wharf", "stairs",
+    "tower", "castle", "park", "garden", "bridge", "river", "field",
+    "fields", "square", "gate", "market", "shop", "school", "abbey",
+    "minster", "cathedral", "business", "affairs", "matters", "work",
+    "meeting", "letter", "letters", "war", "night", "day", "money",
+    "accounts", "isle", "island", "town", "city", "village", "committee",
+    "council", "company", "society", "board",
+})
+_ARTICLES: frozenset[str] = frozenset({"the", "a", "an"})
+_POSSESSIVE_SUFFIXES = ("'s", "\u2019s")
+_QUOTE_MARKS = "\u2018\u2019\u201c\u201d"
+
+
+def _bare_word(token: str) -> str:
+    """Lowercase ``token`` without surrounding punctuation or a possessive."""
+    word = token.strip(_TOKEN_PUNCTUATION + _QUOTE_MARKS).lower()
+    for suffix in _POSSESSIVE_SUFFIXES:
+        if word.endswith(suffix) and len(word) > len(suffix):
+            return word[: -len(suffix)]
+    return word
+
+
+def is_too_generic_to_rename_to(name: str) -> bool:
+    """True if ``name`` may not replace a longer name the AI gave.
+
+    That is: it starts with a preposition or conjunction ("Of York"),
+    ends with a function word ("Duke of"), or has no word that is more
+    than a title, family word, generic noun, function word or initial
+    ("Lord", "Sir W.", "Father", "House").
+    """
+    words = [_bare_word(t) for t in name.split()]
+    words = [w for w in words if w]
+    if not words:
+        return True
+    if words[0] in FUNCTION_WORDS - _ARTICLES or words[-1] in FUNCTION_WORDS:
+        return True
+    generic = TITLE_WORDS | KINSHIP_WORDS | GENERIC_NOUNS | FUNCTION_WORDS
+    return all(w in generic or len(w) == 1 for w in words)
+
+
+def _edit_distance(a: str, b: str) -> int:
+    previous = list(range(len(b) + 1))
+    for i, ca in enumerate(a, 1):
+        current = [i]
+        for j, cb in enumerate(b, 1):
+            current.append(min(
+                previous[j] + 1, current[j - 1] + 1, previous[j - 1] + (ca != cb),
+            ))
+        previous = current
+    return previous[-1]
+
+
+def _same_word(name_token: str, quote_token: str) -> bool:
+    """``quote_token`` is ``name_token`` in another spelling or an initial."""
+    name_word, quote_word = _bare_word(name_token), _bare_word(quote_token)
+    if not name_word or not quote_word:
+        return False
+    if name_word == quote_word:
+        return True
+    # "W." for William, "Ph." for Philip.
+    is_initial = quote_token.rstrip(",;:!?)'\"").endswith(".") and len(quote_word) <= 3
+    if is_initial and name_word.startswith(quote_word) and len(name_word) > len(quote_word):
+        return True
+    # Old spellings: "Colonell", "Streete", "Yorke", "Blunts".
+    if quote_word.startswith(name_word) and len(quote_word) - len(name_word) <= 2:
+        return True
+    # Doubled letters: "Doggs", "Bellasses", "Somersett".
+    if _undouble(name_word) == _undouble(quote_word):
+        return True
+    if min(len(name_word), len(quote_word)) >= 5:
+        return _edit_distance(name_word, quote_word) <= 1
+    return False
+
+
+def _undouble(word: str) -> str:
+    return re.sub(r"(.)\1+", r"\1", word)
+
+
+def matches_with_spelling_variants(name: str, text: str) -> bool:
+    """True if ``text`` has ``name`` word for word, allowing old
+    spellings ("Lumbard Streete" for "Lombard Street") and initials
+    ("Sir W. Coventry" for "Sir William Coventry").
+
+    The words must be consecutive and inside one quotation: a closing
+    quotation mark ends a name.
+    """
+    name_tokens = name.split()
+    if not name_tokens:
+        return False
+    for segment in re.split("[\"\u201c\u201d]", text):
+        tokens = segment.split()
+        for start in range(len(tokens) - len(name_tokens) + 1):
+            if all(
+                _same_word(n, q)
+                for n, q in zip(name_tokens, tokens[start:], strict=False)
+            ):
+                return True
+    return False
 
 
 def _word_should_preserve_verbatim(word: str) -> bool:

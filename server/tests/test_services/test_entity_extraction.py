@@ -1227,6 +1227,98 @@ class TestPostExtractionSanitySweep:
         assert refreshed is not None
         assert refreshed.is_quarantined is True
 
+    def test_old_spelling_of_the_canonical_is_supported(
+        self,
+        repo: SQLiteEntryRepository,
+        entity_store: SQLiteEntityStore,
+    ) -> None:
+        """The AI writes 'Colonel Blunt'; Pepys wrote 'Colonell Blunts'.
+        The provider keeps the modern name, so the sweep must not then
+        quarantine it."""
+        entry = repo.create_entry(
+            "2026-05-03", "photo",
+            "Up, and going by coach to Colonell Blunts to dinner.", 9,
+        )
+        extractor = MagicMock()
+        extractor.extract_entities.return_value = _raw(
+            entities=[
+                _entity(
+                    "Colonel Blunt", "person",
+                    quote="going by coach to Colonell Blunts to dinner",
+                ),
+            ],
+        )
+        service = _make_service(repo, entity_store, extractor)
+        service.extract_from_entry(entry.id)
+
+        entity = entity_store.get_entity_by_name(
+            "Colonel Blunt", "person", user_id=1,
+        )
+        assert entity is not None
+        assert entity.is_quarantined is False
+
+    def _extract_lady_carteret(
+        self,
+        repo: SQLiteEntryRepository,
+        entity_store: SQLiteEntityStore,
+        reason: str,
+    ) -> bool:
+        """Quarantine 'Lady Carteret' with ``reason``, then extract an
+        entry that names her in full. Returns whether she is still
+        quarantined."""
+        existing = entity_store.create_entity(
+            "person", "Lady Carteret", "", "2026-05-01", user_id=1,
+        )
+        entity_store.quarantine_entity(existing.id, reason=reason)
+        entry = repo.create_entry(
+            "2026-05-03", "photo", "Dined with my Lady Carteret today.", 6,
+        )
+        extractor = MagicMock()
+        extractor.extract_entities.return_value = _raw(
+            entities=[
+                _entity("Lady Carteret", "person", quote="my Lady Carteret"),
+            ],
+        )
+        _make_service(repo, entity_store, extractor).extract_from_entry(entry.id)
+        refreshed = entity_store.get_entity(existing.id, user_id=None)
+        assert refreshed is not None
+        return refreshed.is_quarantined
+
+    def test_later_mention_lifts_an_automatic_quarantine(
+        self,
+        repo: SQLiteEntryRepository,
+        entity_store: SQLiteEntityStore,
+    ) -> None:
+        """Her first mention said only 'my lady', so she was quarantined
+        on creation. A later quote that names her proves she is real."""
+        still = self._extract_lady_carteret(
+            repo, entity_store,
+            "canonical_name 'Lady Carteret' not found in source quote 'my lady'",
+        )
+        assert still is False
+
+    def test_later_mention_lifts_a_sweep_quarantine(
+        self,
+        repo: SQLiteEntryRepository,
+        entity_store: SQLiteEntityStore,
+    ) -> None:
+        still = self._extract_lady_carteret(
+            repo, entity_store,
+            "canonical name 'Lady Carteret' not found in any mention quote"
+            " or entry text after extraction run abc",
+        )
+        assert still is False
+
+    def test_a_quarantine_set_by_a_person_is_kept(
+        self,
+        repo: SQLiteEntryRepository,
+        entity_store: SQLiteEntityStore,
+    ) -> None:
+        still = self._extract_lady_carteret(
+            repo, entity_store, "Not someone I want to track",
+        )
+        assert still is True
+
     def test_reextraction_after_entry_edit_quarantines_orphaned_canonical(
         self,
         repo: SQLiteEntryRepository,

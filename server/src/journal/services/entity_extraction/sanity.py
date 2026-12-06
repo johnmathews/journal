@@ -19,7 +19,10 @@ import logging
 import re
 from typing import TYPE_CHECKING
 
-from journal.services.entity_naming import is_function_words_only
+from journal.services.entity_naming import (
+    is_function_words_only,
+    matches_with_spelling_variants,
+)
 
 if TYPE_CHECKING:
     from journal.db.repository import EntryRepository
@@ -37,6 +40,8 @@ def is_canonical_name_supported(
     mentioned in.
 
     A name made only of function words ("The", "And") is never supported.
+    A quote with the same name in an older spelling or with initials
+    ("Colonell Blunts", "Sir W. Coventry") supports it.
 
     Comparison is **case-insensitive** and **whitespace-tolerant**:
     whitespace runs on both sides are collapsed to a single space before
@@ -67,6 +72,10 @@ def is_canonical_name_supported(
         quote_lower = re.sub(r"\s+", " ", quote.lower())
         if canonical_lower in quote_lower:
             return True
+        # The AI's modern spelling of an old one ("Colonel Blunt" for
+        # "Colonell Blunts"), which the provider keeps on purpose.
+        if matches_with_spelling_variants(canonical, quote):
+            return True
 
     # 2. Entry final_text for any entry the entity is mentioned in.
     # final_text is already populated for OCR'd entries (it falls back
@@ -88,6 +97,15 @@ def is_canonical_name_supported(
     return False
 
 
+def is_automatic_name_quarantine(reason: str) -> bool:
+    """True if ``reason`` is one this module or the extraction provider
+    wrote because a name was not found in its quote. A person's own
+    reason (from the quarantine API) is never one."""
+    return reason.startswith(("canonical_name ", "canonical name ")) and (
+        " not found in " in reason
+    )
+
+
 def run_sanity_sweep(
     store: EntityStore,
     repo: EntryRepository,
@@ -96,19 +114,38 @@ def run_sanity_sweep(
     author_name: str,
     run_id: str,
 ) -> None:
-    """Quarantine any touched entity whose canonical name is unsupported.
+    """Quarantine any touched entity whose canonical name is unsupported,
+    and release one that an automatic check quarantined once its name is
+    supported.
 
-    Already-quarantined entities (pre-existing or set during this run by
-    other paths) and the author entity are skipped. Failures inside the
+    The author entity is skipped. Failures inside the
     quarantine call are logged and do not abort the sweep — the rest of
     the touched entities still get checked.
     """
     author_lower = author_name.lower()
     for touched_id in touched_entity_ids:
         entity = store.get_entity(touched_id)
-        if entity is None or entity.is_quarantined:
-            # Already quarantined or deleted by orphan cleanup —
-            # nothing to do.
+        if entity is None:
+            # Deleted by orphan cleanup — nothing to do.
+            continue
+        if entity.is_quarantined:
+            # A name first seen without support ("my lady" for Lady
+            # Carteret) is quarantined on creation. A later quote that
+            # supports it proves it real. A person's quarantine stays.
+            if is_automatic_name_quarantine(
+                entity.quarantine_reason,
+            ) and is_canonical_name_supported(store, repo, entity):
+                try:
+                    store.release_quarantine(touched_id)
+                    log.info(
+                        "Released entity %d (sanity sweep): %r is now supported",
+                        touched_id, entity.canonical_name,
+                    )
+                except Exception as exc:  # noqa: BLE001
+                    log.warning(
+                        "Sanity-sweep release failed for entity %d: %s",
+                        touched_id, exc,
+                    )
             continue
         if entity.canonical_name.lower() == author_lower:
             continue
