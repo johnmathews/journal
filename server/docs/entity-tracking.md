@@ -306,7 +306,11 @@ Three paths:
    insensitively, whitespace-tolerant) in any of its mention quotes, and does not appear in the `final_text` of any
    entry it is mentioned in, the entity is flagged as quarantined. A name made only of function words ("The", "And";
    the list is `FUNCTION_WORDS` in `services/entity_naming.py`) is always quarantined, because such a word is in
-   almost every quote. This catches the LLM-hallucination failure mode
+   almost every quote. A quote with the same name in an older spelling or with initials ("Colonell Blunts" for
+   "Colonel Blunt", "Sir W. Coventry" for "Sir William Coventry"; `matches_with_spelling_variants` in
+   `services/entity_naming.py`) supports it. The sweep also **releases** a quarantine that an automatic check set
+   ("canonical_name … not found in …") once a later quote supports the name: Pepys's first mention of Lady Carteret
+   may say only "my lady". A quarantine a person set is never released. This catches the LLM-hallucination failure mode
    where a canonical name was invented out of partial context and never actually written by the author. It also
    catches the "zombie rebound" case where a hallucinated canonical (e.g. `"Zij Kanaal C Zuid"`) re-binds to a
    corrected entry text via embedding similarity. The journal author entity is exempt — first-person prose ("I
@@ -315,10 +319,11 @@ Three paths:
    (`src/journal/services/entity_extraction/service.py`) for the sweep, and `is_canonical_name_supported`
    (`src/journal/services/entity_extraction/sanity.py`) for the matcher.
 2. **Automatic, hallucinated-name rejection at the LLM layer.** When the extraction provider receives an entity whose
-   `canonical_name` is not a substring of its source quote, it first tries a longest-token-substring repair against the
+   `canonical_name` is not a substring of its source quote, it first checks for the same name in an older spelling
+   (kept as the AI wrote it), then tries a longest-token-substring repair against the
    quote (rebinding `"Zij Kanaal C Zuid"` to `"Zij Kanaal C"` when the quote contains only the shorter form). If no
-   token-aligned substring of length ≥ 3 chars matches (a substring that ends in a function word never counts, so
-   `"The Plague"` is not cut to `"The"`), the entity is still surfaced (so the audit trail isn't lost)
+   acceptable substring matches (see Mode 2 below: never `"The"`, `"Lord"`, `"Father"` or `"Of York"`), the entity
+   is still surfaced (so the audit trail isn't lost)
    but is flagged with `pending_quarantine_reason`; the extraction service quarantines the new row at creation time.
    See `_longest_canonical_substring_in_quote` and `_parse_tool_response`
    (`src/journal/providers/extraction.py`).
@@ -419,10 +424,22 @@ A separate `WARNING` log fires whenever a repair triggers, so the rate of LLM mi
 
 ### Mode 2 — hallucinated canonical (`Zij Kanaal C Zuid`)
 
-When the canonical_name is not a substring of the quote at all and the prefix-repair above produces nothing,
-`_longest_canonical_substring_in_quote` looks for the longest **token-aligned** substring of the canonical that does appear in
-the quote (case-insensitive, whitespace-tolerant, minimum 3 characters, not ending in a function word). If found, the canonical is renamed to that substring
-and an `INFO` log is emitted. If not, the original canonical is preserved (for the audit trail) but the parsed entity carries
+When the canonical_name is not a substring of the quote at all and the prefix-repair above produces nothing, the
+provider first asks `matches_with_spelling_variants`: does the quote have the same words, consecutive and inside one
+quotation, allowing an old spelling (a 1–2 letter tail as in "Streete", doubled letters as in "Doggs", one edit in
+words of 5+ letters as in "Lumbard") or an initial ("W.", "Ph.")? If so the AI's name stands. Historical diaries need
+this: the AI writes "Duke of York", Pepys wrote "Duke of Yorke".
+
+Otherwise `_longest_canonical_substring_in_quote` looks for the longest **token-aligned** substring of the canonical
+that matches the quote the same way (minimum 3 characters). It never settles on a substring that
+`is_too_generic_to_rename_to` rejects: one that starts with a preposition or conjunction ("Of York"), ends with a
+function word ("Duke of"), or has no word beyond titles, family words, generic nouns, function words and initials
+("Lord", "Sir W.", "Father", "House"). If found, the canonical is renamed to that substring
+and an `INFO` log is emitted.
+
+Before 2026-12-06 the substring check was a raw character match and accepted any word, so "Colonel Blunt" for
+"Colonell Blunts" became "Colonel", and "Lord Belasses" became "Lord". Each of those then took every later colonel or
+lord by exact name match, so the Pepys demo grew a "Lord" with 16 aliases and a "Sir" with 11. If not, the original canonical is preserved (for the audit trail) but the parsed entity carries
 a `pending_quarantine_reason` field; the extraction service soft-quarantines the new row immediately on creation. Together with
 the post-extraction sanity sweep above, this catches both fresh hallucinations and zombie rebounds.
 

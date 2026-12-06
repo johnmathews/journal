@@ -20,8 +20,9 @@ import anthropic
 
 from journal.services import usage
 from journal.services.entity_naming import (
-    ends_with_function_word,
     is_function_words_only,
+    is_too_generic_to_rename_to,
+    matches_with_spelling_variants,
 )
 
 logger = logging.getLogger(__name__)
@@ -415,8 +416,12 @@ def _longest_canonical_substring_in_quote(
     original casing** (so the post-WU2 smart-title-cased canonical isn't
     re-cased from the quote).
 
-    A candidate that ends in a function word ("The", "The Mint and") is
-    never returned, so a name is not cut down to an article.
+    A candidate must match whole words of the quote, allowing old
+    spellings ("Mast Dock" in "mast docke"), and is never one that
+    ``is_too_generic_to_rename_to`` rejects: a title ("Lord"), a family
+    word ("Father"), a generic noun ("House") or a fragment such as
+    "The", "Duke of" or "Of York". Each of those once became an entity
+    that absorbed every later lord, father or house.
 
     Token-aligned: candidates are produced by joining contiguous
     space-separated tokens of ``canonical``. We never return mid-token
@@ -460,12 +465,9 @@ def _longest_canonical_substring_in_quote(
             candidate = " ".join(tokens[start : start + length])
             if len(candidate) < _MIN_SUBSTRING_REPAIR_LEN:
                 continue
-            # "The" or "Mint and" is not a name. Without this, every
-            # failed "The ..." name collapsed into one "The" entity.
-            if ends_with_function_word(candidate):
+            if is_too_generic_to_rename_to(candidate):
                 continue
-            cand_lower = candidate.lower()
-            if cand_lower in quote_lower:
+            if matches_with_spelling_variants(candidate, quote_collapsed):
                 return candidate
     return None
 
@@ -519,6 +521,9 @@ def _parse_tool_response(message: Any) -> RawExtractionResult:
             canonical_name
             and quote
             and canonical_name.lower() not in quote.lower()
+            # Same name in an older spelling ("Colonell Blunts" for
+            # "Colonel Blunt"): the AI's name stands.
+            and not matches_with_spelling_variants(canonical_name, quote)
         ):
             # The token-prefix repair didn't catch anything. Try a
             # longest-token-substring repair against the quote — this is

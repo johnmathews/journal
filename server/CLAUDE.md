@@ -108,7 +108,7 @@ src/journal/
                           api_keys/admin
   cli/                  — argparse CLI: __init__ (entry), entities, fitness, mood,
                           users (set-demo, set-pronouns), context (import),
-                          demo (set-corpus, run-now), _services,
+                          demo (set-corpus, run-now, rebuild-entities), _services,
                           _seed_samples
 tests/                  — pytest tests mirroring src structure
 docs/                   — Project documentation

@@ -74,6 +74,26 @@ def load_storylines(corpus: str, root: Traversable | None = None) -> list[Storyl
     ]
 
 
+def resolve_anchor(
+    conn: sqlite3.Connection, user_id: int, candidates: tuple[str, ...]
+) -> int | None:
+    """The first candidate that names one of the user's entities (by name or
+    alias, quarantined entities left out)."""
+    for name in candidates:
+        key = name.strip().lower()
+        row = conn.execute(
+            "SELECT e.id FROM entities e WHERE e.user_id = ? AND e.is_quarantined = 0"
+            " AND (LOWER(e.canonical_name) = ? OR EXISTS ("
+            "   SELECT 1 FROM entity_aliases a"
+            "   WHERE a.entity_id = e.id AND a.alias_normalised = ?))"
+            " ORDER BY e.id LIMIT 1",
+            (user_id, key, key),
+        ).fetchone()
+        if row is not None:
+            return int(row[0])
+    return None
+
+
 class RepoSeeder:
     """Applies the packaged seeds through the repositories and the job runner."""
 
@@ -103,20 +123,7 @@ class RepoSeeder:
 
     def resolve_anchor(self, user_id: int, candidates: tuple[str, ...]) -> int | None:
         """The first candidate that names one of the user's entities."""
-        conn = self._conn()
-        for name in candidates:
-            key = name.strip().lower()
-            row = conn.execute(
-                "SELECT e.id FROM entities e WHERE e.user_id = ? AND e.is_quarantined = 0"
-                " AND (LOWER(e.canonical_name) = ? OR EXISTS ("
-                "   SELECT 1 FROM entity_aliases a"
-                "   WHERE a.entity_id = e.id AND a.alias_normalised = ?))"
-                " ORDER BY e.id LIMIT 1",
-                (user_id, key, key),
-            ).fetchone()
-            if row is not None:
-                return int(row[0])
-        return None
+        return resolve_anchor(self._conn(), user_id, candidates)
 
     def ensure_storylines(self, user_id: int, corpus: str) -> int:
         """Create each missing seed storyline; returns how many were created."""
