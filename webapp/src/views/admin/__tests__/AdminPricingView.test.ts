@@ -242,6 +242,39 @@ describe('AdminPricingView', () => {
     ).toBe(false)
   })
 
+  // Just after midnight in Amsterdam the UTC date is still yesterday; the
+  // "last verified" stamp must be the local date. TZ is set here so the test
+  // also bites on a UTC machine (CI); Node re-reads it when it changes.
+  it('save stamps last_verified with the local date, even just after midnight', async () => {
+    const originalTz = process.env.TZ
+    process.env.TZ = 'Europe/Amsterdam'
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      // 00:30 CET on Mon 7 Dec 2026 is 23:30 UTC on Sun 6 Dec.
+      vi.setSystemTime(new Date('2026-12-06T23:30:00Z'))
+      expect(new Date().getDate()).toBe(7) // the zone took effect
+      mockUpdatePricing.mockResolvedValue({
+        updated: ['claude-opus-4-6'],
+        pricing: [sampleLlm],
+      })
+      const wrapper = await mountView([sampleLlm])
+      await wrapper
+        .find('[data-testid="pricing-edit-claude-opus-4-6"]')
+        .trigger('click')
+      await flushPromises()
+      await wrapper
+        .find('[data-testid="pricing-save-claude-opus-4-6"]')
+        .trigger('click')
+      await flushPromises()
+
+      const call = mockUpdatePricing.mock.calls[0][0]
+      expect(call['claude-opus-4-6'].last_verified).toBe('2026-12-07')
+    } finally {
+      vi.useRealTimers()
+      process.env.TZ = originalTz
+    }
+  })
+
   it('save button calls updatePricing with parsed costs and exits edit mode', async () => {
     mockUpdatePricing.mockResolvedValue({
       updated: ['claude-opus-4-6'],
