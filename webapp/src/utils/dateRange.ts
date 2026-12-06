@@ -32,7 +32,7 @@ export const SEARCH_RANGE_OPTIONS: readonly SearchRangeOption[] = [
 ] as const
 
 /** ISO `YYYY-MM-DD` for a Date in the local timezone. */
-function isoDate(d: Date): string {
+export function isoDate(d: Date): string {
   const y = d.getFullYear()
   const m = String(d.getMonth() + 1).padStart(2, '0')
   const day = String(d.getDate()).padStart(2, '0')
