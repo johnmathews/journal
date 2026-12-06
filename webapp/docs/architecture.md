@@ -172,6 +172,7 @@ Pure helper functions with no Vue or store dependencies.
 - **cost-estimates.ts** — Computes per-1k-words ingestion + first-edit costs for the Admin Overview / Runtime cost cards using the live pricing rows.
 - **format-metrics.ts** — Small display formatters for the Job History view: `formatDurationSeconds` (`"12s"` / `"1m 04s"`), `formatTokens` (`"1.2k"`), and `formatUsd` (`"$0.0123"` — no `~`, since these are measured job costs, unlike the estimate-marked `formatCost` in `cost-estimates.ts`).
 - **dateRange.ts** — Pure ISO-date helpers shared by the dashboard and search range pickers.
+- **heatmapLayout.ts** — The Writing Consistency heatmap's layout as pure functions of ISO dates and widths: `heatmapFetchWindow` (the days to fetch; everything for "All time"), `heatmapGridWindow` (the first column, the first entry's Monday for "All time") and `heatmapCellSize` (18px down to a 10px floor), used by `DashboardView` and `CalendarHeatmap`.
 - **bins.ts** — Zero-fill helpers for the time-binned dashboard charts: expands the server's sparse `GROUP BY` bins into a contiguous week/month/quarter/year grid over `[from, to]` (UTC, ISO-week Mondays) so writing gaps occupy real x-axis space instead of collapsing into adjacent points.
 - **mood-display.ts**, **mood-groups.ts** — Display labels and group definitions for mood dimensions (mirrors the server's `mood-dimensions.toml`).
 

@@ -33,6 +33,7 @@ with component cards and a gate that runs in CI. How to change it: [`webapp/docs
 | 2026-11-27 | Form contrast | Control edges gray-500 (`control-border`), light error text red-800 (`error-ink`), a solid 2px accent focus ring | [`mockups/261127-form-contrast`](mockups/261127-form-contrast/README.md) |
 | 2026-12-01 | Per-user settings and the demo account | One "Context files" tab, a row per file opening in place (1b-B); pronouns as three choices with a sample sentence (4A); the demo strip on every page (5a-A); locked parts stay, faded, with a lock (5b-B); the refreshing page with a one-minute retry (5c). Mood facets and name capitals dropped. New cards: Banner, Locked | [`mockups/261201-per-user-settings-and-demo`](mockups/261201-per-user-settings-and-demo/README.md#decision) |
 | 2026-12-04 | Try the demo on the sign-in page | One secondary "Try the demo" button under Sign in that shows the demo diaries in place (B, over the recommended A). New card: ChoiceButton | [`mockups/261204-try-the-demo`](mockups/261204-try-the-demo/README.md#decision) |
+| 2026-12-06 | Writing Consistency: a range wider than the tile | Cells shrink from 18px to a 10px floor, then the grid scrolls, opening at the newest week; the subtitle names the range drawn (B) | [`mockups/261206-heatmap-range`](mockups/261206-heatmap-range/README.md#decision) |
 
 How the roles and the accent work in code: `webapp/docs/architecture.md`, "Colour roles, typography
 and contrast" and "Accent colour and app icon".

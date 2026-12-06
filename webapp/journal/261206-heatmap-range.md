@@ -43,3 +43,15 @@ Checked on the local stack (`dev@local.dev`, entries from June 2025 to April 202
 1440px window the half-width tile has 474px for weeks, so even "Last year" needs the 10px floor
 plus a scroll there. A year fits without scrolling only when the tile has about 666px of
 content.
+
+The owner looked at it on the local stack and kept the 10px floor (confirmed: "lgtm").
+
+## What is deliberately not done
+
+- The floor stays at 10px, so on a 1440px window "Last year" in a half-width tile still
+  scrolls. A year would fit there only at 7px cells.
+- Two older defects the review turned up are filed as #112 and not fixed here: `rangeToDates`
+  takes "today" as the UTC date, and `loadCalendarHeatmap` doesn't drop out-of-order responses.
+- No dashboard map was added to `docs/element-naming.md`, because it has never had one. The new
+  test IDs are `dashboard-calendar-scroll` and `dashboard-calendar-week`, and
+  `dashboard-calendar-grid` now marks the week columns.
