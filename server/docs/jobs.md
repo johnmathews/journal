@@ -115,6 +115,10 @@ so instead:
 3. Off a job — the request path (answer synthesis, reranking, classifiers) — there is no active scope, so `record` is a
    cheap no-op. W2 attributes tokens to **jobs only**.
 
+`run_job` also opens an `llm_user_scope` for the job's user (`SQLiteJobRepository.owner`), so every Anthropic call the
+worker makes carries that user's opaque id as `metadata.user_id`, or `demo` for a demo account, and a job with no
+user sends none ([external-services.md](external-services.md#who-each-anthropic-call-is-for)).
+
 **Flush + failure handling.** `run_job` flushes the accumulated totals in a `finally`, so tokens are recorded even for
 **FAILED** jobs. The flush calls `SQLiteJobRepository.record_usage(job_id, input_tokens, output_tokens, cost)` — a
 follow-up UPDATE that runs *after* the worker's own `mark_succeeded` / `mark_failed`. Jobs that made no LLM call leave

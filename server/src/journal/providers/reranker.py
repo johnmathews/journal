@@ -25,6 +25,8 @@ from typing import Protocol, runtime_checkable
 
 import anthropic
 
+from journal.llm_user import llm_metadata
+
 logger = logging.getLogger(__name__)
 
 
@@ -195,6 +197,7 @@ class AnthropicReranker:
                     }
                 ],
                 messages=[{"role": "user", "content": user_message}],
+                **llm_metadata(),
             )
         except anthropic.APIError as e:
             logger.warning(

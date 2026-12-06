@@ -28,6 +28,8 @@ import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal, Protocol, runtime_checkable
 
+from journal.llm_user import llm_metadata
+
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
@@ -171,6 +173,7 @@ class AnthropicIntentClassifier:
                     }
                 ],
                 messages=[{"role": "user", "content": user}],
+                **llm_metadata(),
             )
         except anthropic.APIError as e:
             logger.warning("AnthropicIntentClassifier failed (%s); using heuristic", e)

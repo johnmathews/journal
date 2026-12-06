@@ -4,7 +4,7 @@ This document catalogues every external service and AI/LLM integration used (or 
 is organised by **processing stage** so you can see at a glance which models power which step of the pipeline and what
 alternatives exist.
 
-> **Last updated:** 2026-05-09
+> **Last updated:** 2026-12-06 (who each Anthropic call is for: `metadata.user_id`)
 >
 > Pricing is stored in the `pricing` database table (migration 0017) and served via `GET /api/settings/pricing`.
 > The prod table currently has 12 rows (all `last_verified=2026-04-23`) including a `gpt-5.4` entry that may be a
@@ -128,6 +128,16 @@ Entity extraction and OCR dominate cost at roughly equal shares. Embeddings are 
 | **Google**    | `gemini-2.5-pro`         | Voice transcription (alternative primary)  | ~$0.002 / min (estimate) |
 | **ChromaDB**  | HNSW cosine              | Vector storage                             | Self-hosted             |
 | **SQLite**    | FTS5                     | Structured storage + keyword search        | Local                   |
+
+### Who each Anthropic call is for
+
+Every Anthropic `messages.create` carries the Messages API's own `metadata.user_id`, so the home server's LLM gateway
+can count usage per person. The value is opaque: the user's database id as a string, `demo` for a demo account (search
+and the demo feed's nightly jobs), and no `metadata` at all when no user is behind the call (a CLI command, a
+maintenance thread). It is never a name or an email address; Anthropic asks for no personal information there. The id
+rides on a contextvar (`src/journal/llm_user.py`) set by the auth middleware for every REST and MCP request and by
+`run_job` for every background job, from the job row's `user_id`. Each call passes `**llm_metadata()`, and
+`tests/test_llm_user.py` fails on any `messages.create` that does not. Gemini and OpenAI calls send nothing.
 
 ---
 

@@ -28,6 +28,7 @@ from starlette.middleware.authentication import AuthenticationMiddleware
 from starlette.responses import JSONResponse
 
 from journal.demo_policy import DEMO_LOCKED_BODY, is_demo_denied
+from journal.llm_user import llm_user_scope
 from journal.ratelimit import (
     AuthRateLimitMiddleware,
     FixedWindowRateLimiter,
@@ -330,10 +331,16 @@ class RequireAuthMiddleware:
                 gated_user = uid
 
         # 8. All checks passed — propagate user_id via contextvar so
-        # MCP tool functions (which lack a Request object) can read it.
+        # MCP tool functions (which lack a Request object) can read it,
+        # and attribute every Anthropic call the request makes to the user
+        # (``journal.llm_user``: their id, or ``demo``).
         token = _current_user_id.set(getattr(user, "user_id", None))
         try:
-            await self.app(scope, receive, send)
+            with llm_user_scope(
+                getattr(user, "user_id", None),
+                is_demo=bool(getattr(user, "is_demo", False)),
+            ):
+                await self.app(scope, receive, send)
         finally:
             _current_user_id.reset(token)
             if gated_user is not None and gate is not None:

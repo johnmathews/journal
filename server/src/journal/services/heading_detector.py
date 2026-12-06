@@ -9,6 +9,8 @@ import re
 from dataclasses import dataclass
 from typing import Protocol, runtime_checkable
 
+from journal.llm_user import llm_metadata
+
 log = logging.getLogger(__name__)
 
 # Detector inspects only the leading slice of text — anything past this point can't be the
@@ -181,6 +183,7 @@ class AnthropicHeadingDetector:
                 max_tokens=self._max_tokens,
                 system=SYSTEM_PROMPT,
                 messages=[{"role": "user", "content": user_content}],
+                **llm_metadata(),
             )
             raw = response.content[0].text.strip()
         except Exception:

@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 from typing import Protocol, runtime_checkable
 
+from journal.llm_user import llm_metadata
 from journal.services import usage
 
 log = logging.getLogger(__name__)
@@ -65,6 +66,7 @@ class AnthropicFormatter:
                 max_tokens=self._max_tokens,
                 system=SYSTEM_PROMPT,
                 messages=[{"role": "user", "content": text}],
+                **llm_metadata(),
             )
             usage.record_anthropic(self._model, response)
             formatted = response.content[0].text

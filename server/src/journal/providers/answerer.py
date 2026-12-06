@@ -24,6 +24,8 @@ import logging
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
+from journal.llm_user import llm_metadata
+
 if TYPE_CHECKING:
     from collections.abc import Callable
 
@@ -232,6 +234,7 @@ class AnthropicAnswerer:
                     }
                 ],
                 messages=[{"role": "user", "content": user_message}],
+                **llm_metadata(),
             )
         except anthropic.APIError as e:
             logger.warning("AnthropicAnswerer call failed: %s", e)
@@ -340,6 +343,7 @@ class AnthropicAnswerer:
                     ],
                     messages=messages,
                     tools=tools,
+                    **llm_metadata(),
                 )
             except anthropic.APIError as e:
                 logger.warning("AnthropicAnswerer continue call failed: %s", e)

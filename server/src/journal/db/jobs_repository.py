@@ -186,6 +186,20 @@ class SQLiteJobRepository:
             job_id, input_tokens, output_tokens, cost_usd,
         )
 
+    def owner(self, job_id: str) -> tuple[int | None, bool]:
+        """The job's ``user_id`` and whether that user is a demo account.
+
+        ``(None, False)`` for a job with no user, or no such job.
+        """
+        row = self._conn().execute(
+            "SELECT j.user_id, COALESCE(u.is_demo, 0) FROM jobs j"
+            " LEFT JOIN users u ON u.id = j.user_id WHERE j.id = ?",
+            (job_id,),
+        ).fetchone()
+        if row is None:
+            return None, False
+        return row[0], bool(row[1])
+
     def get(self, job_id: str, user_id: int | None = None) -> Job | None:
         sql = "SELECT * FROM jobs WHERE id = ?"
         params: list[str | int] = [job_id]
