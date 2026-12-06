@@ -4,6 +4,23 @@ import { createPinia, setActivePinia } from 'pinia'
 import { createRouter, createWebHistory } from 'vue-router'
 import DashboardView from '../DashboardView.vue'
 
+// The calendar tile measures its width with useElementSize. happy-dom has
+// no layout and reports NaN; a test that needs a real tile width sets it
+// here before mounting.
+const size = vi.hoisted(() => ({ width: Number.NaN }))
+vi.mock('@vueuse/core', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@vueuse/core')>()
+  const { ref } = await import('vue')
+  return {
+    ...actual,
+    useElementSize: () => ({
+      width: ref(size.width),
+      height: ref(0),
+      stop: () => {},
+    }),
+  }
+})
+
 vi.mock('@/api/dashboard', () => ({
   fetchWritingStats: vi.fn(),
   fetchMoodDimensions: vi.fn().mockResolvedValue({ dimensions: [] }),
@@ -684,6 +701,7 @@ describe('DashboardView — calendar heatmap', () => {
 
   afterEach(() => {
     vi.useRealTimers()
+    size.width = Number.NaN
   })
 
   const manyWritingBins = Array.from({ length: 6 }, (_, i) => ({
@@ -713,6 +731,38 @@ describe('DashboardView — calendar heatmap', () => {
     const froms = mockCalendar.mock.calls.map((c) => c[0]?.from)
     expect(froms.length).toBeGreaterThan(0)
     expect(froms.every((f) => f === '2026-08-31')).toBe(true)
+  })
+
+  it('draws "All time" from the first entry, not only the weeks that fit', async () => {
+    // A half-width tile holds 31 weeks of 18px cells. "All time" on an
+    // account whose first entry is 1 Jan 2026 must still start there.
+    vi.setSystemTime(new Date('2026-12-06T12:00:00'))
+    size.width = 684
+    setupWritingStats()
+    mockCalendar.mockResolvedValue({
+      from: null,
+      to: null,
+      days: [
+        { date: '2026-01-01', entry_count: 1, total_words: 300 },
+        { date: '2026-12-04', entry_count: 1, total_words: 500 },
+      ],
+    })
+    const wrapper = mountView()
+    await flushPromises()
+    useDashboardStore().range = 'all'
+    await flushPromises()
+    expect(mockCalendar.mock.calls.at(-1)?.[0]?.from).toBeUndefined()
+    expect(
+      wrapper
+        .find('[data-testid="dashboard-calendar-cell-2026-01-01"]')
+        .exists(),
+    ).toBe(true)
+    expect(
+      wrapper
+        .find('[data-testid="dashboard-calendar-cell-2026-12-06"]')
+        .exists(),
+    ).toBe(true)
+    expect(wrapper.text()).toContain('Daily word count since January 2026.')
   })
 
   it('renders the calendar section when data is present', async () => {

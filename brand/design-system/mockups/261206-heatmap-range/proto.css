@@ -1,0 +1,61 @@
+/* The Writing Consistency tile, as CalendarHeatmap.vue draws it inside a dashboard panel. */
+.hm-tile {
+  background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.05); padding: 20px; box-sizing: border-box; min-width: 0;
+}
+.hm-tile h3 { margin: 0; font-size: 14px; line-height: 20px; font-weight: 600; color: var(--ink); }
+.hm-sub { margin: 0 0 12px; font-size: 12px; line-height: 16px; color: var(--ink-secondary); min-height: 16px; }
+.hm-body { min-width: 0; }
+.hm-frame { display: flex; }
+.hm-days {
+  flex: none; width: 32px; box-sizing: border-box; padding: 0 6px 0 0; margin-top: 32px;
+  display: flex; flex-direction: column; gap: var(--gap);
+  font-size: 11px; color: var(--ink-secondary); text-align: right;
+}
+.hm-days span { display: flex; align-items: center; justify-content: flex-end; overflow: visible; }
+.hm-scroll { min-width: 0; flex: 1; overflow-x: auto; overscroll-behavior-x: contain; padding-bottom: 6px; }
+.hm-scroll:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.hm-inner { position: relative; }
+.hm-months { position: relative; height: 16px; margin-bottom: 16px; font-size: 11px; color: var(--ink-secondary); }
+.hm-months span { position: absolute; top: 0; white-space: nowrap; }
+.hm-grid { display: flex; gap: var(--gap); }
+.hm-col { display: flex; flex-direction: column; gap: var(--gap); }
+.hm-cell { display: block; width: var(--cell, 18px); height: var(--cell, 18px); border-radius: 2px; flex: none; }
+.hm-legend { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 11px; color: var(--ink-secondary); }
+.hm-legend .hm-cell { --cell: 18px; }
+
+/* The app's heat colours, violet accent (accents.css). Light: empty gray-100, then 200/400/500/700.
+   Dark: gray-700, then 300 at 40%, 400 at 60%, 500 at 70%, 400. */
+.hm-none { background: transparent; }
+.hm-0 { background: #f3f4f6; }
+.hm-1 { background: #d2cbff; }
+.hm-2 { background: #9c8cff; }
+.hm-3 { background: #8470ff; }
+.hm-4 { background: #5d47de; }
+[data-theme="dark"] .hm-0 { background: #374151; }
+[data-theme="dark"] .hm-1 { background: color-mix(in srgb, #b7acff 40%, transparent); }
+[data-theme="dark"] .hm-2 { background: color-mix(in srgb, #9c8cff 60%, transparent); }
+[data-theme="dark"] .hm-3 { background: color-mix(in srgb, #8470ff 70%, transparent); }
+[data-theme="dark"] .hm-4 { background: #9c8cff; }
+
+/* Option C draws today's overflow-hidden box: nothing to scroll. */
+.hm-tile[data-option="c"] .hm-scroll { overflow-x: hidden; }
+
+/* Each option shows a half-width desktop tile at its real size and a phone tile, light then dark. */
+.hm-row { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
+.hm-desktop { width: 724px; max-width: 100%; }
+.hm-phone { width: 343px; max-width: 100%; }
+.hm-fig { margin: 0; display: grid; gap: 6px; min-width: 0; }
+.hm-fig figcaption { font-size: 12px; color: var(--ink-secondary); }
+.hm-fact { font-variant-numeric: tabular-nums; }
+
+.scenario { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.scenario button {
+  font: inherit; font-size: 14px; font-weight: 500; padding: 6px 12px; border-radius: 8px; cursor: pointer;
+  border: 1px solid var(--control-border); background: var(--panel); color: var(--ink);
+}
+.scenario button[aria-pressed="true"] { background: var(--ink); color: var(--on-ink); border-color: var(--ink); }
+.scenario button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+/* The fade that says there is more to the left (A and B, when scrolled to the newest week). */
+.hm-more-left .hm-scroll { -webkit-mask-image: linear-gradient(to right, transparent, #000 28px); mask-image: linear-gradient(to right, transparent, #000 28px); }
