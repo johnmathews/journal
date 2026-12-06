@@ -1,0 +1,174 @@
+<title>Writing Consistency: a range wider than the tile</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="tokens.css">
+<!--
+  A mockup (design-system skill, references/mockups.md). Fill in, top to bottom:
+  1. The question: one sentence, and what stays as it is.
+  2. One <section class="option"> per option, two to four, lettered A, B, C. Mark one
+     data-recommended. Each changes only what the question is about.
+  3. Every proposed value as a --candidate-* custom property on its option (see the style block); everything
+     else from the system's tokens (var(--ink)), type classes (.body, .caption) and real copy.
+  4. The stage: the real screen or component the change lands in, at its real size, once per
+     theme (the two .pane elements). Add a close-up only beside it, never instead of it.
+  5. Measures: one <li data-fg data-bg data-min> per new colour pairing; the page computes them.
+  The frame (.mockup-*) is plain on purpose; the options are the design.
+-->
+<style>
+  body { margin: 0; background: var(--canvas); color: var(--ink); font-family: var(--font-sans); }
+  .mockup-page {
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    padding-block: var(--space-8, 32px) var(--space-16, 64px);
+    max-width: 1200px; margin: 0 auto; display: grid; gap: var(--space-12, 48px);
+  }
+  .mockup-head { display: grid; gap: var(--space-2, 8px); max-width: 70ch; }
+  .mockup-head h1, .option h2 { margin: 0; text-wrap: balance; }
+  .mockup-head p, .option p { margin: 0; }
+  .mockup-meta { color: var(--ink-secondary); }
+  .option { display: grid; gap: var(--space-4, 16px); }
+  .option-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2, 8px) var(--space-3, 12px); }
+  .option-tag { color: var(--ink-secondary); }
+  .option[data-recommended] .option-tag::after { content: " · Recommended"; color: var(--ink); }
+  /* The same stage in light and in dark, side by side; stacked on a phone. Each pane is a
+     data-theme subtree, so the system's own tokens switch inside it. */
+  .panes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: var(--space-4, 16px); }
+  .pane { min-width: 0; background: var(--canvas); color: var(--ink); border: 1px solid var(--line);
+          border-radius: var(--radius-lg, 10px); padding: var(--space-4, 16px); overflow-x: auto; }
+  .pane-label { color: var(--ink-secondary); margin: 0 0 var(--space-3, 12px); }
+  .measures { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: var(--space-2, 8px); }
+  .measures li { border: 1px solid var(--line); border-radius: var(--radius-sm, 4px); padding: 2px var(--space-2, 8px); font-variant-numeric: tabular-nums; }
+  .measures li[data-pass="no"] { border-color: currentColor; }
+  :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+  /* This mockup's tiles are wider than a side-by-side pane, so light and dark stack. */
+  .panes { grid-template-columns: 1fr; }
+</style>
+<link rel="stylesheet" href="proto.css">
+
+
+<main class="mockup-page">
+  <header class="mockup-head">
+    <p class="caption mockup-meta">Mockup · 2026-12-06 · Journal</p>
+    <h1 class="title-1">Writing Consistency: a range wider than the tile</h1>
+    <p class="body">How should the heatmap draw a range that needs more weeks than the tile has room for? Today a half-width tile holds 31 weeks of 18px cells. "Last year" builds 53 and clips the newest 22 off the right, and "All time" quietly shows the 31 that fit. The colours, the legend, the tooltips and the tile itself stay as they are.</p>
+    <p class="body">The tiles below are live: pick a range, scroll a grid, hover a day. "Today" is Sunday 6 December 2026.</p>
+    <div class="scenario" role="group" aria-label="Range">
+      <button type="button" data-scenario="year" aria-pressed="true">Last year</button>
+      <button type="button" data-scenario="all-pepys" aria-pressed="false">All time · Pepys, since Jan 2026</button>
+      <button type="button" data-scenario="all-long" aria-pressed="false">All time · an account since Jan 2024</button>
+    </div>
+    <p class="caption mockup-meta">No new colours: every pairing on the page is one the app draws today.</p>
+  </header>
+
+  <section class="option" id="b" data-recommended aria-labelledby="b-h">
+    <div class="option-head">
+      <h2 class="title-2" id="b-h">B. Shrink the cells to fit, then scroll</h2>
+      <span class="label option-tag">Option B</span>
+    </div>
+    <p class="body">The cells get as small as the range needs, from 18px down to 10px. A year fits a half-width tile at 10px. Past that floor the grid scrolls, opening at the newest week.</p>
+    <ul class="body" style="margin:0;padding-left:20px"><li>A year fits a half-width desktop tile, with no scrolling.</li><li>Several years, and a year on a phone, scroll like A.</li><li>The cell size changes with the range and the tile width.</li></ul>
+    <div class="panes">
+      <div class="pane" data-theme="light"><p class="label pane-label">Light</p>
+        <div class="hm-row">
+          <figure class="hm-fig hm-desktop"><div class="hm-tile" data-option="b"><h3>Writing Consistency</h3><p class="hm-sub"></p><div class="hm-body"></div></div>
+            <figcaption>Half-width tile, desktop · <span class="hm-fact"></span></figcaption></figure>
+          <figure class="hm-fig hm-phone"><div class="hm-tile" data-option="b"><h3>Writing Consistency</h3><p class="hm-sub"></p><div class="hm-body"></div></div>
+            <figcaption>Phone · <span class="hm-fact"></span></figcaption></figure>
+        </div>
+      </div>
+      <div class="pane" data-theme="dark"><p class="label pane-label">Dark</p>
+        <div class="hm-row">
+          <figure class="hm-fig hm-desktop"><div class="hm-tile" data-option="b"><h3>Writing Consistency</h3><p class="hm-sub"></p><div class="hm-body"></div></div>
+            <figcaption>Half-width tile, desktop · <span class="hm-fact"></span></figcaption></figure>
+          <figure class="hm-fig hm-phone"><div class="hm-tile" data-option="b"><h3>Writing Consistency</h3><p class="hm-sub"></p><div class="hm-body"></div></div>
+            <figcaption>Phone · <span class="hm-fact"></span></figcaption></figure>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="option" id="a" aria-labelledby="a-h">
+    <div class="option-head">
+      <h2 class="title-2" id="a-h">A. Keep 18px cells and scroll</h2>
+      <span class="label option-tag">Option A</span>
+    </div>
+    <p class="body">The cells stay at 18px. A range wider than the tile scrolls sideways inside it, opening at the newest week, with the day labels pinned on the left.</p>
+    <ul class="body" style="margin:0;padding-left:20px"><li>The cells look the same at every range.</li><li>On desktop, "Last year" opens with its first five months out of view.</li></ul>
+    <div class="panes">
+      <div class="pane" data-theme="light"><p class="label pane-label">Light</p>
+        <div class="hm-row">
+          <figure class="hm-fig hm-desktop"><div class="hm-tile" data-option="a"><h3>Writing Consistency</h3><p class="hm-sub"></p><div class="hm-body"></div></div>
+            <figcaption>Half-width tile, desktop · <span class="hm-fact"></span></figcaption></figure>
+          <figure class="hm-fig hm-phone"><div class="hm-tile" data-option="a"><h3>Writing Consistency</h3><p class="hm-sub"></p><div class="hm-body"></div></div>
+            <figcaption>Phone · <span class="hm-fact"></span></figcaption></figure>
+        </div>
+      </div>
+      <div class="pane" data-theme="dark"><p class="label pane-label">Dark</p>
+        <div class="hm-row">
+          <figure class="hm-fig hm-desktop"><div class="hm-tile" data-option="a"><h3>Writing Consistency</h3><p class="hm-sub"></p><div class="hm-body"></div></div>
+            <figcaption>Half-width tile, desktop · <span class="hm-fact"></span></figcaption></figure>
+          <figure class="hm-fig hm-phone"><div class="hm-tile" data-option="a"><h3>Writing Consistency</h3><p class="hm-sub"></p><div class="hm-body"></div></div>
+            <figcaption>Phone · <span class="hm-fact"></span></figcaption></figure>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="option" id="c" aria-labelledby="c-h">
+    <div class="option-head">
+      <h2 class="title-2" id="c-h">C. Draw the newest weeks that fit, and say so</h2>
+      <span class="label option-tag">Option C</span>
+    </div>
+    <p class="body">The cells stay at 18px and the grid draws only the newest weeks that fit, as it does for "All time" today. The subtitle names what it shows and says the rest did not fit.</p>
+    <ul class="body" style="margin:0;padding-left:20px"><li>Nothing scrolls, and nothing changes size.</li><li>The range picker no longer decides what this tile shows: a half-width tile never shows more than 7 months.</li></ul>
+    <div class="panes">
+      <div class="pane" data-theme="light"><p class="label pane-label">Light</p>
+        <div class="hm-row">
+          <figure class="hm-fig hm-desktop"><div class="hm-tile" data-option="c"><h3>Writing Consistency</h3><p class="hm-sub"></p><div class="hm-body"></div></div>
+            <figcaption>Half-width tile, desktop · <span class="hm-fact"></span></figcaption></figure>
+          <figure class="hm-fig hm-phone"><div class="hm-tile" data-option="c"><h3>Writing Consistency</h3><p class="hm-sub"></p><div class="hm-body"></div></div>
+            <figcaption>Phone · <span class="hm-fact"></span></figcaption></figure>
+        </div>
+      </div>
+      <div class="pane" data-theme="dark"><p class="label pane-label">Dark</p>
+        <div class="hm-row">
+          <figure class="hm-fig hm-desktop"><div class="hm-tile" data-option="c"><h3>Writing Consistency</h3><p class="hm-sub"></p><div class="hm-body"></div></div>
+            <figcaption>Half-width tile, desktop · <span class="hm-fact"></span></figcaption></figure>
+          <figure class="hm-fig hm-phone"><div class="hm-tile" data-option="c"><h3>Writing Consistency</h3><p class="hm-sub"></p><div class="hm-body"></div></div>
+            <figcaption>Phone · <span class="hm-fact"></span></figcaption></figure>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+<script src="proto.js"></script>
+
+<script>
+  // Measures: for each <li data-fg data-bg data-min>, the WCAG contrast of the two colours in each
+  // theme, resolved inside the option (so --candidate-* values apply), written after the label.
+  (() => {
+    const rgb = (value, scope, theme) => {
+      const probe = document.createElement('span')
+      probe.dataset.theme = theme
+      probe.style.color = value
+      scope.append(probe)
+      const parts = getComputedStyle(probe).color.match(/[\d.]+/g).map(Number)
+      probe.remove()
+      return parts.slice(0, 3)
+    }
+    const lum = ([r, g, b]) => [r, g, b]
+      .map((c) => { c /= 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4 })
+      .reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i], 0)
+    const ratio = (a, b) => { const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x); return (hi + 0.05) / (lo + 0.05) }
+    for (const li of document.querySelectorAll('.measures li[data-fg]')) {
+      const scope = li.closest('.option') || document.body
+      const min = Number(li.dataset.min || 0)
+      const results = ['light', 'dark'].map((theme) => {
+        const r = ratio(rgb(li.dataset.fg, scope, theme), rgb(li.dataset.bg, scope, theme))
+        return { theme, r, ok: !min || r >= min }
+      })
+      li.dataset.pass = results.every((x) => x.ok) ? 'yes' : 'no'
+      li.append(`: ${results.map((x) => `${x.theme} ${x.r.toFixed(1)}:1${x.ok ? '' : ' (below ' + min + ':1)'}`).join(', ')}`)
+    }
+  })()
+</script>

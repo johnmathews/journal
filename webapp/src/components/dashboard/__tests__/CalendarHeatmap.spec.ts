@@ -13,6 +13,23 @@ vi.mock('@/api/dashboard', () => ({
   }),
 }))
 
+// The heatmap measures its own width (useElementSize). happy-dom has no
+// layout, so a test that needs a real tile width sets it here before
+// mounting; NaN (the default) is what happy-dom reports.
+const size = vi.hoisted(() => ({ width: Number.NaN }))
+vi.mock('@vueuse/core', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@vueuse/core')>()
+  const { ref } = await import('vue')
+  return {
+    ...actual,
+    useElementSize: () => ({
+      width: ref(size.width),
+      height: ref(0),
+      stop: () => {},
+    }),
+  }
+})
+
 import { fetchCalendarHeatmap } from '@/api/dashboard'
 const mockCalendar = vi.mocked(fetchCalendarHeatmap)
 
@@ -62,6 +79,7 @@ describe('CalendarHeatmap', () => {
 
   afterEach(() => {
     vi.useRealTimers()
+    size.width = Number.NaN
   })
 
   it('renders the grid and legend when data is present', async () => {
@@ -196,5 +214,119 @@ describe('CalendarHeatmap', () => {
     const title = cell.attributes('title') ?? ''
     expect(title).toContain('1,234 words')
     expect(title).toContain('1 entry')
+  })
+
+  describe('a range wider than the tile (mockups/261206-heatmap-range, B)', () => {
+    // A half-width desktop tile: 684px of content holds 31 weeks of 18px
+    // cells. Sun 6 Dec 2026 is "today" for every test here.
+    const HALF_TILE = 684
+    const DAY_LABELS = 32
+
+    function mountRange(
+      dateRange: { from: string | null; to: string | null },
+      days: { date: string; entry_count: number; total_words: number }[],
+      extra: { allTime?: boolean } = {},
+    ) {
+      return mount(CalendarHeatmap, {
+        props: {
+          days,
+          loading: false,
+          hasLoaded: true,
+          error: null,
+          dateRange,
+          ...extra,
+        },
+      })
+    }
+
+    function weekly(from: string, to: string) {
+      const out = []
+      for (
+        let d = new Date(from + 'T00:00:00');
+        d <= new Date(to + 'T00:00:00');
+        d.setDate(d.getDate() + 3)
+      ) {
+        const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+        out.push({ date: iso, entry_count: 1, total_words: 200 })
+      }
+      return out
+    }
+
+    beforeEach(() => {
+      vi.setSystemTime(new Date('2026-12-06T12:00:00'))
+    })
+
+    it('fits a whole year into a half-width tile by shrinking the cells', async () => {
+      size.width = HALF_TILE
+      const wrapper = mountRange(
+        { from: '2025-12-01', to: '2026-12-06' },
+        weekly('2025-12-01', '2026-12-06'),
+      )
+      await flushPromises()
+      const grid = wrapper.find('[data-testid="dashboard-calendar-grid"]')
+      const weeks = wrapper.findAll('[data-testid="dashboard-calendar-week"]')
+      const cell = Number(grid.attributes('data-cell-size'))
+      const gap = Number(grid.attributes('data-cell-gap'))
+      expect(weeks).toHaveLength(53)
+      expect(cell).toBe(10)
+      // Every week, the newest included, inside the tile: nothing clipped.
+      expect(weeks.length * (cell + gap) - gap).toBeLessThanOrEqual(
+        HALF_TILE - DAY_LABELS,
+      )
+      expect(
+        wrapper
+          .find('[data-testid="dashboard-calendar-cell-2026-12-06"]')
+          .exists(),
+      ).toBe(true)
+      expect(wrapper.text()).toContain(
+        'Daily word count over the last 12 months.',
+      )
+    })
+
+    it('keeps 18px cells when the range fits', async () => {
+      size.width = HALF_TILE
+      const wrapper = mountRange(
+        { from: '2026-05-11', to: '2026-12-06' },
+        weekly('2026-05-11', '2026-12-06'),
+      )
+      await flushPromises()
+      const grid = wrapper.find('[data-testid="dashboard-calendar-grid"]')
+      expect(grid.attributes('data-cell-size')).toBe('18')
+      expect(grid.attributes('data-cell-gap')).toBe('3')
+    })
+
+    it('stops at 10px cells and scrolls, opening at the newest week', async () => {
+      size.width = HALF_TILE
+      // happy-dom has no layout: give the scroller a width to scroll through.
+      const scrollWidth = vi
+        .spyOn(HTMLElement.prototype, 'scrollWidth', 'get')
+        .mockReturnValue(1800)
+      const wrapper = mountRange(
+        { from: '2024-01-08', to: '2026-12-06' },
+        weekly('2024-01-08', '2026-12-06'),
+        { allTime: true },
+      )
+      await flushPromises()
+      const grid = wrapper.find('[data-testid="dashboard-calendar-grid"]')
+      expect(
+        wrapper.findAll('[data-testid="dashboard-calendar-week"]'),
+      ).toHaveLength(152)
+      expect(grid.attributes('data-cell-size')).toBe('10')
+      const scroller = wrapper.find('[data-testid="dashboard-calendar-scroll"]')
+      expect(scroller.classes()).toContain('overflow-x-auto')
+      expect((scroller.element as HTMLElement).scrollLeft).toBe(1800)
+      scrollWidth.mockRestore()
+    })
+
+    it('names the first entry for "All time"', async () => {
+      size.width = HALF_TILE
+      const wrapper = mountRange(
+        { from: '2025-12-29', to: '2026-12-06' },
+        weekly('2026-01-01', '2026-12-06'),
+        { allTime: true },
+      )
+      await flushPromises()
+      expect(wrapper.text()).toContain('Daily word count since January 2026.')
+    })
   })
 })

@@ -1,12 +1,20 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
+import { useElementSize } from '@vueuse/core'
 import type { CalendarDay } from '@/types/dashboard'
+import {
+  HEATMAP_DAY_LABEL_WIDTH,
+  daysBetween,
+  heatmapCellSize,
+} from '@/utils/heatmapLayout'
 
 /**
  * Calendar heatmap tile body. Pure CSS-grid rendering — no Chart.js
- * instance to own. The visible date window (and the fetch keyed on
- * it) stays in `DashboardView.vue` because it is derived from the
- * tile's measured width via the view's `TileGrid` ref.
+ * instance to own. The window it draws (and the fetch keyed on it)
+ * comes from `DashboardView.vue` via utils/heatmapLayout; the cell size
+ * is worked out here from the heatmap's own width. A window wider than
+ * the tile shrinks the cells to a 10px floor, then scrolls, opening at
+ * the newest week (mockups/261206-heatmap-range, option B).
  */
 interface Props {
   days: CalendarDay[]
@@ -15,36 +23,57 @@ interface Props {
   error: string | null
   /** The window the grid should span (already width-expanded by the view). */
   dateRange: { from: string | null; to: string | null }
+  /** The "All time" range: the subtitle names the first entry's month. */
+  allTime?: boolean
 }
 
-const props = defineProps<Props>()
+const props = withDefaults(defineProps<Props>(), { allTime: false })
 
-/** Human-readable span of the visible heatmap, e.g. "14 months". */
+const MONTH_NAMES = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+]
+
+/** What the subtitle says the grid covers, e.g. "over the last 12 months". */
 const spanLabel = computed<string>(() => {
+  if (props.allTime) {
+    const first = props.days.reduce<string | null>(
+      (min, d) => (min === null || d.date < min ? d.date : min),
+      null,
+    )
+    if (!first) return ''
+    const [y, m] = first.split('-').map(Number)
+    return `since ${MONTH_NAMES[m - 1]} ${y}`
+  }
   const { from, to } = props.dateRange
   if (!from || !to) return ''
-  const ms =
-    new Date(to + 'T00:00:00').getTime() -
-    new Date(from + 'T00:00:00').getTime()
-  const days = Math.round(ms / (24 * 60 * 60 * 1000))
+  const days = daysBetween(from, to)
   if (days >= 365 * 2) {
     const y = Math.round(days / 365)
-    return `${y} years`
+    return `over the last ${y} years`
   }
   if (days >= 60) {
     const m = Math.round(days / 30.44)
-    return `${m} months`
+    return `over the last ${m} months`
   }
   const w = Math.max(1, Math.round(days / 7))
-  return w === 1 ? '1 week' : `${w} weeks`
+  return w === 1 ? 'over the last week' : `over the last ${w} weeks`
 })
 
 interface HeatmapCell {
   date: string
   entry_count: number
   total_words: number
-  dayOfWeek: number // 0=Mon … 6=Sun
-  weekIndex: number
 }
 
 interface HeatmapMonth {
@@ -52,78 +81,125 @@ interface HeatmapMonth {
   colStart: number
 }
 
+function localIso(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+/**
+ * One column per week, Monday first; `null` marks a day after the end
+ * of the window. Built once per change, so rendering is linear in days.
+ */
 const calendarGrid = computed(() => {
   const days = props.days
   if (days.length === 0)
     return {
+      columns: [] as (HeatmapCell | null)[][],
       cells: [] as HeatmapCell[],
       weeks: 0,
       months: [] as HeatmapMonth[],
     }
 
-  // Build a lookup of date -> day data
   const lookup = new Map<string, CalendarDay>()
-  for (const d of days) {
-    lookup.set(d.date, d)
-  }
+  for (const d of days) lookup.set(d.date, d)
 
-  // Use the supplied date range for grid boundaries — it already
-  // accounts for container width expansion and selected-range minimum.
-  const { from: heatFrom, to: heatTo } = props.dateRange
   const sortedDates = days.map((d) => d.date).sort()
-  const startDate = heatFrom
-    ? new Date(heatFrom + 'T00:00:00')
-    : new Date(sortedDates[0] + 'T00:00:00')
-  const endDate = heatTo
-    ? new Date(heatTo + 'T00:00:00')
-    : new Date(sortedDates[sortedDates.length - 1] + 'T00:00:00')
+  const { from: heatFrom, to: heatTo } = props.dateRange
+  const startDate = new Date((heatFrom ?? sortedDates[0]) + 'T00:00:00')
+  const endIso = heatTo ?? sortedDates[sortedDates.length - 1]
 
   // Align start to the Monday of its week
   const startDay = startDate.getDay() // 0=Sun, 1=Mon, ...
-  const mondayOffset = startDay === 0 ? 6 : startDay - 1
-  startDate.setDate(startDate.getDate() - mondayOffset)
+  startDate.setDate(startDate.getDate() - (startDay === 0 ? 6 : startDay - 1))
 
+  const columns: (HeatmapCell | null)[][] = []
   const cells: HeatmapCell[] = []
   const months: HeatmapMonth[] = []
-  let weekIndex = 0
   let lastMonth = -1
   const cur = new Date(startDate)
-
-  while (cur <= endDate) {
-    const iso = `${cur.getFullYear()}-${String(cur.getMonth() + 1).padStart(2, '0')}-${String(cur.getDate()).padStart(2, '0')}`
-    const jsDay = cur.getDay() // 0=Sun
-    const dayOfWeek = jsDay === 0 ? 6 : jsDay - 1 // 0=Mon … 6=Sun
-
-    // Track month labels
-    if (cur.getMonth() !== lastMonth) {
-      months.push({
-        label: cur.toLocaleDateString('en-US', { month: 'short' }),
-        colStart: weekIndex,
-      })
-      lastMonth = cur.getMonth()
+  while (localIso(cur) <= endIso) {
+    const column: (HeatmapCell | null)[] = []
+    for (let dow = 0; dow < 7; dow++) {
+      const iso = localIso(cur)
+      if (iso > endIso) {
+        column.push(null)
+      } else {
+        if (cur.getMonth() !== lastMonth) {
+          months.push({
+            label: cur.toLocaleDateString('en-US', { month: 'short' }),
+            colStart: columns.length,
+          })
+          lastMonth = cur.getMonth()
+        }
+        const data = lookup.get(iso)
+        const cell = {
+          date: iso,
+          entry_count: data?.entry_count ?? 0,
+          total_words: data?.total_words ?? 0,
+        }
+        column.push(cell)
+        cells.push(cell)
+      }
+      cur.setDate(cur.getDate() + 1)
     }
-
-    const data = lookup.get(iso)
-    cells.push({
-      date: iso,
-      entry_count: data?.entry_count ?? 0,
-      total_words: data?.total_words ?? 0,
-      dayOfWeek,
-      weekIndex,
-    })
-
-    // Advance day
-    cur.setDate(cur.getDate() + 1)
-    // New week when we hit Monday
-    const nextJsDay = cur.getDay()
-    const nextDow = nextJsDay === 0 ? 6 : nextJsDay - 1
-    if (nextDow === 0 && cur <= endDate) {
-      weekIndex++
-    }
+    columns.push(column)
   }
 
-  return { cells, weeks: weekIndex + 1, months }
+  return { columns, cells, weeks: columns.length, months }
 })
+
+// --- Size and scroll ---
+
+const contentEl = ref<HTMLElement | null>(null)
+const scrollEl = ref<HTMLElement | null>(null)
+const { width: contentWidth } = useElementSize(contentEl)
+
+const cellSize = computed(() =>
+  heatmapCellSize(contentWidth.value, calendarGrid.value.weeks),
+)
+const columnWidth = computed(() => cellSize.value.cell + cellSize.value.gap)
+const gridWidth = computed(() =>
+  Math.max(
+    0,
+    calendarGrid.value.weeks * columnWidth.value - cellSize.value.gap,
+  ),
+)
+const cellStyle = computed(() => ({
+  width: `${cellSize.value.cell}px`,
+  height: `${cellSize.value.cell}px`,
+}))
+
+/** Month labels need about 26px; drop one that would crowd the one before. */
+const MONTH_LABEL_SPACE = 26
+const monthLabels = computed(() => {
+  const out: { label: string; left: number }[] = []
+  let lastLeft = -Infinity
+  for (const m of calendarGrid.value.months) {
+    const left = m.colStart * columnWidth.value
+    if (left - lastLeft < MONTH_LABEL_SPACE) continue
+    out.push({ label: m.label, left })
+    lastLeft = left
+  }
+  return out
+})
+
+/** True once the grid is scrolled away from its oldest week: fade that edge. */
+const moreToTheLeft = ref(false)
+function onScroll(): void {
+  moreToTheLeft.value = (scrollEl.value?.scrollLeft ?? 0) > 2
+}
+
+// Open at the newest week whenever the grid or its cell size changes.
+watch(
+  [calendarGrid, cellSize, scrollEl],
+  async () => {
+    await nextTick()
+    const el = scrollEl.value
+    if (!el) return
+    el.scrollLeft = el.scrollWidth
+    onScroll()
+  },
+  { flush: 'post', immediate: true },
+)
 
 // Quantile thresholds for word-count heatmap coloring.
 // Uses 25th/50th/75th percentiles of non-zero days so that
@@ -181,7 +257,7 @@ const WEEKDAY_LABELS = ['Mon', '', 'Wed', '', 'Fri', '', 'Sun']
         Writing Consistency
       </h2>
       <p class="text-xs text-gray-600 dark:text-gray-300">
-        Daily word count{{ spanLabel ? ` over the last ${spanLabel}` : '' }}.
+        Daily word count{{ spanLabel ? ` ${spanLabel}` : '' }}.
       </p>
     </div>
   </header>
@@ -210,73 +286,83 @@ const WEEKDAY_LABELS = ['Mon', '', 'Wed', '', 'Fri', '', 'Sun']
     No calendar data available for this range.
   </div>
 
-  <div v-else class="overflow-hidden" data-testid="dashboard-calendar-content">
-    <!-- Month labels -->
-    <div
-      class="relative flex text-[11px] text-gray-600 dark:text-gray-300 mb-1"
-      :style="{ paddingLeft: '32px' }"
-    >
+  <div v-else ref="contentEl" data-testid="dashboard-calendar-content">
+    <div class="flex">
+      <!-- Day-of-week labels, pinned while the weeks scroll -->
       <div
-        v-for="(m, mi) in calendarGrid.months"
-        :key="mi"
-        class="whitespace-nowrap"
+        class="flex flex-none flex-col pr-1.5 text-[11px] text-gray-600 dark:text-gray-300"
         :style="{
-          position: 'absolute',
-          left: `${32 + m.colStart * 21}px`,
+          width: `${HEATMAP_DAY_LABEL_WIDTH}px`,
+          marginTop: '20px',
+          gap: `${cellSize.gap}px`,
         }"
-      >
-        {{ m.label }}
-      </div>
-    </div>
-
-    <div class="flex gap-0 mt-4" data-testid="dashboard-calendar-grid">
-      <!-- Day-of-week labels -->
-      <div
-        class="flex flex-col gap-[3px] mr-1.5 text-[11px] text-gray-600 dark:text-gray-300"
       >
         <div
           v-for="(lbl, li) in WEEKDAY_LABELS"
           :key="li"
-          class="h-[18px] flex items-center justify-end pr-1"
-          :style="{ width: '28px' }"
+          class="flex items-center justify-end leading-none"
+          :style="{ height: `${cellSize.cell}px` }"
         >
           {{ lbl }}
         </div>
       </div>
 
-      <!-- Week columns -->
-      <div class="flex gap-[3px]">
-        <div
-          v-for="w in calendarGrid.weeks"
-          :key="w"
-          class="flex flex-col gap-[3px]"
-        >
-          <template v-for="dow in 7" :key="`${w}-${dow}`">
+      <div
+        ref="scrollEl"
+        class="min-w-0 flex-1 overflow-x-auto pb-1.5"
+        :class="{
+          '[mask-image:linear-gradient(to_right,transparent,black_28px)]':
+            moreToTheLeft,
+        }"
+        role="region"
+        aria-label="Daily word count by week"
+        tabindex="0"
+        data-testid="dashboard-calendar-scroll"
+        @scroll.passive="onScroll"
+      >
+        <div class="relative" :style="{ width: `${gridWidth}px` }">
+          <!-- Month labels -->
+          <div
+            class="relative mb-1 h-4 text-[11px] text-gray-600 dark:text-gray-300"
+          >
             <div
-              v-if="
-                calendarGrid.cells.find(
-                  (c) => c.weekIndex === w - 1 && c.dayOfWeek === dow - 1,
-                )
-              "
-              class="w-[18px] h-[18px] rounded-sm"
-              :class="
-                heatmapColor(
-                  calendarGrid.cells.find(
-                    (c) => c.weekIndex === w - 1 && c.dayOfWeek === dow - 1,
-                  )!.total_words,
-                )
-              "
-              :title="
-                heatmapTooltip(
-                  calendarGrid.cells.find(
-                    (c) => c.weekIndex === w - 1 && c.dayOfWeek === dow - 1,
-                  )!,
-                )
-              "
-              :data-testid="`dashboard-calendar-cell-${calendarGrid.cells.find((c) => c.weekIndex === w - 1 && c.dayOfWeek === dow - 1)!.date}`"
-            ></div>
-            <div v-else class="w-[18px] h-[18px]"></div>
-          </template>
+              v-for="m in monthLabels"
+              :key="m.left"
+              class="absolute top-0 whitespace-nowrap"
+              :style="{ left: `${m.left}px` }"
+            >
+              {{ m.label }}
+            </div>
+          </div>
+
+          <!-- Week columns -->
+          <div
+            class="flex"
+            :style="{ gap: `${cellSize.gap}px` }"
+            :data-cell-size="cellSize.cell"
+            :data-cell-gap="cellSize.gap"
+            data-testid="dashboard-calendar-grid"
+          >
+            <div
+              v-for="(week, wi) in calendarGrid.columns"
+              :key="wi"
+              class="flex flex-col"
+              :style="{ gap: `${cellSize.gap}px` }"
+              data-testid="dashboard-calendar-week"
+            >
+              <template v-for="(c, di) in week" :key="di">
+                <div
+                  v-if="c"
+                  class="rounded-sm"
+                  :class="heatmapColor(c.total_words)"
+                  :style="cellStyle"
+                  :title="heatmapTooltip(c)"
+                  :data-testid="`dashboard-calendar-cell-${c.date}`"
+                ></div>
+                <div v-else :style="cellStyle"></div>
+              </template>
+            </div>
+          </div>
         </div>
       </div>
     </div>

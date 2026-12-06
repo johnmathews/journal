@@ -15,7 +15,8 @@ import {
   type DashboardTileId,
 } from '@/types/dashboard'
 import type { InsightsEntityType } from '@/types/insights'
-import { alignToPeriodStart } from '@/utils/bins'
+import { todayIso } from '@/utils/dateRange'
+import { heatmapFetchWindow, heatmapGridWindow } from '@/utils/heatmapLayout'
 import RangeBinControls from '@/components/RangeBinControls.vue'
 import TileGrid from '@/components/TileGrid.vue'
 import CalendarHeatmap from '@/components/dashboard/CalendarHeatmap.vue'
@@ -116,65 +117,41 @@ const calendarContainerRef = computed<HTMLElement | null>(
 )
 const { width: calendarContainerWidth } = useElementSize(calendarContainerRef)
 
-/** Pixel constants for the heatmap grid layout. */
-const HEATMAP_CELL_SIZE = 18
-const HEATMAP_GAP = 3
-const HEATMAP_COL_WIDTH = HEATMAP_CELL_SIZE + HEATMAP_GAP // 21px
-const HEATMAP_DAY_LABEL_WIDTH = 32 // left-side day-of-week labels
-
 /**
- * The date range the calendar heatmap should display and fetch.
- * Expands backward from today to fill the available tile width,
- * with the selected range as a minimum bound.
+ * The days the calendar heatmap fetches, and the window its grid draws
+ * (utils/heatmapLayout). "All time" fetches everything and draws from
+ * the first entry; any other range draws from its start, filling a wider
+ * tile with earlier weeks. The heatmap sizes its own cells to fit.
  */
+const heatmapFetchRange = computed(() =>
+  heatmapFetchWindow(
+    rangeToDates(store.range).from,
+    todayIso(),
+    calendarContainerWidth.value,
+  ),
+)
+const firstCalendarDay = computed<string | null>(() =>
+  store.calendarDays.reduce<string | null>(
+    (first, d) => (first === null || d.date < first ? d.date : first),
+    null,
+  ),
+)
 const heatmapDateRange = computed<{ from: string | null; to: string | null }>(
-  () => {
-    const now = new Date()
-    const to = now.toISOString().slice(0, 10)
-    const { from: rangeFrom } = rangeToDates(store.range)
-
-    const cw = calendarContainerWidth.value
-    // `!(cw > 0)` also catches NaN, which useElementSize reports when the
-    // computed padding can't be parsed (happy-dom returns '').
-    if (!(cw > 0)) {
-      // Container not measured yet — use the selected range as fallback
-      return {
-        from: rangeFrom ? alignToPeriodStart(rangeFrom, 'week') : null,
-        to: rangeFrom ? to : null,
-      }
-    }
-
-    const maxWeeks = Math.floor(
-      (cw - HEATMAP_DAY_LABEL_WIDTH) / HEATMAP_COL_WIDTH,
-    )
-    const expandedStart = new Date(now)
-    expandedStart.setDate(expandedStart.getDate() - maxWeeks * 7)
-
-    // For "all time" or when the expanded range already covers the
-    // selected range, use the expanded start. Otherwise use whichever
-    // goes further back.
-    let finalStart = expandedStart
-    if (rangeFrom) {
-      const rangeStart = new Date(rangeFrom + 'T00:00:00')
-      if (rangeStart < expandedStart) finalStart = rangeStart
-    }
-
-    // The grid's first column starts on a Monday; fetch from it too, or
-    // its days before the range start look like days without an entry.
-    const from = alignToPeriodStart(
-      finalStart.toISOString().slice(0, 10),
-      'week',
-    )
-    return { from, to }
-  },
+  () =>
+    heatmapGridWindow(
+      rangeToDates(store.range).from,
+      todayIso(),
+      calendarContainerWidth.value,
+      firstCalendarDay.value,
+    ),
 )
 
-// Re-fetch calendar data when the visible date range changes (range
-// selector change or container resize crossing a 21px boundary).
+// Re-fetch calendar data when the fetched window changes (range selector
+// change, or a resize that fits another 18px week).
 watch(
-  () => `${heatmapDateRange.value.from}|${heatmapDateRange.value.to}`,
+  () => `${heatmapFetchRange.value.from}|${heatmapFetchRange.value.to}`,
   () => {
-    const { from, to } = heatmapDateRange.value
+    const { from, to } = heatmapFetchRange.value
     store.loadCalendarHeatmap({ from, to })
   },
 )
@@ -187,7 +164,7 @@ onMounted(async () => {
     store.loadMoodDimensions(),
     store.loadLayout(),
   ])
-  const { from: heatFrom, to: heatTo } = heatmapDateRange.value
+  const { from: heatFrom, to: heatTo } = heatmapFetchRange.value
   const promises: Promise<void>[] = [
     store.loadEntityDistribution(),
     store.loadCalendarHeatmap({ from: heatFrom, to: heatTo }),
@@ -362,6 +339,7 @@ async function onMoodCorrelationTypeChange(
             :has-loaded="store.calendarHasLoaded"
             :error="store.calendarError"
             :date-range="heatmapDateRange"
+            :all-time="store.range === 'all'"
           />
         </template>
         <template #tile-entity-distribution>
