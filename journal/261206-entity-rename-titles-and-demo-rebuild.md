@@ -66,3 +66,18 @@ The first `rebuild-entities --apply` run (09:38 CET) was stopped after 5 and 8 e
 entity called "John". `cli/_services.py::build_services` built the extraction service without a user repository, so
 `_get_author_name` fell back to the global `JOURNAL_AUTHOR_NAME`. The server's own wiring (`mcp_server/bootstrap.py`)
 already passed it. Fixed with a test (`tests/test_cli_services.py`); the same bug affected `journal extract-entities`.
+
+## Outcome: rebuild stopped by the API spend limit, demos rolled back
+
+The second run (09:58 CET, with the author fix) re-extracted 26 Pepys and 66 Dorothy entries, then every call failed
+from 10:08 CET: "You have reached your specified API usage limits. You will regain access on 2027-01-01". Most of
+December's budget had gone on the 1–3 Dec backfill; nobody checked what was left before a 609-call Opus job. The
+limit blocks every Anthropic call in the app (mood scoring, extraction, answers, reranking, narration), not only the
+demo, until it is raised or resets.
+
+The command saved snapshots of the partial state, as designed. On the owner's call the demos were rolled back to the
+03:00 CET snapshots: the server stopped, `user-N.json.gz` replaced by `.prev` (the partial ones kept as
+`user-N.json.gz.partial-20261206-1010`), a `user-N.cycle` marker written so the startup cycle restores it, the server
+started. Both cycles finished at 10:44 CET: 1,278 and 400 entities again, no stale entries, so the nightly cycle makes
+no failing calls. The fix (#109, #110) is live, so new entries are extracted correctly; the old title entities stay
+until the rebuild is re-run once the limit allows (`journal demo rebuild-entities --user-id N --apply`).
