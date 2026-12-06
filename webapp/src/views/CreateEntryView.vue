@@ -7,6 +7,7 @@ import { useEntriesStore } from '@/stores/entries'
 import TextEntryPanel from '@/components/TextEntryPanel.vue'
 import FileUploadPanel from '@/components/FileUploadPanel.vue'
 import VoiceRecordPanel from '@/components/VoiceRecordPanel.vue'
+import { todayIso } from '@/utils/dateRange'
 
 const router = useRouter()
 const entriesStore = useEntriesStore()
@@ -15,7 +16,8 @@ const authStore = useAuthStore()
 const locked = computed(() => authStore.isDemo)
 
 const activeTab = ref<'upload' | 'write' | 'record'>('upload')
-const entryDate = ref(new Date().toISOString().slice(0, 10))
+// The local date: just after midnight the UTC date is still yesterday.
+const entryDate = ref(todayIso())
 
 function handleCreated(entryId: number) {
   router.push({ name: 'entry-detail', params: { id: String(entryId) } })
