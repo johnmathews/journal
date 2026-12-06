@@ -23,9 +23,9 @@
  *   periods outside `[from, to]`, and off-grid periods (if the
  *   server's alignment ever disagrees with ours) are unioned in.
  *
- * All date arithmetic is UTC, consistent with
- * `stores/dashboard.ts::rangeToDates` (which produces `from`/`to` via
- * `toISOString`).
+ * Dates are calendar dates (`YYYY-MM-DD`), parsed as UTC midnight so the
+ * arithmetic never crosses a DST change. Which calendar date is "today"
+ * is decided upstream, in local time, by `stores/dashboard.ts::rangeToDates`.
  */
 
 import type { DashboardBin, WritingFrequencyBin } from '@/types/dashboard'
