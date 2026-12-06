@@ -24,6 +24,8 @@ from typing import Protocol, runtime_checkable
 
 import anthropic
 
+from journal.llm_user import llm_metadata
+
 logger = logging.getLogger(__name__)
 
 # The cheap, offline heuristic: ends with '?' or opens with a wh-word.
@@ -101,6 +103,7 @@ class AnthropicQueryClassifier:
                     }
                 ],
                 messages=[{"role": "user", "content": query}],
+                **llm_metadata(),
             )
         except anthropic.APIError as e:
             logger.warning(

@@ -55,6 +55,7 @@ import re
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Literal, Protocol, runtime_checkable
 
+from journal.llm_user import llm_metadata
 from journal.services import usage
 from journal.services.storylines.segments import (
     citation_segment,
@@ -325,6 +326,7 @@ class AnthropicStorylineNarrator:
                     ],
                 }
             ],
+            **llm_metadata(),
         )
         usage.record_anthropic(self._model, response)
         return response

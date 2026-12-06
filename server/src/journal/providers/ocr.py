@@ -28,6 +28,7 @@ import tiktoken
 from google import genai
 from google.genai import types as genai_types
 
+from journal.llm_user import llm_metadata
 from journal.services import usage
 
 if TYPE_CHECKING:
@@ -480,6 +481,7 @@ class AnthropicOCRProvider:
                     ],
                 }
             ],
+            **llm_metadata(),
         )
 
         usage.record_anthropic(self._model, message)

@@ -33,6 +33,7 @@ import logging
 from dataclasses import dataclass
 from typing import Any, Protocol, runtime_checkable
 
+from journal.llm_user import llm_metadata
 from journal.services import usage
 
 log = logging.getLogger(__name__)
@@ -234,6 +235,7 @@ class AnthropicStorylineJudge:
                 tools=[_JUDGMENT_TOOL],
                 tool_choice={"type": "tool", "name": "record_judgment"},
                 messages=[{"role": "user", "content": user_text}],
+                **llm_metadata(),
             )
             usage.record_anthropic(self._model, response)
         except Exception:  # noqa: BLE001 — provider failures surface as failed
@@ -277,6 +279,7 @@ class AnthropicStorylineJudge:
                 tools=[_PARTITION_TOOL],
                 tool_choice={"type": "tool", "name": "record_partition"},
                 messages=[{"role": "user", "content": user_text}],
+                **llm_metadata(),
             )
             usage.record_anthropic(self._model, response)
         except Exception:  # noqa: BLE001 — provider failures surface as failed

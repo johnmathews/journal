@@ -17,6 +17,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from journal.db.pricing import estimate_cost
+from journal.llm_user import llm_user_scope
 from journal.services.usage import usage_scope
 
 if TYPE_CHECKING:
@@ -46,8 +47,13 @@ def run_job(
     repository the flush already writes through, and the worker thread's
     own migrated connection — so ``record_usage`` stays a pure persistence
     writer with no pricing logic leaking into the DB layer.
+
+    Every Anthropic call the worker makes is attributed to the job's user
+    (:mod:`journal.llm_user`): their id, ``demo`` for a demo account, and
+    no metadata for a job with no user.
     """
-    with usage_scope() as collector:
+    user_id, is_demo = ctx.jobs.owner(job_id)
+    with usage_scope() as collector, llm_user_scope(user_id, is_demo=is_demo):
         try:
             worker_fn(ctx, job_id, params, *extra)
         finally:

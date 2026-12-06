@@ -20,6 +20,8 @@ src/journal/
                           McpSessionOwnerMiddleware ties each MCP session to its opener
   demo_policy.py        — What a shared demo account may not do (route deny rules,
                           appearance-only preferences)
+  llm_user.py           — The opaque metadata.user_id every Anthropic call carries
+                          (contextvar set by the auth middleware and run_job)
   demo/                 — Demo diary corpora (data/), date mapping (mapping.py) and seeds
                           (glossaries, storylines.json) for the Pepys and Dorothy accounts
   ratelimit.py          — Per-client rate limit on the anonymous auth POSTs

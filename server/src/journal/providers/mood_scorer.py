@@ -31,6 +31,7 @@ from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
 
 import anthropic
 
+from journal.llm_user import llm_metadata
 from journal.services import usage
 
 if TYPE_CHECKING:
@@ -270,6 +271,7 @@ class AnthropicMoodScorer:
                     ],
                 }
             ],
+            **llm_metadata(),
         )
 
         usage.record_anthropic(self._model, message)

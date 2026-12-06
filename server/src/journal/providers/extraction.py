@@ -18,6 +18,7 @@ from typing import Any, Protocol, runtime_checkable
 
 import anthropic
 
+from journal.llm_user import llm_metadata
 from journal.services import usage
 from journal.services.entity_naming import (
     is_function_words_only,
@@ -302,6 +303,7 @@ class AnthropicExtractionProvider:
                     "content": [{"type": "text", "text": user_text}],
                 }
             ],
+            **llm_metadata(),
         )
 
         usage.record_anthropic(self._model, message)
