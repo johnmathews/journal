@@ -59,3 +59,10 @@ April). `server/journal/260421-entity-search-and-orphan-cleanup.md` records a ma
 including "Het Groenschap" (alias 501 is "het gonneschap"). A raw sqlite3 connection has foreign keys off, so nothing
 cascaded. Every app path uses `get_connection`, which turns them on, so this is not a live bug. The runbook
 (`server/docs/production-deployment.md`) now says so beside the DB-query recipe.
+
+## The CLI's author name
+
+The first `rebuild-entities --apply` run (09:38 CET) was stopped after 5 and 8 entries: both diaries got an author
+entity called "John". `cli/_services.py::build_services` built the extraction service without a user repository, so
+`_get_author_name` fell back to the global `JOURNAL_AUTHOR_NAME`. The server's own wiring (`mcp_server/bootstrap.py`)
+already passed it. Fixed with a test (`tests/test_cli_services.py`); the same bug affected `journal extract-entities`.
