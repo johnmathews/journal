@@ -87,6 +87,33 @@ describe('rangeToDates', () => {
   })
 })
 
+// #112: "today" is the local date, not the UTC one. At 00:30 in Amsterdam
+// the UTC date is still yesterday. TZ is set here so the test also bites
+// on a UTC machine (CI); Node re-reads it when it changes.
+describe('rangeToDates just after local midnight', () => {
+  const originalTz = process.env.TZ
+  beforeEach(() => {
+    process.env.TZ = 'Europe/Amsterdam'
+  })
+  afterEach(() => {
+    process.env.TZ = originalTz
+  })
+
+  it('ends the range today, not yesterday', () => {
+    // 00:30 CET on Mon 7 Dec 2026 is 23:30 UTC on Sun 6 Dec.
+    const now = new Date('2026-12-06T23:30:00Z')
+    expect(now.getDate()).toBe(7) // the zone took effect
+    expect(rangeToDates('last_1_month', now)).toEqual({
+      from: '2026-11-07',
+      to: '2026-12-07',
+    })
+    expect(binnedRangeToDates('last_3_months', 'week', now)).toEqual({
+      from: '2026-09-07',
+      to: '2026-12-07',
+    })
+  })
+})
+
 describe('binnedRangeToDates', () => {
   // Sat 5 Dec 2026: six months back is Fri 5 Jun, mid-week.
   const now = new Date('2026-12-05T12:00:00Z')
@@ -1093,6 +1120,91 @@ describe('useDashboardStore — calendar heatmap', () => {
     const store = useDashboardStore()
     await store.loadCalendarHeatmap()
     expect(store.calendarError).toBe('Failed to load calendar heatmap')
+  })
+
+  // #112: a slow response for an earlier range must not overwrite a newer one.
+  it('loadCalendarHeatmap keeps the latest request when an older one resolves last', async () => {
+    type CalendarResponse = Awaited<ReturnType<typeof fetchCalendarHeatmap>>
+    let resolveOld!: (r: CalendarResponse) => void
+    let resolveNew!: (r: CalendarResponse) => void
+    mockCalendar
+      .mockImplementationOnce(() => new Promise((r) => (resolveOld = r)))
+      .mockImplementationOnce(() => new Promise((r) => (resolveNew = r)))
+    const store = useDashboardStore()
+    const older = store.loadCalendarHeatmap({ from: '2026-06-01' })
+    const newer = store.loadCalendarHeatmap({ from: '2025-12-01' })
+
+    resolveNew({
+      from: '2025-12-01',
+      to: '2026-12-06',
+      days: [{ date: '2025-12-02', entry_count: 1, total_words: 100 }],
+    })
+    await newer
+    resolveOld({
+      from: '2026-06-01',
+      to: '2026-12-06',
+      days: [{ date: '2026-06-02', entry_count: 1, total_words: 50 }],
+    })
+    await older
+
+    expect(store.calendarDays.map((d) => d.date)).toEqual(['2025-12-02'])
+    expect(store.calendarLoading).toBe(false)
+  })
+
+  it('loadCalendarHeatmap ignores an older failure that lands after a newer success', async () => {
+    let rejectOld!: (e: unknown) => void
+    mockCalendar
+      .mockImplementationOnce(() => new Promise((_, rej) => (rejectOld = rej)))
+      .mockResolvedValueOnce({
+        from: '2025-12-01',
+        to: '2026-12-06',
+        days: [{ date: '2025-12-02', entry_count: 1, total_words: 100 }],
+      })
+    const store = useDashboardStore()
+    const older = store.loadCalendarHeatmap({ from: '2026-06-01' })
+    await store.loadCalendarHeatmap({ from: '2025-12-01' })
+    rejectOld(new Error('network down'))
+    await older
+
+    expect(store.calendarError).toBeNull()
+    expect(store.calendarDays).toHaveLength(1)
+  })
+
+  it('loadCalendarHeatmap stays loading while a newer request is in flight', async () => {
+    let resolveNew!: (
+      r: Awaited<ReturnType<typeof fetchCalendarHeatmap>>,
+    ) => void
+    mockCalendar
+      .mockResolvedValueOnce({ from: '2026-06-01', to: '2026-12-06', days: [] })
+      .mockImplementationOnce(() => new Promise((r) => (resolveNew = r)))
+    const store = useDashboardStore()
+    const older = store.loadCalendarHeatmap({ from: '2026-06-01' })
+    const newer = store.loadCalendarHeatmap({ from: '2025-12-01' })
+    await older
+    expect(store.calendarLoading).toBe(true)
+    resolveNew({ from: '2025-12-01', to: '2026-12-06', days: [] })
+    await newer
+    expect(store.calendarLoading).toBe(false)
+  })
+
+  it('reset drops a calendar response that was still in flight', async () => {
+    let resolveOld!: (
+      r: Awaited<ReturnType<typeof fetchCalendarHeatmap>>,
+    ) => void
+    mockCalendar.mockImplementationOnce(
+      () => new Promise((r) => (resolveOld = r)),
+    )
+    const store = useDashboardStore()
+    const pending = store.loadCalendarHeatmap()
+    store.reset()
+    resolveOld({
+      from: '2026-06-01',
+      to: '2026-12-06',
+      days: [{ date: '2026-06-02', entry_count: 1, total_words: 50 }],
+    })
+    await pending
+    expect(store.calendarDays).toEqual([])
+    expect(store.calendarHasLoaded).toBe(false)
   })
 
   it('reset clears calendar state', async () => {

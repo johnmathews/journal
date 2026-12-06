@@ -14,6 +14,7 @@ import { fetchEntityDistribution, fetchMoodDrilldown } from '@/api/insights'
 import { fetchPreferences, updatePreferences } from '@/api/preferences'
 import { MOOD_GROUPS } from '@/utils/mood-groups'
 import { alignToPeriodStart } from '@/utils/bins'
+import { isoDate } from '@/utils/dateRange'
 import type {
   CalendarDay,
   DashboardBin,
@@ -43,9 +44,10 @@ import type {
 
 /**
  * Convert a `DashboardRange` into a concrete `{from, to}` pair
- * against a given "now". `to` is always the current date (so
- * the last-N-months ranges include today); `from` is computed
- * by subtracting months from `to`. `all` returns `null` on both
+ * against a given "now". `to` is always the current local date (so
+ * the last-N-months ranges include today, even just after midnight
+ * when the UTC date is still yesterday); `from` is computed by
+ * subtracting months from `to`. `all` returns `null` on both
  * ends so the server returns every bucket.
  *
  * Kept as a pure function so the store tests can drive "now"
@@ -58,7 +60,7 @@ export function rangeToDates(
   if (range === 'all') {
     return { from: null, to: null }
   }
-  const to = now.toISOString().slice(0, 10)
+  const to = isoDate(now)
   const from = new Date(now)
   switch (range) {
     case 'last_1_month':
@@ -74,7 +76,7 @@ export function rangeToDates(
       from.setFullYear(from.getFullYear() - 1)
       break
   }
-  return { from: from.toISOString().slice(0, 10), to }
+  return { from: isoDate(from), to }
 }
 
 /**
@@ -509,10 +511,16 @@ export const useDashboardStore = defineStore('dashboard', () => {
     drillError.value = null
   }
 
+  // Each calendar load takes a number; only the latest one may write state,
+  // so a slow response for an earlier range can't overwrite a newer one.
+  // `reset()` bumps it too, so nothing in flight lands after a reset.
+  let calendarRequest = 0
+
   async function loadCalendarHeatmap(opts?: {
     from?: string | null
     to?: string | null
   }): Promise<void> {
+    const request = ++calendarRequest
     calendarLoading.value = true
     calendarError.value = null
     try {
@@ -520,9 +528,11 @@ export const useDashboardStore = defineStore('dashboard', () => {
         from: opts?.from ?? undefined,
         to: opts?.to ?? undefined,
       })
+      if (request !== calendarRequest) return
       calendarDays.value = response.days
       calendarHasLoaded.value = true
     } catch (e) {
+      if (request !== calendarRequest) return
       if (e instanceof ApiRequestError) {
         calendarError.value = e.message
       } else if (e instanceof Error) {
@@ -532,7 +542,7 @@ export const useDashboardStore = defineStore('dashboard', () => {
       }
       calendarDays.value = []
     } finally {
-      calendarLoading.value = false
+      if (request === calendarRequest) calendarLoading.value = false
     }
   }
 
@@ -823,6 +833,7 @@ export const useDashboardStore = defineStore('dashboard', () => {
     entityLoading.value = false
     entityError.value = null
     entityHasLoaded.value = false
+    calendarRequest++
     calendarDays.value = []
     calendarLoading.value = false
     calendarError.value = null
