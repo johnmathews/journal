@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { mount, flushPromises, enableAutoUnmount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createRouter, createWebHistory } from 'vue-router'
@@ -73,12 +73,29 @@ describe('CreateEntryView', () => {
     )
   })
 
-  it('date picker defaults to today', () => {
-    const wrapper = mountView()
-    const dateInput = wrapper.find('input[type="date"]')
-    expect(dateInput.exists()).toBe(true)
-    const today = new Date().toISOString().slice(0, 10)
-    expect((dateInput.element as HTMLInputElement).value).toBe(today)
+  describe('date picker', () => {
+    // Just after midnight in Amsterdam the UTC date is still yesterday;
+    // the default must be the local date. TZ is set here so the test also
+    // bites on a UTC machine (CI); Node re-reads it when it changes.
+    const originalTz = process.env.TZ
+    beforeEach(() => {
+      process.env.TZ = 'Europe/Amsterdam'
+      vi.useFakeTimers({ toFake: ['Date'] })
+      // 00:30 CET on Mon 7 Dec 2026 is 23:30 UTC on Sun 6 Dec.
+      vi.setSystemTime(new Date('2026-12-06T23:30:00Z'))
+    })
+    afterEach(() => {
+      vi.useRealTimers()
+      process.env.TZ = originalTz
+    })
+
+    it('defaults to the local date, even just after midnight', () => {
+      expect(new Date().getDate()).toBe(7) // the zone took effect
+      const wrapper = mountView()
+      const dateInput = wrapper.find('input[type="date"]')
+      expect(dateInput.exists()).toBe(true)
+      expect((dateInput.element as HTMLInputElement).value).toBe('2026-12-07')
+    })
   })
 
   it('switching to "Write Entry" tab shows TextEntryPanel', async () => {
