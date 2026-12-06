@@ -28,6 +28,7 @@ import {
 } from '@/types/fitness'
 import type { NamedWidth } from '@/types/tiles'
 import type { DashboardRange, DashboardBin } from '@/types/dashboard'
+import { todayIso } from '@/utils/dateRange'
 
 // Cross-source dedup threshold. Two activities collapse into one when
 // their UTC time windows overlap by at least this fraction of the
@@ -189,9 +190,8 @@ export const useFitnessStore = defineStore('fitness', () => {
     // For "all time" the dashboard sends `null` to the server, which
     // returns the full corpus. The fitness endpoints don't accept
     // `null` directly — fall back to a wide explicit window
-    // (start = epoch year, end = today) so the UI behaves the same.
-    const today = new Date().toISOString().slice(0, 10)
-    return { start: from ?? '1970-01-01', end: to ?? today }
+    // (start = epoch year, end = today's local date) so the UI behaves the same.
+    return { start: from ?? '1970-01-01', end: to ?? todayIso() }
   })
 
   // Getters

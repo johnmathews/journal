@@ -707,6 +707,26 @@ describe('useFitnessStore', () => {
     expect(start).toBe('1970-01-01')
     expect(end).toMatch(/^\d{4}-\d{2}-\d{2}$/)
   })
+
+  // Just after midnight in Amsterdam the UTC date is still yesterday; the
+  // "all" window must still end today. TZ is set here so the test also bites
+  // on a UTC machine (CI); Node re-reads it when it changes.
+  it('"all" ends on the local date, even just after midnight', () => {
+    const originalTz = process.env.TZ
+    process.env.TZ = 'Europe/Amsterdam'
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      // 00:30 CET on Mon 7 Dec 2026 is 23:30 UTC on Sun 6 Dec.
+      vi.setSystemTime(new Date('2026-12-06T23:30:00Z'))
+      expect(new Date().getDate()).toBe(7) // the zone took effect
+      const store = useFitnessStore()
+      store.range = 'all'
+      expect(store.dateWindow.end).toBe('2026-12-07')
+    } finally {
+      vi.useRealTimers()
+      process.env.TZ = originalTz
+    }
+  })
 })
 
 describe('useFitnessStore — tile layout (T3)', () => {

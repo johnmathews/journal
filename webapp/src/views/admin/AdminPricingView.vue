@@ -2,6 +2,7 @@
 import { onMounted, ref, computed } from 'vue'
 import { useSettingsStore } from '@/stores/settings'
 import { useToast } from '@/composables/useToast'
+import { todayIso } from '@/utils/dateRange'
 import {
   ocrCostPer1000Words,
   ocrDualPassCostPer1000Words,
@@ -164,7 +165,7 @@ async function savePricing(model: string, category: string) {
   pricingSaving.value = true
   try {
     const changes: Record<string, number | string> = {
-      last_verified: new Date().toISOString().slice(0, 10),
+      last_verified: todayIso(),
     }
     if (category === 'transcription') {
       changes.cost_per_minute = parseFloat(pricingMinuteCost.value)
