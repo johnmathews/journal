@@ -207,6 +207,69 @@ def test_a_job_with_no_user_sends_no_metadata(factory: ConnectionFactory) -> Non
     assert _metadata_in_job(factory, None) == {}
 
 
+# ------------------------------------------------------------- the CLI
+
+
+def _metadata_in_cli(db_path: Path, argv: list[str]) -> dict[str, Any]:
+    """What an Anthropic call made inside a ``journal`` command would send."""
+    import journal.cli as cli
+    from journal.config import Config
+
+    seen: dict[str, Any] = {}
+
+    def fake_demo(_args: Any, _config: Any) -> None:
+        seen.update(llm_metadata())
+
+    with (
+        patch.object(cli, "cmd_demo", fake_demo),
+        patch.object(cli, "load_config", return_value=Config(db_path=db_path)),
+        patch.object(cli, "setup_logging"),
+        patch("sys.argv", ["journal", *argv]),
+    ):
+        cli.main()
+    return seen
+
+
+def test_a_cli_command_for_a_demo_account_sends_demo(
+    factory: ConnectionFactory, tmp_db_path: Path
+) -> None:
+    # 2026-12-07: `journal demo rebuild-entities` ran outside any scope and the gateway counted
+    # ~$33 of demo extraction as user `none`.
+    users = SQLiteUserRepository(factory)
+    user = users.create_user("pepys@demo.example", "Samuel Pepys")
+    users.update_user(user.id, is_demo=True)
+    argv = ["demo", "rebuild-entities", "--user-id", str(user.id)]
+    assert _metadata_in_cli(tmp_db_path, argv) == {"metadata": {"user_id": "demo"}}
+
+
+def test_a_cli_command_for_a_person_sends_their_id(
+    factory: ConnectionFactory, tmp_db_path: Path
+) -> None:
+    user = SQLiteUserRepository(factory).create_user("a@example.com", "A")
+    argv = ["demo", "rebuild-entities", "--user-id", str(user.id)]
+    assert _metadata_in_cli(tmp_db_path, argv) == {"metadata": {"user_id": str(user.id)}}
+
+
+def test_a_cli_command_with_no_user_sends_no_metadata(
+    factory: ConnectionFactory, tmp_db_path: Path
+) -> None:
+    import journal.cli as cli
+    from journal.config import Config
+
+    with cli.llm_user_for(SimpleNamespace(), Config(db_path=tmp_db_path)):
+        assert llm_metadata() == {}
+
+
+def test_an_unreadable_account_still_sends_the_raw_id(tmp_path: Path) -> None:
+    # Never `none`: the gateway counts an id it does not know as `other`.
+    import journal.cli as cli
+    from journal.config import Config
+
+    missing = Config(db_path=tmp_path / "missing" / "x.db")
+    with cli.llm_user_for(SimpleNamespace(user_id=9), missing):
+        assert llm_metadata() == {"metadata": {"user_id": "9"}}
+
+
 # ------------------------------------------------------------------ the guard
 
 

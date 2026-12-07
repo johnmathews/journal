@@ -17,6 +17,8 @@ package.
 """
 
 import argparse
+import contextlib
+import sqlite3
 import sys
 from datetime import date
 from pathlib import Path
@@ -47,6 +49,8 @@ from journal.config import Config, load_config
 from journal.db.factory import ConnectionFactory
 from journal.db.migrations import run_migrations
 from journal.db.repository import SQLiteEntryRepository
+from journal.db.user_repository import SQLiteUserRepository
+from journal.llm_user import llm_user_scope
 from journal.logging import setup_logging
 from journal.providers.embeddings import OpenAIEmbeddingsProvider
 from journal.services.backfill import backfill_chunk_counts, rechunk_entries
@@ -525,6 +529,30 @@ def cmd_contract(args: argparse.Namespace, config: Config) -> None:
     if args.contract_command == "export":
         path = write_schema(Path(args.output) if args.output else None)
         print(f"Wrote API contract schema to {path}")
+
+
+def llm_user_for(
+    args: argparse.Namespace, config: Config
+) -> contextlib.AbstractContextManager[str | None]:
+    """The ``journal.llm_user`` scope for one CLI command.
+
+    A command run with ``--user-id N`` attributes its Anthropic calls to N
+    (``demo`` for a demo account); one without sends no id, as before. Without
+    this, ``journal demo rebuild-entities`` sent no id, and the LLM gateway counted
+    the 2026-12-07 rebuild (~$33) as user ``none`` instead of ``demo``.
+
+    If the account cannot be read, the calls carry N's raw id: never ``none``, and
+    never a demo account passed off as a person, since the gateway counts an id it
+    does not know as ``other``.
+    """
+    user_id = getattr(args, "user_id", None)
+    if not isinstance(user_id, int) or isinstance(user_id, bool):
+        return contextlib.nullcontext()
+    try:
+        user = SQLiteUserRepository(ConnectionFactory(config.db_path)).get_user_by_id(user_id)
+    except sqlite3.Error:
+        user = None
+    return llm_user_scope(user_id, is_demo=bool(user is not None and user.is_demo))
 
 
 def main():
@@ -1044,4 +1072,5 @@ def main():
         "demo": cmd_demo,
         "context": cmd_context,
     }
-    commands[args.command](args, config)
+    with llm_user_for(args, config):
+        commands[args.command](args, config)
