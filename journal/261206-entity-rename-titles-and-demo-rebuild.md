@@ -81,3 +81,16 @@ The command saved snapshots of the partial state, as designed. On the owner's ca
 started. Both cycles finished at 10:44 CET: 1,278 and 400 entities again, no stale entries, so the nightly cycle makes
 no failing calls. The fix (#109, #110) is live, so new entries are extracted correctly; the old title entities stay
 until the rebuild is re-run once the limit allows (`journal demo rebuild-entities --user-id N --apply`).
+
+## Rebuild completed (2026-12-06/07)
+
+With credits available the rebuild ran again from 23:58 CET, both accounts in parallel, after fresh backups
+(`journal.db.pre-rebuild2-20261206-2357`, `demo-snapshots.pre-rebuild2-20261206-2357`). Dorothy finished at 00:50,
+Pepys at 02:39, no failures; the 03:00 cycle then restored from the new snapshots and published the next day as usual.
+Estimated cost ~$33 (the CLI does not record token usage; estimated from what the same entries cost as jobs earlier
+in December), ~20 s per Pepys entry and ~9 s per Dorothy entry.
+
+Result: Pepys 1,328 entities (the old "Lord" 46, "Sir" 24, "Mr." 21, "Colonel" 5 are gone; "My Lord" 43 is Pepys's own
+name for Lord Sandwich and holds only him), Dorothy 403 (William, formerly split 68/64 across "William Wordsworth" and
+"William", is one entity of 132). All ten seed storylines anchored. The AI named William "Wm." from the first entry;
+renamed to "William Wordsworth" by hand and Dorothy's snapshot re-saved.
