@@ -94,3 +94,23 @@ Result: Pepys 1,328 entities (the old "Lord" 46, "Sir" 24, "Mr." 21, "Colonel" 5
 name for Lord Sandwich and holds only him), Dorothy 403 (William, formerly split 68/64 across "William Wordsworth" and
 "William", is one entity of 132). All ten seed storylines anchored. The AI named William "Wm." from the first entry;
 renamed to "William Wordsworth" by hand and Dorothy's snapshot re-saved.
+
+## Wrap-up (2026-12-07)
+
+- Pepys: "My Lord" (43 mentions, always Lord Sandwich), "Lord Sandwich's" (2) and "Sandwich" (3, "my Lord of Sandwich")
+  were merged into "Lord Sandwich" (now 87); "Lady Sandwich's" and "Sandwich's" into "Lady Sandwich" (now 30). Done with
+  `merge_entities` in a script, no model calls; Pepys's snapshot re-saved. Confirmed: `foreign_key_check` empty after.
+- Prod backups removed on the owner's call: the July `pre-deploy` copies, `/data/backups` (a hand-made July copy), and
+  this weekend's `pre-purge`, `pre-orphans` and `pre-rebuild` copies with their snapshot folders. Kept:
+  `journal.db.pre-rebuild2-20261206-2357` and `demo-snapshots.pre-rebuild2-20261206-2357`.
+- Follow-ups filed: #119 (Garmin sync has failed daily since 2026-09-06 with "Please log in again", recorded as a
+  transient failure, so no reconnect prompt), #120 (rebuild keeps going after a fatal API error and snapshots the
+  half-built account), #121 (73 possessive-name duplicates such as "Sir G. Carteret's"), #122 (CLI extraction records
+  no token usage or cost).
+
+## What is deliberately not done
+
+- No fix for #120 before the rebuild re-ran: the rerun was watched by a guard that stopped it on a usage-limit error.
+- The 71 demo possessive duplicates beyond the Sandwich ones were left for #121, which should fix the cause first.
+- "The Office" (86) and "Samuel Pepys's Office" (109) are both Pepys's office in places; not merged, because some
+  "the office" mentions mean the Navy Office as an institution. Judgement call, not verified mention by mention.
