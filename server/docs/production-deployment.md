@@ -247,11 +247,15 @@ pre-deploy step 3 becomes the rollback path — restore it and redeploy the old 
 There is no reverse proxy on `media`. The webapp is exposed on `:8402` to the LAN only.
 
 Public exposure is via a Cloudflare Tunnel running on a separate host, the `cloudflared`
-LXC (LAN `192.168.2.101`, tailnet `100.117.104.102`). Its ingress points at
-`http://192.168.2.105:8402` (infra repo `proxmox-setup`, `roles/cloudflared_lxc/defaults/main.yml`),
-so requests reach the webapp's nginx from `192.168.2.101`. nginx trusts that address (and the
-tailnet one) to set the visitor's address from `CF-Connecting-IP`, which keys the login rate
-limit per visitor (`webapp/nginx.conf`). If the cloudflared host moves, update `nginx.conf`.
+LXC (LAN `192.168.2.101`, tailnet `100.117.104.102`). Since 2026-12-07 its ingress sends
+`journal.` to Traefik (`192.168.2.108`), the infra repo's reverse proxy, as for the other public
+demos: Traefik's router admits only the tunnel, applies the per-visitor rate limit and writes the
+access log that the infra repo's Site visitors dashboard counts (`proxmox-setup`,
+`documentation/site-analytics.md`). Traefik forwards to `http://192.168.2.105:8402`, so requests
+reach the webapp's nginx from `192.168.2.108`. nginx trusts that address, and the cloudflared
+host's two (for a direct route, the rollback), to set the visitor's address from
+`CF-Connecting-IP`, which keys the rate limits per visitor (`webapp/nginx.conf`). If either host
+moves, update `nginx.conf`.
 The cloudflared config and credentials live on that host — not on `media` — so an outage of
 the cloudflared host takes down public access even when `media` itself is healthy.
 
