@@ -24,7 +24,7 @@ from journal.db.jobs_repository import SQLiteJobRepository
 from journal.db.repository import SQLiteEntryRepository
 from journal.db.storyline_repository import SQLiteStorylineRepository
 from journal.services.chunking import FixedTokenChunker
-from journal.services.demo.feed import FEED_START, entry_for
+from journal.services.demo.feed import FEED_START, due_entries, entry_for
 from journal.services.demo.gate import DemoRefreshGate
 from journal.services.demo.maintenance import DemoMaintenance, MaintenanceSettings
 from journal.services.demo.snapshot import SNAPSHOT_TABLES, SnapshotStore
@@ -488,6 +488,60 @@ def test_feed_start_setting_shortens_the_history(world: World) -> None:
     result = m.run_cycle(PEPYS)
     want = [d for d in expected_dates("pepys", DAY_10.date()) if d >= "2026-01-08"]
     assert result.published == want
+
+
+def _every(days: int, **kwargs: Any) -> MaintenanceSettings:
+    return MaintenanceSettings(
+        publish_interval_s=0, job_poll_s=0.01, feed_every_days=days, **kwargs
+    )
+
+
+def test_feed_every_days_publishes_one_entry_per_gap(world: World) -> None:
+    """A diary already filled daily gets its next entry five days on, not the
+    days between, and the nights without an entry still reset the account."""
+    world.maintenance().run_cycle(PEPYS)  # daily up to 10 January
+    m = world.maintenance(settings=_every(5))
+    published: dict[int, list[str]] = {}
+    for day in range(11, 22):
+        world.clock.now = datetime(2026, 1, day, 3, 0)
+        world.runner.submitted.clear()
+        result = m.run_cycle(PEPYS)
+        assert result.status == "done"
+        assert result.restored is True
+        published[day] = result.published
+        if not result.published:
+            assert world.runner.submitted == []  # a reset night costs nothing
+    assert {d: p for d, p in published.items() if p} == {
+        15: ["2026-01-15"],
+        20: ["2026-01-20"],
+    }
+
+
+def test_feed_every_days_applies_to_the_backfill(world: World) -> None:
+    world.clock.now = datetime(2026, 1, 13, 3, 0)
+    result = world.maintenance(settings=_every(5)).run_cycle(PEPYS)
+    assert result.published == ["2026-01-01", "2026-01-06", "2026-01-11"]
+
+
+def test_feed_every_days_takes_the_next_day_the_diary_has(world: World) -> None:
+    """Dorothy skips days: a gap that ends on one waits for her next entry."""
+    world.clock.now = datetime(2026, 12, 31, 3, 0)
+    due = due_entries(world.conn, DOROTHY, "dorothy", date(2026, 12, 31), every_days=5)
+    days = [e.target_date for e in due]
+    assert any((b - a).days > 5 for a, b in zip(days, days[1:], strict=False))
+    for a, b in zip(days, days[1:], strict=False):
+        assert (b - a).days >= 5
+        skipped = [a + timedelta(days=n) for n in range(5, (b - a).days)]
+        assert all(entry_for("dorothy", d) is None for d in skipped)
+
+
+def test_lowering_feed_every_days_does_not_publish_the_skipped_days(world: World) -> None:
+    """Going back to daily starts from the latest entry: filling the gaps
+    would be a surprise bill."""
+    world.maintenance(settings=_every(5)).run_cycle(PEPYS)
+    assert world.pepys_dates() == ["2026-01-01", "2026-01-06"]
+    result = world.maintenance(settings=_every(1)).run_cycle(PEPYS)
+    assert result.published == ["2026-01-07", "2026-01-08", "2026-01-09", "2026-01-10"]
 
 
 def test_backfill_is_throttled_between_entries(world: World) -> None:

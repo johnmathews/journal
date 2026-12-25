@@ -1,10 +1,11 @@
 """Which diary entries a demo account is due, and publishing one (W16).
 
 A demo account names its diary in the ``demo_corpus`` preference (``pepys``
-or ``dorothy``). Every day from :data:`FEED_START` up to today that the
-diary has an entry for (see :mod:`journal.demo.mapping`) is due, unless the
-account's ``demo_feed_ledger`` already records it. Publishing goes through
-the same ingest call and follow-up jobs as an entry typed into the webapp.
+or ``dorothy``). From :data:`FEED_START` up to today, one entry is due every
+``DEMO_FEED_EVERY_DAYS`` days, counted from the latest day the account's
+``demo_feed_ledger`` records (see :func:`due_entries`). Publishing goes through
+the same ingest call and follow-up jobs as an entry typed into the webapp,
+several paid model calls each, so the gap sets what the demo costs.
 """
 
 from __future__ import annotations
@@ -73,13 +74,12 @@ def corpus_of(conn: sqlite3.Connection, user_id: int) -> str | None:
     return value if value in CORPORA else None
 
 
-def published_dates(conn: sqlite3.Connection, user_id: int) -> set[str]:
-    return {
-        r[0]
-        for r in conn.execute(
-            "SELECT target_date FROM demo_feed_ledger WHERE user_id = ?", (user_id,)
-        )
-    }
+def latest_published(conn: sqlite3.Connection, user_id: int) -> date | None:
+    """The latest diary day the account's ledger records, if any."""
+    row = conn.execute(
+        "SELECT MAX(target_date) FROM demo_feed_ledger WHERE user_id = ?", (user_id,)
+    ).fetchone()
+    return date.fromisoformat(row[0]) if row[0] else None
 
 
 def due_entries(
@@ -89,17 +89,25 @@ def due_entries(
     today: date,
     *,
     start: date = FEED_START,
+    every_days: int = 1,
 ) -> list[DueEntry]:
-    """Every unpublished entry from ``start`` to ``today``, oldest first."""
-    done = published_dates(conn, user_id)
-    out: list[DueEntry] = []
+    """The entries to publish up to ``today``, oldest first, at least
+    ``every_days`` days apart.
+
+    Counting starts at the latest published day, so days skipped before it
+    stay skipped, even when ``every_days`` is lowered later. When the diary
+    has nothing on the day the gap ends, the next day it has is due.
+    """
     day = start
+    latest = latest_published(conn, user_id)
+    if latest is not None:
+        day = max(start, latest + timedelta(days=every_days))
+    out: list[DueEntry] = []
     while day <= today:
-        if day.isoformat() not in done:
-            entry = entry_for(corpus, day)
-            if entry is not None:
-                out.append(entry)
-        day += timedelta(days=1)
+        entry = entry_for(corpus, day)
+        if entry is not None:
+            out.append(entry)
+        day += timedelta(days=every_days if entry is not None else 1)
     return out
 
 

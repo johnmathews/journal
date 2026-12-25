@@ -297,8 +297,9 @@ The nightly maintenance of the shared demo accounts (restore, publish the due di
 | `DEMO_MAINTENANCE_HOUR`   | `3`                           | Server-local hour (0–23) the nightly cycle starts. The demo banner says "3am Amsterdam time": change it with the hour. |
 | `DEMO_SNAPSHOT_DIR`       | `demo-snapshots/` beside `DB_PATH` | Where each demo account's snapshot (`user-N.json.gz`, previous night as `.prev`) is kept. Keep it on the data volume. |
 | `DEMO_JOB_TIMEOUT_S`      | `900`                         | Longest wait for a demo account's jobs: before the restore, after each published entry, after re-queued follow-ups and after storyline bootstraps. A cycle that times out writes no snapshot. Must be > 0. The wait for visitor requests already running (120 s) and the retry delay after a failed cycle (10 min) are fixed. |
-| `DEMO_PUBLISH_INTERVAL_S` | `60`                          | Shortest gap between two published entries; throttles the first backfill. Must be ≥ 0. |
-| `DEMO_FEED_START`         | `2026-01-01`                  | First day a demo account shows (ISO date). Every due diary day from here to today is published; a later date means a shorter backfill. |
+| `DEMO_FEED_EVERY_DAYS`    | `5`                           | Days between two published diary entries, counted from the latest one the account has. Each entry costs several paid model calls, so this sets what the demo costs. `1` publishes every day the diary has. Days already skipped stay skipped when it is lowered. Must be ≥ 1. |
+| `DEMO_PUBLISH_INTERVAL_S` | `60`                          | Shortest pause, in seconds, between publishing two entries in one cycle; throttles the first backfill. Must be ≥ 0. |
+| `DEMO_FEED_START`         | `2026-01-01`                  | First day a demo account shows (ISO date). A later date means a shorter backfill. |
 
 ## Runtime-toggleable settings
 

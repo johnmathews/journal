@@ -39,8 +39,9 @@ The corpora are package data in `server/src/journal/demo/data/` (provenance and 
 - **Dorothy: a season-true per-day union.** For each calendar day the candidates are her entries for that month and
   day from any year; the target year picks one in rotation. 290 of 366 days get an entry.
 
-Each account shows every due day from `DEMO_FEED_START` (default **2026-01-01**) up to today. A
-published entry is an ordinary text entry (`source_type = imported_text_file`) dated with the target day, and gets the
+Each account gets **one entry every 5 days** (`DEMO_FEED_EVERY_DAYS`), counted from its latest published day; when the
+diary has nothing on that day, the next day it has. Until late December 2026 every diary day from `DEMO_FEED_START`
+(default **2026-01-01**) was published, so both accounts are dense up to then and sparser after. A published entry is an ordinary text entry (`source_type = imported_text_file`) dated with the target day, and gets the
 same mood scoring, entity extraction and storyline checks as one typed into the webapp.
 
 ## 3. The nightly maintenance window
@@ -58,18 +59,24 @@ same mood scoring, entity extraction and storyline checks as one typed into the 
    its original ids, in one SQLite transaction, then its chunk vectors in ChromaDB.
 4. **Seed the glossary.** The account's context files are made identical to the seeds
    (`server/src/journal/demo/seeds/<corpus>/context/`).
-5. **Publish** every due entry not in the account's `demo_feed_ledger`, oldest first, at most one a minute, waiting for
-   each entry's jobs before the next. Then any entry still missing its extraction or mood scores (a restart cancels
-   queued jobs, or a refused model call fails them) gets them queued again. A demo account's job failures push to no
+5. **Publish** the entries that are due (§2; none on most nights), oldest first, at most one a minute, waiting for
+   each entry's jobs before the next. Each is recorded in the account's `demo_feed_ledger`. Then any entry still
+   missing its extraction or mood scores (a restart cancels queued jobs, or a refused model call fails them) gets them
+   queued again. A demo account's job failures push to no
    one, the owner included ([`server/docs/jobs.md`](../server/docs/jobs.md#demo-accounts)).
 6. **Seed storylines.** Each seed storyline (`seeds/<corpus>/storylines.json`) the account lacks is created on the
    entities its anchor names match, and bootstrapped once.
 7. **Snapshot and reopen.** The new snapshot replaces the old, which is kept as `.prev`. When the cycle restored or
    published anything, the search cache is cleared just before the account reopens.
 
-A normal night publishes one entry and takes a few minutes. The first cycle has no snapshot, so step 5 is the backfill:
-about 335 entries for Pepys and 265 for Dorothy as of December 2026 (one more a day), at most one a minute, so about
-five to six hours each with the account closed throughout.
+A normal night only resets the account: it makes no model calls and takes seconds. A night that publishes takes a few
+minutes. The first cycle has no snapshot, so step 5 is the backfill, with the same gap between entries: about 70 per
+account for a year, at most one a minute, with the account closed throughout.
+
+**Cost.** Only publishing costs money: about $0.26 an entry for Pepys and $0.14 for Dorothy, as recorded in
+`jobs.cost_usd` for 8–25 December 2026 (57% storyline updates, 29% entity extraction, 13% mood scoring). The recorded
+figures leave out cached prompt tokens. At one entry every 5 days that is about $2.40 a month for both; daily was
+about $11. Running the same entries in batches would save little, because the cost follows the entries, not the cycles.
 
 The gate and the cycle's state live in the server process (`DemoRefreshGate` and `DemoMaintenance`, in the services
 dict as `demo_refresh_gate` and `demo_maintenance`; `runserver.py` hands the gate to the auth middleware).
@@ -105,8 +112,9 @@ All server commands run inside the container: `docker exec journal-server uv run
 | Author pronouns | `journal users set-pronouns --user-id N {he,she}` |
 | Turn the feed on | `DEMO_FEED_ENABLED=true`, restart; accounts without a snapshot start their backfill |
 | Pause one account's backfill | Delete its `demo_corpus` row from `user_preferences`, then `docker restart journal-server`. The cycle stops; the account is retried (and skipped) every 10 minutes. `journal demo set-corpus` resumes it at the next unpublished day |
-| Run a cycle now | `JOURNAL_API_KEY=<admin key> journal demo run-now --user-id N [--url http://host:8400]`, or `POST /api/admin/demo/run-now` |
-| Turn it off | `DEMO_FEED_ENABLED=false`, restart; the accounts stay as they are |
+| Run a cycle now | `JOURNAL_API_KEY=<admin key> journal demo run-now --user-id N [--url http://host:8400]`, or `POST /api/admin/demo/run-now`. It resets the account and publishes only what is due |
+| Change how often entries appear | `DEMO_FEED_EVERY_DAYS=N`, restart (cost: §3). `1` is daily. Days already skipped stay skipped |
+| Turn it off | `DEMO_FEED_ENABLED=false`, restart; the accounts stay as they are, without the nightly reset |
 | Delete junk "The"/"And" entities | `journal purge-function-word-entities --user-id N --apply`; it rewrites the snapshot so the cleanup survives the next cycle ([entity-tracking](../server/docs/entity-tracking.md#journal-purge-function-word-entities)) |
 | Rebuild the entities after an extraction fix | `journal demo rebuild-entities --user-id N` (dry run), then `--apply` (check the Anthropic spend limit first: each entry is one Opus call, and the run on 2026-12-06 hit the monthly limit after about 100): deletes every entity of the account, extracts each entry again oldest first (one model call per entry), points the seed storylines at the new entities and saves a new snapshot. The account stays open while it runs. A restart kills it; `--resume` carries on, and if the nightly cycle runs first it restores the old snapshot, so start again with `--apply` |
 | Roll back a bad night | Stop the server, replace `user-N.json.gz` with `user-N.json.gz.prev` in the snapshot directory, start it, run a cycle |

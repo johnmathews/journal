@@ -572,6 +572,7 @@ def test_demo_snapshots_default_beside_the_database(
         ("DEMO_MAINTENANCE_HOUR", "24"),
         ("DEMO_JOB_TIMEOUT_S", "0"),
         ("DEMO_PUBLISH_INTERVAL_S", "-1"),
+        ("DEMO_FEED_EVERY_DAYS", "0"),
     ],
 )
 def test_demo_settings_are_validated(
@@ -582,6 +583,17 @@ def test_demo_settings_are_validated(
     monkeypatch.setenv(var, value)
     with pytest.raises(ValueError, match=var):
         Config()
+
+
+def test_demo_feed_publishes_every_five_days_by_default(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from journal.config import Config
+
+    monkeypatch.delenv("DEMO_FEED_EVERY_DAYS", raising=False)
+    assert Config().demo_feed_every_days == 5
+    monkeypatch.setenv("DEMO_FEED_EVERY_DAYS", "1")
+    assert Config().demo_feed_every_days == 1
 
 
 def test_demo_feed_start_defaults_to_2026_and_is_validated(

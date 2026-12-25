@@ -613,13 +613,19 @@ class Config:
     demo_job_timeout_s: float = field(
         default_factory=lambda: float(os.environ.get("DEMO_JOB_TIMEOUT_S", "900"))
     )
-    # First day a demo account shows (ISO date). Every due diary day from
-    # here to today is published; a later date means a shorter backfill.
+    # First day a demo account shows (ISO date). A later date means a
+    # shorter backfill.
     demo_feed_start: str = field(
         default_factory=lambda: os.environ.get("DEMO_FEED_START", "2026-01-01")
     )
-    # Shortest gap between two published diary entries (throttles the
-    # first night's backfill of a few hundred entries).
+    # Days between two published diary entries. Each entry costs several
+    # paid model calls, so this sets what the demo accounts cost; 1
+    # publishes every day the diary has.
+    demo_feed_every_days: int = field(
+        default_factory=lambda: int(os.environ.get("DEMO_FEED_EVERY_DAYS", "5"))
+    )
+    # Shortest pause between publishing two entries in one cycle
+    # (throttles the first night's backfill).
     demo_publish_interval_s: float = field(
         default_factory=lambda: float(os.environ.get("DEMO_PUBLISH_INTERVAL_S", "60"))
     )
@@ -657,6 +663,8 @@ class Config:
             ) from exc
         if not 0 <= self.demo_maintenance_hour <= 23:
             raise ValueError("DEMO_MAINTENANCE_HOUR must be 0..23")
+        if self.demo_feed_every_days < 1:
+            raise ValueError("DEMO_FEED_EVERY_DAYS must be >= 1")
         if self.demo_job_timeout_s <= 0 or self.demo_publish_interval_s < 0:
             raise ValueError(
                 "DEMO_JOB_TIMEOUT_S must be > 0 and DEMO_PUBLISH_INTERVAL_S >= 0"
