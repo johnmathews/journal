@@ -67,7 +67,17 @@ jobs:
       - name: Audit dependencies (pip-audit)
         run: |
           uv export --no-emit-project --format requirements-txt > /tmp/audit-reqs.txt
-          uvx pip-audit -r /tmp/audit-reqs.txt --disable-pip
+          # Named exceptions: advisories with no fixed release (2026-12-25).
+          # Issue #138 removes them. Keep the list the same in audit.yml.
+          ignore=(
+            # orjson: only chromadb-client uses it, to talk to our own ChromaDB.
+            --ignore-vuln PYSEC-2026-4403
+            --ignore-vuln PYSEC-2026-4405
+            --ignore-vuln PYSEC-2026-4406
+            # pillow: ImageMath crash; nothing here uses ImageMath.
+            --ignore-vuln CVE-2026-137940
+          )
+          uvx pip-audit -r /tmp/audit-reqs.txt --disable-pip "${ignore[@]}"
 
   integration-test:
     runs-on: ubuntu-latest
