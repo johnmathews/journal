@@ -920,6 +920,7 @@ def _init_services() -> dict:
             job_timeout_s=config.demo_job_timeout_s,
             publish_interval_s=config.demo_publish_interval_s,
             feed_start=date.fromisoformat(config.demo_feed_start),
+            feed_every_days=config.demo_feed_every_days,
         ),
         enabled=config.demo_feed_enabled,
     )

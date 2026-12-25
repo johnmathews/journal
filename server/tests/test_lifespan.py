@@ -168,6 +168,7 @@ async def test_demo_maintenance_wired_and_off_by_default(
         assert isinstance(services["demo_refresh_gate"], DemoRefreshGate)
         assert isinstance(services["demo_maintenance"], DemoMaintenance)
         assert services["demo_maintenance"].is_running() is False
+        assert services["demo_maintenance"]._settings.feed_every_days == 5
 
 
 async def test_demo_maintenance_starts_when_enabled(
