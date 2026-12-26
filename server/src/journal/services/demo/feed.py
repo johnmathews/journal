@@ -1,8 +1,8 @@
 """Which diary entries a demo account is due, and publishing one (W16).
 
 A demo account names its diary in the ``demo_corpus`` preference (``pepys``
-or ``dorothy``). From :data:`FEED_START` up to today, one entry is due every
-``DEMO_FEED_EVERY_DAYS`` days, counted from the latest day the account's
+or ``dorothy``). From :data:`FEED_START` up to today, one entry is due about
+every ``DEMO_FEED_EVERY_DAYS`` days, counted from the latest day the account's
 ``demo_feed_ledger`` records (see :func:`due_entries`). Publishing goes through
 the same ingest call and follow-up jobs as an entry typed into the webapp,
 several paid model calls each, so the gap sets what the demo costs.
@@ -10,6 +10,7 @@ several paid model calls each, so the gap sets what the demo costs.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 from dataclasses import dataclass
@@ -82,6 +83,23 @@ def latest_published(conn: sqlite3.Connection, user_id: int) -> date | None:
     return date.fromisoformat(row[0]) if row[0] else None
 
 
+def gap_after(corpus: str, day: date, every_days: int) -> int:
+    """Days from ``day`` to the diary's next turn: ``every_days``, varied so
+    the entries are not evenly spaced (3 to 8 for the default 5).
+
+    The range leans one day long, so the gaps average slightly more than
+    ``every_days`` and varying them does not add entries, which cost money.
+    Hashing the diary and the day gives the same answer every night, so the
+    schedule needs no stored state and a restart cannot move it.
+    """
+    spread = every_days // 2
+    if spread == 0:
+        return every_days
+    choices = 2 * spread + 2  # every_days - spread .. every_days + spread + 1
+    digest = hashlib.sha256(f"{corpus}:{day.isoformat()}".encode()).digest()
+    return every_days - spread + int.from_bytes(digest[:8]) % choices
+
+
 def due_entries(
     conn: sqlite3.Connection,
     user_id: int,
@@ -91,23 +109,23 @@ def due_entries(
     start: date = FEED_START,
     every_days: int = 1,
 ) -> list[DueEntry]:
-    """The entries to publish up to ``today``, oldest first, at least
-    ``every_days`` days apart.
+    """The entries to publish up to ``today``, oldest first, about
+    ``every_days`` days apart (see :func:`gap_after`).
 
     Counting starts at the latest published day, so days skipped before it
     stay skipped, even when ``every_days`` is lowered later. When the diary
-    has nothing on the day the gap ends, the next day it has is due.
+    has nothing on the day its turn comes, that turn is skipped.
     """
     day = start
     latest = latest_published(conn, user_id)
     if latest is not None:
-        day = max(start, latest + timedelta(days=every_days))
+        day = max(start, latest + timedelta(days=gap_after(corpus, latest, every_days)))
     out: list[DueEntry] = []
     while day <= today:
         entry = entry_for(corpus, day)
         if entry is not None:
             out.append(entry)
-        day += timedelta(days=every_days if entry is not None else 1)
+        day += timedelta(days=gap_after(corpus, day, every_days))
     return out
 
 

@@ -196,7 +196,7 @@ only reads it. Run it again with `--dir` to replace files of the same name. See
 Migration 0041 adds `demo_feed_ledger`. Production runs the demo feed since 2026-12-02: `DEMO_FEED_ENABLED=true` is
 set in the infra repo's compose template (`proxmox-setup`, `roles/media_vm/templates/docker-compose.yml.j2`), the
 accounts are users 4 (Samuel Pepys) and 5 (Dorothy Wordsworth), and the cycle runs nightly at 03:00 Amsterdam time.
-Each account gets one new diary entry every 5 days (`DEMO_FEED_EVERY_DAYS`, the code's default; the template does not
+Each account gets one new diary entry about every 5 days (`DEMO_FEED_EVERY_DAYS`, the code's default; the template does not
 set it).
 
 - **Turn it on or off:** change `DEMO_FEED_ENABLED` in that template, then `make media t=journal` from the infra
