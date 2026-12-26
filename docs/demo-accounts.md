@@ -39,10 +39,18 @@ The corpora are package data in `server/src/journal/demo/data/` (provenance and 
 - **Dorothy: a season-true per-day union.** For each calendar day the candidates are her entries for that month and
   day from any year; the target year picks one in rotation. 290 of 366 days get an entry.
 
-Each account gets **one entry every 5 days** (`DEMO_FEED_EVERY_DAYS`), counted from its latest published day; when the
-diary has nothing on that day, the next day it has. Until late December 2026 every diary day from `DEMO_FEED_START`
-(default **2026-01-01**) was published, so both accounts are dense up to then and sparser after. A published entry is an ordinary text entry (`source_type = imported_text_file`) dated with the target day, and gets the
-same mood scoring, entity extraction and storyline checks as one typed into the webapp.
+Each account gets **about one entry every 5 days** (`DEMO_FEED_EVERY_DAYS`), counted from its latest published day:
+
+- **The gap varies from 3 to 8 days**, so the dates look like a person's. `gap_after` derives it from the diary and the
+  day, so the schedule is the same every night and after a restart, and the two accounts don't move together. The
+  average is slightly above 5, so the variation adds no entries and no cost.
+- **A turn that falls on a day the diary has nothing for is skipped** until the next turn. Pepys wrote almost daily;
+  Dorothy's missing days make some of her gaps longer.
+- **Until late December 2026** every diary day from `DEMO_FEED_START` (default **2026-01-01**) was published, so both
+  accounts are dense up to then and sparser after.
+
+A published entry is an ordinary text entry (`source_type = imported_text_file`) dated with the target day, and gets
+the same mood scoring, entity extraction and storyline checks as one typed into the webapp.
 
 ## 3. The nightly maintenance window
 
@@ -70,12 +78,12 @@ same mood scoring, entity extraction and storyline checks as one typed into the 
    published anything, the search cache is cleared just before the account reopens.
 
 A normal night only resets the account: it makes no model calls and takes seconds. A night that publishes takes a few
-minutes. The first cycle has no snapshot, so step 5 is the backfill, with the same gap between entries: about 70 per
+minutes. The first cycle has no snapshot, so step 5 is the backfill, with the same gaps between entries: 50 to 70 per
 account for a year, at most one a minute, with the account closed throughout.
 
 **Cost.** Only publishing costs money: about $0.26 an entry for Pepys and $0.14 for Dorothy, as recorded in
 `jobs.cost_usd` for 8–25 December 2026 (57% storyline updates, 29% entity extraction, 13% mood scoring). The recorded
-figures leave out cached prompt tokens. At one entry every 5 days that is about $2.40 a month for both; daily was
+figures leave out cached prompt tokens. At about one entry every 5 days that is about $2.10 a month for both; daily was
 about $11. Running the same entries in batches would save little, because the cost follows the entries, not the cycles.
 
 The gate and the cycle's state live in the server process (`DemoRefreshGate` and `DemoMaintenance`, in the services
@@ -113,7 +121,7 @@ All server commands run inside the container: `docker exec journal-server uv run
 | Turn the feed on | `DEMO_FEED_ENABLED=true`, restart; accounts without a snapshot start their backfill |
 | Pause one account's backfill | Delete its `demo_corpus` row from `user_preferences`, then `docker restart journal-server`. The cycle stops; the account is retried (and skipped) every 10 minutes. `journal demo set-corpus` resumes it at the next unpublished day |
 | Run a cycle now | `JOURNAL_API_KEY=<admin key> journal demo run-now --user-id N [--url http://host:8400]`, or `POST /api/admin/demo/run-now`. It resets the account and publishes only what is due |
-| Change how often entries appear | `DEMO_FEED_EVERY_DAYS=N`, restart (cost: §3). `1` is daily. Days already skipped stay skipped |
+| Change how often entries appear | `DEMO_FEED_EVERY_DAYS=N`, restart (cost: §3). `1` is daily, with no variation. Days already skipped stay skipped |
 | Turn it off | `DEMO_FEED_ENABLED=false`, restart; the accounts stay as they are, without the nightly reset |
 | Delete junk "The"/"And" entities | `journal purge-function-word-entities --user-id N --apply`; it rewrites the snapshot so the cleanup survives the next cycle ([entity-tracking](../server/docs/entity-tracking.md#journal-purge-function-word-entities)) |
 | Rebuild the entities after an extraction fix | `journal demo rebuild-entities --user-id N` (dry run), then `--apply` (check the Anthropic spend limit first: each entry is one Opus call, and the run on 2026-12-06 hit the monthly limit after about 100): deletes every entity of the account, extracts each entry again oldest first (one model call per entry), points the seed storylines at the new entities and saves a new snapshot. The account stays open while it runs. A restart kills it; `--resume` carries on, and if the nightly cycle runs first it restores the old snapshot, so start again with `--apply` |

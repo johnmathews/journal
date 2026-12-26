@@ -9,7 +9,7 @@ Once a night, for each demo account (``users.is_demo = 1`` with a
 2. waits for the account's queued and running jobs;
 3. restores last night's snapshot, which undoes every visitor change;
 4. syncs the account's glossary from the seeds (W17);
-5. publishes the diary entries that are due (one every
+5. publishes the diary entries that are due (about one every
    ``DEMO_FEED_EVERY_DAYS`` days, so none on most nights), oldest first,
    waiting for each one's follow-up jobs (mood, extraction, storyline
    checks), then re-queues those jobs for any entry a restart left without
@@ -91,7 +91,7 @@ class MaintenanceSettings:
     feed_start: date = FEED_START
     """First day the account shows (``DEMO_FEED_START``)."""
     feed_every_days: int = 1
-    """Days between two published entries (``DEMO_FEED_EVERY_DAYS``)."""
+    """Average days between two published entries (``DEMO_FEED_EVERY_DAYS``)."""
     retry_delay_s: float = 600.0
     """Wait before retrying a cycle that failed after its restore began."""
 

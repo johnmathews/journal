@@ -24,7 +24,7 @@ from journal.db.jobs_repository import SQLiteJobRepository
 from journal.db.repository import SQLiteEntryRepository
 from journal.db.storyline_repository import SQLiteStorylineRepository
 from journal.services.chunking import FixedTokenChunker
-from journal.services.demo.feed import FEED_START, due_entries, entry_for
+from journal.services.demo.feed import FEED_START, due_entries, entry_for, gap_after
 from journal.services.demo.gate import DemoRefreshGate
 from journal.services.demo.maintenance import DemoMaintenance, MaintenanceSettings
 from journal.services.demo.snapshot import SNAPSHOT_TABLES, SnapshotStore
@@ -496,52 +496,108 @@ def _every(days: int, **kwargs: Any) -> MaintenanceSettings:
     )
 
 
+def _gaps(days: list[date]) -> list[int]:
+    return [(b - a).days for a, b in zip(days, days[1:], strict=False)]
+
+
+def test_gap_varies_around_the_setting_and_never_averages_less() -> None:
+    """The gap sets the cost, so its average must not drop below the setting."""
+    days = [FEED_START + timedelta(days=n) for n in range(1500)]
+    for corpus in ("pepys", "dorothy"):
+        gaps = [gap_after(corpus, d, 5) for d in days]
+        assert set(gaps) == {3, 4, 5, 6, 7, 8}
+        assert sum(gaps) / len(gaps) >= 5
+        assert gaps == [gap_after(corpus, d, 5) for d in days]  # the same every night
+    pepys = [gap_after("pepys", d, 5) for d in days]
+    assert pepys != [gap_after("dorothy", d, 5) for d in days]
+
+
+def test_a_gap_of_one_day_is_exactly_daily() -> None:
+    days = [FEED_START + timedelta(days=n) for n in range(100)]
+    assert {gap_after("pepys", d, 1) for d in days} == {1}
+
+
 def test_feed_every_days_publishes_one_entry_per_gap(world: World) -> None:
-    """A diary already filled daily gets its next entry five days on, not the
-    days between, and the nights without an entry still reset the account."""
+    """A diary already filled daily gets its next entry when the gap ends, not
+    the days between, and the nights without an entry still reset the account."""
     world.maintenance().run_cycle(PEPYS)  # daily up to 10 January
+    first = date(2026, 1, 10) + timedelta(days=gap_after("pepys", date(2026, 1, 10), 5))
+    second = first + timedelta(days=gap_after("pepys", first, 5))
     m = world.maintenance(settings=_every(5))
-    published: dict[int, list[str]] = {}
-    for day in range(11, 22):
-        world.clock.now = datetime(2026, 1, day, 3, 0)
+    published: list[str] = []
+    day = date(2026, 1, 11)
+    while day <= second:
+        world.clock.now = datetime(day.year, day.month, day.day, 3, 0)
         world.runner.submitted.clear()
         result = m.run_cycle(PEPYS)
         assert result.status == "done"
         assert result.restored is True
-        published[day] = result.published
-        if not result.published:
+        if result.published:
+            assert result.published == [day.isoformat()]  # dated the day it appears
+            published += result.published
+        else:
             assert world.runner.submitted == []  # a reset night costs nothing
-    assert {d: p for d, p in published.items() if p} == {
-        15: ["2026-01-15"],
-        20: ["2026-01-20"],
-    }
+        day += timedelta(days=1)
+    assert published == [first.isoformat(), second.isoformat()]
+
+
+def test_published_entries_are_not_evenly_spaced(world: World) -> None:
+    due = due_entries(world.conn, PEPYS, "pepys", date(2026, 12, 31), every_days=5)
+    gaps = _gaps([e.target_date for e in due])
+    assert min(gaps) >= 3
+    assert len(set(gaps)) >= 5
 
 
 def test_feed_every_days_applies_to_the_backfill(world: World) -> None:
-    world.clock.now = datetime(2026, 1, 13, 3, 0)
+    world.clock.now = datetime(2026, 1, 20, 3, 0)
     result = world.maintenance(settings=_every(5)).run_cycle(PEPYS)
-    assert result.published == ["2026-01-01", "2026-01-06", "2026-01-11"]
+    days = [date.fromisoformat(d) for d in result.published]
+    assert days[0] == FEED_START
+    assert _gaps(days) == [gap_after("pepys", d, 5) for d in days[:-1]]
+    assert len(days) >= 3
 
 
-def test_feed_every_days_takes_the_next_day_the_diary_has(world: World) -> None:
-    """Dorothy skips days: a gap that ends on one waits for her next entry."""
-    world.clock.now = datetime(2026, 12, 31, 3, 0)
+def test_a_turn_on_a_day_without_an_entry_is_skipped(world: World) -> None:
+    """Dorothy skips days: a gap that ends on one waits for the next turn, not
+    for her next entry."""
     due = due_entries(world.conn, DOROTHY, "dorothy", date(2026, 12, 31), every_days=5)
-    days = [e.target_date for e in due]
-    assert any((b - a).days > 5 for a, b in zip(days, days[1:], strict=False))
-    for a, b in zip(days, days[1:], strict=False):
-        assert (b - a).days >= 5
-        skipped = [a + timedelta(days=n) for n in range(5, (b - a).days)]
-        assert all(entry_for("dorothy", d) is None for d in skipped)
+    published = {e.target_date for e in due}
+    turn, skipped = FEED_START, 0
+    while turn <= date(2026, 12, 31):
+        has_entry = entry_for("dorothy", turn) is not None
+        assert (turn in published) == has_entry
+        published.discard(turn)
+        skipped += not has_entry
+        turn += timedelta(days=gap_after("dorothy", turn, 5))
+    assert published == set()
+    assert skipped > 0
+
+
+@pytest.mark.parametrize("corpus", ["pepys", "dorothy"])
+def test_varied_gaps_publish_no_more_than_a_fixed_gap(world: World, corpus: str) -> None:
+    """Each entry costs paid model calls: varying the dates must not add any."""
+    start, end = date(2026, 12, 30), date(2029, 12, 31)
+    due = due_entries(world.conn, PEPYS, corpus, end, start=start, every_days=5)
+    fixed, day = 0, start
+    while day <= end:
+        has_entry = entry_for(corpus, day) is not None
+        fixed += has_entry
+        day += timedelta(days=5 if has_entry else 1)
+    assert 0 < len(due) <= fixed
 
 
 def test_lowering_feed_every_days_does_not_publish_the_skipped_days(world: World) -> None:
     """Going back to daily starts from the latest entry: filling the gaps
     would be a surprise bill."""
     world.maintenance(settings=_every(5)).run_cycle(PEPYS)
-    assert world.pepys_dates() == ["2026-01-01", "2026-01-06"]
+    before = world.pepys_dates()
+    latest = date.fromisoformat(before[-1])
+    assert len(before) < 10 and latest < date(2026, 1, 10)
     result = world.maintenance(settings=_every(1)).run_cycle(PEPYS)
-    assert result.published == ["2026-01-07", "2026-01-08", "2026-01-09", "2026-01-10"]
+    assert result.published == [
+        (latest + timedelta(days=n)).isoformat()
+        for n in range(1, (date(2026, 1, 10) - latest).days + 1)
+    ]
 
 
 def test_backfill_is_throttled_between_entries(world: World) -> None:
